@@ -938,6 +938,8 @@ function ticketHTML(p, opts = {}) {
       : `<span class="stamp stamp-due">Em aberto</span>`;
   const meta = [fmtData(p.data_pedido) + ' ' + diaSemanaCurto(p.data_pedido), FORMA_PEDIDO_TXT[p.forma_pagamento] || p.forma_pagamento];
   if (p.origem === 'loja') meta.push('Loja online');
+  if (p.origem === 'portal') meta.push('Portal do cliente');
+  if (!pago && p.pix_informado_em) meta.push('Cliente informou PIX ' + fmtDataCurta(String(p.pix_informado_em).slice(0, 10)));
   if (pago && p.forma_recebimento) meta.push(formaRecNome(p.forma_recebimento));
   const vencida = isQuinzenaVencida(p);
   const taxa = num(p.taxa_quinzena) > 0 ? `<span class="ticket-taxa">+ ${BRL(p.taxa_quinzena)} taxa</span>` : '';

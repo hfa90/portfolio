@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#134D31">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="robots" content="noindex">
+  <title>Portal do Cliente · Marmitaria</title>
+  <link rel="manifest" href="portal.webmanifest">
+  <link rel="icon" href="icons/icon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="portal.css">
+</head>
+<body>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- ================= LOGIN ================= -->
+<section id="telaLogin" class="login hidden" aria-label="Entrar">
+  <div class="login-hero">
+    <div class="login-pattern" aria-hidden="true"></div>
+    <div class="login-brand">
+      <span class="brand-badge">🍱</span>
+      <span class="brand-name" data-nome-loja>Marmitaria</span>
+    </div>
+    <h1 class="login-title">Seu almoço,<br><em>na sua conta.</em></h1>
+    <p class="login-sub">Peça pelo celular e pague na quinzena ou no PIX.</p>
+  </div>
+
+  <form id="formLogin" class="login-card" novalidate autocomplete="on">
+    <div class="field">
+      <label for="loginMatricula">Matrícula</label>
+      <input id="loginMatricula" name="username" inputmode="numeric" autocomplete="username"
+             placeholder="Ex: 3387123" maxlength="12" required>
+    </div>
+    <div class="field">
+      <label for="loginCpf">CPF <span class="label-hint">é a sua senha</span></label>
+      <div class="input-eye">
+        <input id="loginCpf" name="password" type="password" inputmode="numeric" autocomplete="current-password"
+               placeholder="000.000.000-00" maxlength="14" required>
+        <button type="button" class="eye-btn" id="btnOlho" aria-label="Mostrar CPF">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+    <label class="check">
+      <input type="checkbox" id="loginLembrar" checked>
+      <span>Lembrar minha matrícula</span>
+    </label>
+    <p id="loginErro" class="login-erro" role="alert"></p>
+    <button class="btn btn-primary btn-lg btn-block" id="btnEntrar" type="submit">
+      <span>Entrar</span>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
+    <p class="login-foot">Problemas para entrar? Fale com a marmitaria.</p>
+  </form>
+
+  <!-- 2º passo: criar PIN (1º acesso) ou digitar o PIN -->
+  <form id="formPin" class="login-card hidden" novalidate autocomplete="off">
+    <button type="button" class="voltar" id="btnPinVoltar">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+      Voltar
+    </button>
+    <div class="pin-head">
+      <span class="pin-ico" aria-hidden="true">🔒</span>
+      <h2 id="pinTitulo">Digite seu PIN</h2>
+      <p id="pinTexto">O PIN que você criou no primeiro acesso.</p>
+    </div>
+    <div class="field">
+      <label for="pinValor" id="pinLabel">PIN</label>
+      <input id="pinValor" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*"
+             maxlength="6" placeholder="••••" autocomplete="off">
+    </div>
+    <div class="field hidden" id="pinConfirmaWrap">
+      <label for="pinConfirma">Repita o PIN</label>
+      <input id="pinConfirma" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*"
+             maxlength="6" placeholder="••••" autocomplete="off">
+    </div>
+    <ul class="pin-dicas hidden" id="pinDicas">
+      <li>De 4 a 6 números, só seu</li>
+      <li>Nada de 1234, 0000 ou números da matrícula</li>
+      <li>Você vai usar o PIN junto com o CPF para entrar</li>
+    </ul>
+    <p id="pinErro" class="login-erro" role="alert"></p>
+    <button class="btn btn-primary btn-lg btn-block" id="btnPin" type="submit"><span>Entrar</span></button>
+    <p class="login-foot" id="pinFoot">Esqueceu o PIN? Fale com a marmitaria para criar outro.</p>
+  </form>
+</section>
+
+<!-- ================= APP ================= -->
+<div id="app" class="app hidden">
+
+  <!-- ---------- CARDÁPIO ---------- -->
+  <section id="tab-cardapio" class="tab" aria-label="Cardápio">
+    <header class="top">
+      <div class="top-row">
+        <div>
+          <p class="hello" id="saudacao">Olá!</p>
+          <h1 class="hello-name" id="nomeCliente">—</h1>
+        </div>
+        <button class="avatar" id="btnAvatar" aria-label="Minha conta"><span id="avatarIniciais">··</span></button>
+      </div>
+
+      <button class="quinzena-card" id="cardQuinzena" type="button">
+        <div class="qc-row">
+          <span class="qc-label">Na sua quinzena</span>
+          <span class="qc-chip" id="qcChip">—</span>
+        </div>
+        <div class="qc-valor" id="qcValor">R$ 0,00</div>
+        <div class="qc-bar hidden" id="qcBarWrap"><span id="qcBar"></span></div>
+        <div class="qc-foot" id="qcFoot">&nbsp;</div>
+        <svg class="qc-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+    </header>
+
+    <div id="avisoLoja" class="aviso hidden"></div>
+    <div id="avisoHorario" class="aviso aviso-tempo hidden"></div>
+
+    <div id="blocoRepetir" class="bloco hidden">
+      <div class="bloco-head"><h2>Peça de novo</h2><span class="bloco-hint">um toque e vai pro carrinho</span></div>
+      <div class="repetir-scroll" id="listaRepetir"></div>
+    </div>
+
+    <div class="sticky-filtros">
+      <div class="busca">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="busca" type="search" placeholder="Buscar no cardápio" autocomplete="off">
+      </div>
+      <div class="chips" id="chipsCategorias" role="tablist"></div>
+    </div>
+
+    <div id="listaProdutos" class="produtos"></div>
+    <div id="semProdutos" class="vazio hidden">
+      <span>🍽️</span><p>Nada por aqui no momento.</p>
+    </div>
+    <div class="espaco-fundo"></div>
+  </section>
+
+  <!-- ---------- PEDIDOS ---------- -->
+  <section id="tab-pedidos" class="tab hidden" aria-label="Meus pedidos">
+    <header class="top top-simples">
+      <h1 class="page-title">Meus pedidos</h1>
+    </header>
+
+    <div class="aberto-card hidden" id="abertoCard">
+      <div>
+        <span class="ab-label">Em aberto</span>
+        <strong class="ab-valor" id="abValor">R$ 0,00</strong>
+        <span class="ab-sub" id="abSub"></span>
+      </div>
+      <button class="btn btn-pix" id="btnPagarTudo">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 2.8 8.6 6.2l2.1 2.1a1.8 1.8 0 0 0 2.6 0l2.1-2.1L12 2.8Zm-5 5L3.3 11.5a.7.7 0 0 0 0 1L7 16.2h1.3a2.6 2.6 0 0 0 1.8-.8l2-2a.7.7 0 0 1 1 0l2 2a2.6 2.6 0 0 0 1.8.8H17l3.7-3.7a.7.7 0 0 0 0-1L17 7.8h-.1a2.6 2.6 0 0 0-1.8.8l-2 2a.7.7 0 0 1-1 0l-2-2a2.6 2.6 0 0 0-1.8-.8H7Zm1.6 10.1-.2.1 3.6 3.6 3.4-3.4-2.1-2.1a1.8 1.8 0 0 0-2.6 0l-2.1 1.8Z"/></svg>
+        Pagar com PIX
+      </button>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="grafico-card" id="graficoCard">
+      <div class="bloco-head"><h2>Gasto por mês</h2><span class="bloco-hint" id="graficoHint"></span></div>
+      <div class="grafico" id="grafico"></div>
+    </div>
+
+    <div class="chips chips-pad" id="filtrosPedidos">
+      <button class="chip active" data-filtro="todos">Todos</button>
+      <button class="chip" data-filtro="aberto">Em aberto</button>
+      <button class="chip" data-filtro="pago">Pagos</button>
+    </div>
+
+    <div id="listaPedidos" class="lista-pedidos"></div>
+    <div id="semPedidos" class="vazio hidden">
+      <span>🧾</span><p>Você ainda não fez nenhum pedido.</p>
+      <button class="btn btn-primary" data-ir-tab="cardapio">Ver cardápio</button>
+    </div>
+    <div class="espaco-fundo"></div>
+  </section>
+
+  <!-- ---------- CONTA ---------- -->
+  <section id="tab-conta" class="tab hidden" aria-label="Minha conta">
+    <header class="top top-simples"><h1 class="page-title">Minha conta</h1></header>
+    <div class="perfil-card">
+      <span class="avatar avatar-lg" id="perfilIniciais">··</span>
+      <div>
+        <strong id="perfilNome">—</strong>
+        <span id="perfilCargo" class="muted"></span>
+      </div>
+    </div>
+    <dl class="dados">
+      <div><dt>Matrícula</dt><dd id="perfilMatricula">—</dd></div>
+      <div><dt>Limite na quinzena</dt><dd id="perfilLimite">—</dd></div>
+      <div><dt>Fechamento da quinzena</dt><dd id="perfilVenc">—</dd></div>
+    </dl>
+    <a class="btn btn-whats btn-block hidden" id="btnWhatsLoja" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.7 14.9L2 22l5.2-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.3-.5 0-1 .3-3.3-.7a11.4 11.4 0 0 1-4.4-3.9c-.3-.5-1.1-1.6-1.1-3s.7-2.1 1-2.4c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.5.5c-.2.2-.3.3-.1.7.2.3.8 1.4 1.8 2.2 1.2 1.1 2.2 1.4 2.5 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.3.7-.2l2 1c.3.1.5.2.6.3.1.2.1.8-.1 1.5Z"/></svg>
+      Falar com a marmitaria
+    </a>
+    <button class="btn btn-soft btn-block" id="btnTrocarPin">🔒 Trocar meu PIN</button>
+    <button class="btn btn-ghost btn-block" id="btnSair">Sair</button>
+    <p class="nota-seg">Seu acesso fica salvo só neste aparelho. Em celular emprestado, toque em <b>Sair</b> no fim.</p>
+    <div class="espaco-fundo"></div>
+  </section>
+
+  <!-- ---------- barra do carrinho ---------- -->
+  <button class="cart-bar hidden" id="cartBar" type="button">
+    <span class="cart-qtd" id="cartQtd">0</span>
+    <span class="cart-txt">Ver carrinho</span>
+    <span class="cart-total" id="cartTotal">R$ 0,00</span>
+  </button>
+
+  <!-- ---------- navegação ---------- -->
+  <nav class="nav" aria-label="Navegação">
+    <button class="nav-btn active" data-tab="cardapio">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11h18M5 11a7 7 0 0 1 14 0M4 15h16l-1.5 4h-13L4 15ZM12 4v0"/></svg>
+      <span>Cardápio</span>
+    </button>
+    <button class="nav-btn" data-tab="pedidos">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6"/></svg>
+      <span>Pedidos</span><i class="nav-dot hidden" id="navDot"></i>
+    </button>
+    <button class="nav-btn" data-tab="conta">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      <span>Conta</span>
+    </button>
+  </nav>
+</div>
+
+<!-- ================= SHEETS ================= -->
+<div class="sheet-bg hidden" id="sheetBg"></div>
+
+<!-- carrinho / checkout -->
+<section class="sheet" id="sheetCarrinho" aria-label="Carrinho" aria-hidden="true">
+  <div class="sheet-grab"></div>
+  <div class="sheet-head">
+    <h2>Seu pedido</h2>
+    <button class="x" data-fechar aria-label="Fechar">✕</button>
+  </div>
+  <div class="sheet-body">
+    <div id="carrinhoItens" class="carrinho-itens"></div>
+
+    <h3 class="sheet-sub">Como você quer pagar?</h3>
+    <div class="pagamentos" role="radiogroup">
+      <button type="button" class="pag-opt" data-forma="quinzena" role="radio">
+        <span class="pag-ico">🗓️</span>
+        <span class="pag-txt"><b>Na quinzena</b><small id="pagQuinzenaInfo">fiado</small></span>
+        <span class="pag-radio"></span>
+      </button>
+      <button type="button" class="pag-opt" data-forma="pix" role="radio">
+        <span class="pag-ico pag-ico-pix">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 2.8 8.6 6.2l2.1 2.1a1.8 1.8 0 0 0 2.6 0l2.1-2.1L12 2.8Zm-5 5L3.3 11.5a.7.7 0 0 0 0 1L7 16.2h1.3a2.6 2.6 0 0 0 1.8-.8l2-2a.7.7 0 0 1 1 0l2 2a2.6 2.6 0 0 0 1.8.8H17l3.7-3.7a.7.7 0 0 0 0-1L17 7.8h-.1a2.6 2.6 0 0 0-1.8.8l-2 2a.7.7 0 0 1-1 0l-2-2a2.6 2.6 0 0 0-1.8-.8H7Zm1.6 10.1-.2.1 3.6 3.6 3.4-3.4-2.1-2.1a1.8 1.8 0 0 0-2.6 0l-2.1 1.8Z"/></svg>
+        </span>
+        <span class="pag-txt"><b>PIX agora</b><small id="pagPixInfo">QR code na hora</small></span>
+        <span class="pag-radio"></span>
+      </button>
+    </div>
+    <p class="pag-alerta hidden" id="pagAlerta"></p>
+
+    <label class="field">
+      <span class="label">Observação <span class="label-hint">opcional</span></span>
+      <input id="obsPedido" maxlength="300" placeholder="Ex: sem feijão, salada à parte…">
+    </label>
+
+    <div class="resumo">
+      <div><span>Itens</span><span id="resItens">R$ 0,00</span></div>
+      <div id="resTaxaRow" class="hidden"><span>Taxa da quinzena</span><span id="resTaxa">R$ 0,00</span></div>
+      <div class="resumo-total"><span>Total</span><span id="resTotal">R$ 0,00</span></div>
+    </div>
+  </div>
+  <div class="sheet-foot">
+    <button class="btn btn-primary btn-lg btn-block" id="btnConfirmar">Confirmar pedido</button>
+  </div>
+</section>
+
+<!-- PIX -->
+<section class="sheet" id="sheetPix" aria-label="Pagamento PIX" aria-hidden="true">
+  <div class="sheet-grab"></div>
+  <div class="sheet-head">
+    <h2>Pague com PIX</h2>
+    <button class="x" data-fechar aria-label="Fechar">✕</button>
+  </div>
+  <div class="sheet-body pix-body">
+    <p class="pix-valor-label">Valor</p>
+    <p class="pix-valor" id="pixValor">R$ 0,00</p>
+    <p class="pix-para" id="pixPara"></p>
+    <div class="qr-wrap"><div class="qr" id="pixQr"></div></div>
+    <ol class="pix-passos">
+      <li>Abra o app do seu banco e escolha <b>PIX → Ler QR code</b></li>
+      <li>Ou toque em <b>Copiar código</b> e use <b>PIX Copia e Cola</b></li>
+      <li>Depois de pagar, toque em <b>Já paguei</b></li>
+    </ol>
+    <div class="copia-cola">
+      <code id="pixCodigo"></code>
+      <button class="btn btn-soft" id="btnCopiarPix">Copiar código</button>
+    </div>
+  </div>
+  <div class="sheet-foot pix-foot">
+    <button class="btn btn-primary btn-lg btn-block" id="btnJaPaguei">✓ Já paguei</button>
+    <a class="btn btn-ghost btn-block hidden" id="btnComprovante" target="_blank" rel="noopener">Enviar comprovante no WhatsApp</a>
+  </div>
+</section>
+
+<!-- trocar PIN -->
+<section class="sheet" id="sheetPin" aria-label="Trocar PIN" aria-hidden="true">
+  <div class="sheet-grab"></div>
+  <div class="sheet-head">
+    <h2>Trocar PIN</h2>
+    <button class="x" data-fechar aria-label="Fechar">✕</button>
+  </div>
+  <form class="sheet-body" id="formTrocarPin" novalidate autocomplete="off">
+    <label class="field">
+      <span class="label">PIN atual</span>
+      <input id="pinAtual" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••">
+    </label>
+    <label class="field">
+      <span class="label">PIN novo <span class="label-hint">4 a 6 números</span></span>
+      <input id="pinNovo" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••">
+    </label>
+    <label class="field">
+      <span class="label">Repita o PIN novo</span>
+      <input id="pinNovo2" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••">
+    </label>
+    <p id="trocarPinErro" class="login-erro" role="alert"></p>
+    <p class="nota-seg">Ao trocar, você sai do portal nos outros aparelhos.</p>
+    <button class="btn btn-primary btn-lg btn-block" id="btnSalvarPin" type="submit">Salvar PIN novo</button>
+  </form>
+</section>
+
+<!-- sucesso -->
+<section class="sucesso hidden" id="telaSucesso" aria-live="polite">
+  <div class="confete" id="confete" aria-hidden="true"></div>
+  <div class="sucesso-box">
+    <div class="check-anim">
+      <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
+    </div>
+    <h2 id="sucessoTitulo">Pedido feito!</h2>
+    <p id="sucessoTexto"></p>
+    <div class="sucesso-ticket" id="sucessoTicket"></div>
+    <button class="btn btn-primary btn-lg btn-block" id="btnSucessoOk">Ver meus pedidos</button>
+    <button class="btn btn-ghost btn-block" id="btnSucessoCardapio">Voltar ao cardápio</button>
+  </div>
+</section>
+
+<!-- carregando -->
+<div class="loader" id="loader"><span class="loader-dish">🍱</span></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="config.js"></script>
+<script src="portal.js"></script>
+</body>
+</html>
