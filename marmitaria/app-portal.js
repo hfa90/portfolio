@@ -110,6 +110,8 @@ function paAgendar() {
 // ---------------------------------------------------------
 function paFormaTxt(p) {
   if (p.forma === 'quinzena') return 'na quinzena';
+  if (/^Pago online/.test(p.observacoes || '')) return 'pago online';
+  if (/^Pagamento online/.test(p.observacoes || '')) return 'pagando online';
   if (p.forma_recebimento === 'pix') return 'PIX';
   return p.forma === 'imediato' ? 'na hora' : (p.forma || '');
 }
@@ -246,6 +248,20 @@ function setupPortalAdmin() {
   $('paFormAviso').addEventListener('submit', paEnviarAviso);
   ['paTitulo', 'paTexto', 'paPara'].forEach((id) => $(id).addEventListener('input', paPrevia));
 
+  // avaliações / pagamento online
+  $('paAvDias').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-dias]'); if (!b) return;
+    PA.avDias = Number(b.dataset.dias);
+    $('paAvDias').querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c === b));
+    paCarregarAvaliacoes();
+  });
+  $('paTagSalvar').onclick = () => paSalvarTag($('paTag').value);
+  $('paTagDesligar').onclick = () => { if (confirm('Desligar o pagamento online? O portal volta a mostrar o PIX copia e cola.')) paSalvarTag(''); };
+  // estoque: a cada 30 s com a aba aberta (as vendas do dia mudam o "restam")
+  setInterval(() => {
+    if (PA.aba === 'estoque' && state.view === 'portal' && document.visibilityState === 'visible') paCarregarEstoque(true);
+  }, 30000);
+
   // históricos
   $('paJuntarCertas').onclick = paJuntarCerteiras;
   $('paManJuntar').onclick = paJuntarManual;
@@ -331,6 +347,9 @@ function paIrAba(aba) {
   if (aba === 'alertas') { paRenderStatus(); paRenderHoje(); }
   if (aba === 'avisos') { paPrevia(); paCarregarAvisos(); }
   if (aba === 'historicos') paRenderHistoricos();
+  if (aba === 'estoque') paCarregarEstoque();
+  if (aba === 'avaliacoes') paCarregarAvaliacoes();
+  if (aba === 'online') paCarregarOnline();
 }
 
 async function paRpc(fn, args = {}) {
@@ -657,4 +676,145 @@ async function paJuntarManual() {
   if (!a) { toast('Escolha o funcionário na lista.', true); $('paManFunc').focus(); return; }
   if (!confirm(`Juntar "${cli.nome}" a ${paNomeBonito(a.nome)} (mat. ${a.matricula})?`)) return;
   if (await paJuntar(cli.id, a.matricula)) { $('paManCliente').value = ''; $('paManFunc').value = ''; }
+}
+
+
+// ---------------------------------------------------------
+// ESTOQUE DO DIA
+// ---------------------------------------------------------
+async function paCarregarEstoque(silencioso = false) {
+  const el = $('paEstoque');
+  if (!silencioso && !PA.estoque) el.innerHTML = emptyMsg('Carregando…');
+  try { PA.estoque = await paRpc('portal_admin_estoque') || []; }
+  catch (err) { if (!silencioso) el.innerHTML = emptyMsg(PA.semSql ? 'Rode o portal-cliente.sql novo.' : err.message); return; }
+  if (silencioso && el.contains(document.activeElement)) return;   // não atrapalha quem está digitando
+  paRenderEstoque();
+}
+function paRenderEstoque() {
+  const lista = PA.estoque || [];
+  const controlados = lista.filter((p) => p.estoque_diario != null || p.esgotado_hoje);
+  const acabaram = lista.filter((p) => p.restam === 0);
+  const vendidos = lista.reduce((s, p) => s + num(p.vendidos_hoje), 0);
+  $('paEstResumo').innerHTML = `
+    <div class="pa-kpi"><b>${vendidos}</b><span>itens vendidos hoje</span></div>
+    <div class="pa-kpi"><b>${controlados.length}</b><span>com limite por dia</span></div>
+    <div class="pa-kpi ${acabaram.length ? 'pa-kpi-alerta' : ''}"><b>${acabaram.length}</b><span>esgotados agora</span></div>`;
+  const grupos = {};
+  lista.forEach((p) => { (grupos[p.categoria || 'Sem categoria'] = grupos[p.categoria || 'Sem categoria'] || []).push(p); });
+  $('paEstoque').innerHTML = Object.entries(grupos).map(([cat, ps]) => `
+    <div class="section-head"><h2>${esc(cat)}</h2></div>
+    <div class="card simple-list">${ps.map((p) => {
+      const r = p.restam;
+      const pill = r == null ? '<span class="tag">sem limite</span>'
+        : r === 0 ? '<span class="tag tag-due">esgotado</span>'
+        : r <= 5 ? `<span class="tag tag-mid">restam ${r}</span>` : `<span class="tag tag-ok">restam ${r}</span>`;
+      return `<div class="produto-row est-row ${r === 0 ? 'is-archived' : ''}">
+        ${p.imagem_url ? `<img class="thumb" src="${esc(p.imagem_url)}" alt="" loading="lazy" onerror="this.remove()">` : '<span class="thumb thumb-empty" aria-hidden="true">🍱</span>'}
+        <div class="row-main">
+          <span class="row-title">${esc(p.nome)} ${pill}</span>
+          <span class="row-sub">${num(p.vendidos_hoje) ? `${p.vendidos_hoje} vendidos hoje` : 'nenhum vendido hoje'}${p.esgotado_hoje ? ' · marcado como "acabou"' : ''}</span>
+        </div>
+        <label class="est-qtd"><span>por dia</span>
+          <input type="number" min="0" max="9999" inputmode="numeric" placeholder="∞" value="${p.estoque_diario ?? ''}" data-est-qtd="${p.id}"></label>
+        <button class="btn btn-sm ${p.esgotado_hoje ? 'btn-primary' : 'btn-ghost'}" data-est-acabou="${p.id}" type="button">${p.esgotado_hoje ? 'Voltou' : 'Acabou'}</button>
+      </div>`;
+    }).join('')}</div>`).join('') || emptyMsg('Nenhum produto ativo.');
+
+  $('paEstoque').querySelectorAll('[data-est-qtd]').forEach((inp) => {
+    inp.onchange = () => {
+      const p = PA.estoque.find((x) => x.id === inp.dataset.estQtd);
+      const v = inp.value.trim() === '' ? null : Math.max(0, Math.min(9999, Math.round(Number(inp.value))));
+      paSalvarEstoque(p, v, p.esgotado_hoje, v == null ? `${p.nome}: sem limite` : `${p.nome}: ${v} por dia ✓`);
+    };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); };
+  });
+  $('paEstoque').querySelectorAll('[data-est-acabou]').forEach((b) => {
+    b.onclick = () => {
+      const p = PA.estoque.find((x) => x.id === b.dataset.estAcabou);
+      paSalvarEstoque(p, p.estoque_diario, !p.esgotado_hoje, p.esgotado_hoje ? `${p.nome} voltou ao cardápio ✓` : `${p.nome} marcado como esgotado hoje`);
+    };
+  });
+}
+async function paSalvarEstoque(p, qtd, esgotado, msg) {
+  try {
+    await paRpc('portal_admin_estoque_definir', { p_produto: p.id, p_estoque: qtd, p_esgotado: esgotado });
+    toast(msg);
+    PA.estoque = await paRpc('portal_admin_estoque') || [];
+  } catch (err) { toast('Erro: ' + err.message, true); }
+  paRenderEstoque();
+}
+
+// ---------------------------------------------------------
+// AVALIAÇÕES
+// ---------------------------------------------------------
+async function paCarregarAvaliacoes() {
+  const dias = PA.avDias || 30;
+  $('paAvProdutos').innerHTML = emptyMsg('Carregando…');
+  let d;
+  try { d = await paRpc('portal_admin_avaliacoes', { p_dias: dias }); }
+  catch (err) { $('paAvProdutos').innerHTML = emptyMsg(PA.semSql ? 'Rode o portal-cliente.sql novo.' : err.message); return; }
+  const prods = d?.produtos || [], coms = d?.comentarios || [];
+  const votos = prods.reduce((s, p) => s + num(p.votos), 0), gostei = prods.reduce((s, p) => s + num(p.gostei), 0);
+  const resp = num(d?.respostas), pulos = num(d?.pulos);
+  $('paAvResumo').innerHTML = `
+    <div class="pa-kpi"><b>${votos ? Math.round(gostei / votos * 100) + '%' : '—'}</b><span>de 👍 em ${dias} dias</span></div>
+    <div class="pa-kpi"><b>${resp}</b><span>pedidos avaliados</span></div>
+    <div class="pa-kpi"><b>${resp + pulos ? Math.round(resp / (resp + pulos) * 100) + '%' : '—'}</b><span>dos clientes respondem</span></div>`;
+  $('paAvProdutos').innerHTML = prods.length ? `<div class="card simple-list">${prods.map((p) => {
+    const pct = Math.round(num(p.gostei) / Math.max(1, num(p.votos)) * 100);
+    const nivel = num(p.votos) < 5 ? '' : pct >= 85 ? 'ok' : pct >= 65 ? 'mid' : 'due';
+    return `<div class="produto-row">
+      ${p.imagem_url ? `<img class="thumb" src="${esc(p.imagem_url)}" alt="" loading="lazy" onerror="this.remove()">` : '<span class="thumb thumb-empty" aria-hidden="true">🍱</span>'}
+      <div class="row-main">
+        <span class="row-title">${esc(p.nome)}</span>
+        <span class="av-barra"><i style="width:${pct}%"></i></span>
+        <span class="row-sub">👍 ${num(p.gostei)} · 👎 ${num(p.nao_gostei)}${num(p.votos) < 5 ? ' · poucos votos ainda' : ''}</span>
+      </div>
+      <span class="margem-pill ${nivel}">${pct}%</span>
+    </div>`;
+  }).join('')}</div>` : emptyMsg('Ainda sem avaliações. Elas aparecem no portal algumas horas depois de cada pedido.');
+  $('paAvComentarios').innerHTML = coms.length ? `<div class="card simple-list">${coms.map((c) => `
+    <div class="av-com">
+      <div class="av-com-top"><b>${esc(paNomeBonito(c.nome))}</b><small>${new Date(c.criado).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></div>
+      ${c.comentario ? `<p>“${esc(c.comentario)}”</p>` : ''}
+      <div class="av-com-notas">${(c.notas || []).map((n) => `<span class="tag ${n.nota > 0 ? 'tag-ok' : 'tag-due'}">${n.nota > 0 ? '👍' : '👎'} ${esc(n.nome)}</span>`).join('')}</div>
+    </div>`).join('')}</div>` : emptyMsg('Nenhum recado nem 👎 no período. 🎉');
+}
+
+// ---------------------------------------------------------
+// PAGAMENTO ONLINE (InfinitePay)
+// ---------------------------------------------------------
+async function paCarregarOnline() {
+  let d;
+  try { d = await paRpc('portal_admin_pagamento_online'); }
+  catch (err) { $('paOnlineStatus').textContent = PA.semSql ? 'Rode o portal-cliente.sql novo.' : err.message; return; }
+  const ligado = !!(d?.tag);
+  if (document.activeElement !== $('paTag')) $('paTag').value = d?.tag || '';
+  $('paTagDesligar').classList.toggle('hidden', !ligado);
+  $('paOnlineStatus').className = 'pa-status ' + (ligado ? 'pa-status-ok' : 'pa-status-alerta');
+  $('paOnlineStatus').innerHTML = ligado
+    ? `<span class="pa-pulso" aria-hidden="true"></span><div><b>Ligado: $${esc(d.tag)}</b><small>No portal, o botão de pagar abre o checkout da InfinitePay (PIX ou cartão). O pedido vira "pago" sozinho.</small></div>`
+    : '<span class="pa-pulso" aria-hidden="true"></span><div><b>Desligado</b><small>O portal mostra o PIX copia e cola e você confere o comprovante.</small></div>';
+  $('paOnlineHoje').textContent = num(d?.hoje) ? `hoje ${BRL(d.hoje)}` : '';
+  const ult = d?.ultimos || [];
+  $('paOnlineLista').innerHTML = ult.length ? `<div class="card simple-list">${ult.map((p) => {
+    const pix = /pix/i.test(p.metodo || '');
+    return `<div class="produto-row">
+      <span class="thumb thumb-empty" aria-hidden="true">${pix ? '💠' : '💳'}</span>
+      <div class="row-main">
+        <span class="row-title">${esc(paNomeBonito(p.nome) || 'Cliente')} <span class="tag tag-ok">${pix ? 'PIX' : 'cartão'}</span></span>
+        <span class="row-sub">${new Date(p.pago_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${p.recibo_url && /^https:\/\//.test(p.recibo_url) ? ` · <a href="${esc(p.recibo_url)}" target="_blank" rel="noopener">comprovante</a>` : ''}</span>
+      </div>
+      <strong class="num">${BRL(p.valor)}</strong>
+    </div>`;
+  }).join('')}</div>` : emptyMsg('Nenhum pagamento online ainda.');
+}
+async function paSalvarTag(tag) {
+  tag = String(tag || '').trim().replace(/^\$/, '');
+  if (tag && !/^[A-Za-z0-9._-]{2,40}$/.test(tag)) return toast('Confira a InfiniteTag: só letras, números, ponto, traço ou _.', true);
+  try {
+    await paRpc('portal_admin_pagamento_tag', { p_tag: tag });
+    toast(tag ? 'Pagamento online ligado ✓' : 'Pagamento online desligado');
+    paCarregarOnline();
+  } catch (err) { toast('Erro: ' + err.message, true); }
 }

@@ -101,10 +101,16 @@ async function carregarTudo(silencioso = false) {
   salvarCache();
   conferirAvisos();
   iniciarPush();
+  conferirAvaliacao();
 }
 async function recarregarConta() {
-  const [perfil, pedidos] = await Promise.all([rpc('portal_perfil'), rpc('portal_historico')]);
+  const [perfil, pedidos, produtos] = await Promise.all([rpc('portal_perfil'), rpc('portal_historico'), rpc('portal_cardapio')]);
   S.perfil = perfil; S.pedidos = pedidos || []; S.ultimoLoad = Date.now();
+  // estoque mudou (alguém comprou a última, a loja marcou "acabou"): redesenha o cardápio
+  const assinatura = (l) => (l || []).map((p) => `${p.id}:${p.restam}:${p.preco}`).join('|');
+  const mudou = assinatura(produtos) !== assinatura(S.produtos);
+  S.produtos = produtos || [];
+  if (mudou) { ajustarCarrinhoAoEstoque(); renderChips(); renderProdutos(); atualizarCarrinho(); }
   renderTopo(); renderRepetir(); renderPedidos(); renderConta();
   salvarCache();
   conferirAvisos();
@@ -260,6 +266,7 @@ async function concluirLogin(token, prefixo = '') {
   await carregarTudo();
   $('formPin').classList.add('hidden'); $('formLogin').classList.remove('hidden');
   toast(`${prefixo}Bem-vindo, ${primeiroNome(S.perfil.nome)}! 🍱`);
+  voltarDoPagamento().catch(() => {});
 }
 
 // ----- trocar PIN (aba Conta) -----
@@ -325,31 +332,91 @@ function renderTopo() {
   $('avatarIniciais').textContent = iniciais(p.nome);
 
   const aberto = num(p.saldo_aberto), venc = num(p.saldo_vencido), lim = p.limite == null ? null : num(p.limite);
-  $('qcValor').textContent = BRL(aberto);
+  const q = p.quinzena;   // SQL antigo não manda: mostra como antes
+  const d = diasAte(p.vencimento_hoje);
+  $('qcLabel').textContent = q ? `Quinzena ${dm(q.inicio)} a ${dm(q.fecha)}` : 'Na sua quinzena';
+  $('qcValor').textContent = BRL(q ? q.a_pagar : aberto);
+  $('qcValorTxt').textContent = q ? (d <= 0 ? 'a pagar hoje, no fechamento' : `a pagar no fechamento, ${dm(q.fecha)}`) : '';
   const chip = $('qcChip');
   if (venc > 0) { chip.textContent = `${BRL(venc)} vencido`; chip.classList.add('late'); }
-  else { const d = diasAte(p.vencimento_hoje); chip.textContent = d <= 0 ? 'fecha hoje' : `fecha ${dm(p.vencimento_hoje)}`; chip.classList.remove('late'); }
+  else { chip.textContent = d <= 0 ? 'fecha hoje' : d === 1 ? 'fecha amanhã' : `fecha em ${d} dias`; chip.classList.remove('late'); }
 
-  if (lim != null && lim > 0) {
-    const pct = Math.min(100, ((lim - num(p.disponivel)) / lim) * 100);
-    $('qcBarWrap').classList.remove('hidden');
-    $('qcBarWrap').classList.toggle('alto', pct >= 85);
-    requestAnimationFrame(() => { $('qcBar').style.width = pct + '%'; });
-    $('qcFoot').textContent = `Disponível ${BRL(p.disponivel)} de ${BRL(lim)}`
-      + (num(p.saldo_conferencia) > 0 ? ` · ${BRL(p.saldo_conferencia)} em conferência` : '');
-  } else {
-    $('qcBarWrap').classList.add('hidden');
-    const d = diasAte(p.vencimento_hoje);
-    $('qcFoot').textContent = aberto === 0
-      ? 'Tudo em dia ✨ nada em aberto'
-      : d <= 0 ? 'A quinzena fecha hoje' : `Fecha em ${dm(p.vencimento_hoje)} · ${plural(d, 'dia')}`;
+  const uso = usoLimite();
+  $('qcBarWrap').classList.toggle('hidden', !uso);
+  if (uso) {
+    $('qcBarWrap').classList.toggle('alto', uso.pct >= 80);
+    requestAnimationFrame(() => { $('qcBar').style.width = Math.min(100, uso.pct) + '%'; });
   }
+  const partes = [];
+  if (q) partes.push(num(q.gasto) > 0 ? `Gastou ${BRL(q.gasto)} nesta quinzena` : 'Nada comprado nesta quinzena ainda');
+  if (uso) partes.push(`livre ${BRL(uso.livre)} de ${BRL(lim)}`);
+  else if (!q) partes.push(aberto === 0 ? 'Tudo em dia ✨ nada em aberto' : d <= 0 ? 'A quinzena fecha hoje' : `Fecha em ${dm(p.vencimento_hoje)} · ${plural(d, 'dia')}`);
+  if (num(p.saldo_conferencia) > 0) partes.push(`${BRL(p.saldo_conferencia)} em conferência`);
+  $('qcFoot').textContent = partes.join(' · ');
   if (!l.fiado_ativo) $('qcFoot').textContent = 'Compra na quinzena pausada pela loja';
+  renderAlertaLimite();
 
   const aviso = $('avisoLoja');
   aviso.classList.toggle('hidden', !l.aviso);
   aviso.innerHTML = l.aviso ? `<span>📣</span><span>${esc(l.aviso)}</span>` : '';
   renderHorario();
+}
+
+// quanto do limite de fiado já foi usado (null = sem limite)
+function usoLimite(extra = 0) {
+  const p = S.perfil, lim = p?.limite == null ? null : num(p.limite);
+  if (!lim || lim <= 0) return null;
+  const livre = Math.max(0, num(p.disponivel) - extra);
+  return { lim, livre, pct: Math.round(((lim - livre) / lim) * 100) };
+}
+// aviso a partir de 80% do limite: o cliente sabe antes de tentar e ser barrado
+function renderAlertaLimite() {
+  const el = $('alertaLimite'), uso = usoLimite(), l = S.perfil.loja;
+  const mostrar = uso && uso.pct >= 80 && l.fiado_ativo;
+  el.classList.toggle('hidden', !mostrar);
+  if (!mostrar) return;
+  const pagar = formasDisponiveis().pix;
+  el.classList.toggle('cheio', uso.livre <= 0.009);
+  el.innerHTML = uso.livre <= 0.009
+    ? `<span>🚦</span><span><b>Seu limite da quinzena acabou.</b> ${pagar ? 'Pague o que está em aberto para liberar, ou peça pagando na hora.' : 'Ele libera quando a quinzena for paga.'}</span>`
+    : `<span>⚠️</span><span><b>Você já usou ${uso.pct}% do limite.</b> Restam ${BRL(uso.livre)} até ${dm(S.perfil.vencimento_hoje)}.</span>`;
+}
+
+// ---------- folha "Sua quinzena": tudo que vai ser cobrado, sem surpresa ----------
+function abrirQuinzena() {
+  const p = S.perfil, q = p.quinzena;
+  if (!q) return irTab('pedidos');
+  const uso = usoLimite(), d = diasAte(q.fecha);
+  const daQuinzena = S.pedidos.filter((x) => x.forma === 'quinzena' && x.data >= q.inicio && x.data <= q.fecha);
+  const vencidos = S.pedidos.filter((x) => x.forma === 'quinzena' && saldoPedido(x) > 0 && !x.pix_informado && x.vencimento && x.vencimento < p.hoje);
+  const aPagarIds = S.pedidos.filter((x) => x.forma === 'quinzena' && saldoPedido(x) > 0 && !x.pix_informado && x.vencimento && x.vencimento <= q.fecha);
+  $('qzPeriodo').textContent = `${dm(q.inicio)} a ${dm(q.fecha)}`;
+  $('qzValor').textContent = BRL(q.a_pagar);
+  $('qzQuando').textContent = d <= 0 ? 'fecha hoje' : d === 1 ? 'fecha amanhã' : `fecha em ${d} dias (${DIA_SEM[parseISO(q.fecha).getDay()]}, ${dm(q.fecha)})`;
+  $('qzLinhas').innerHTML = [
+    ['Comprado nesta quinzena', `${BRL(q.gasto)} · ${plural(num(q.pedidos), 'pedido')}`],
+    vencidos.length ? ['De quinzenas anteriores', `<b class="txt-vinho">${BRL(p.saldo_vencido)}</b>`] : null,
+    num(p.saldo_conferencia) > 0 ? ['PIX em conferência', BRL(p.saldo_conferencia)] : null,
+    num(p.loja.taxa_quinzena) > 0 ? ['Taxa por pedido', BRL(p.loja.taxa_quinzena)] : null,
+    ['Limite', uso ? `${BRL(uso.livre)} livre de ${BRL(uso.lim)}` : 'sem limite'],
+  ].filter(Boolean).map(([a, b]) => `<div class="det-linha"><span>${a}</span><span>${b}</span></div>`).join('');
+  $('qzBarWrap').classList.toggle('hidden', !uso);
+  if (uso) {
+    $('qzBarWrap').classList.toggle('alto', uso.pct >= 80);
+    $('qzBar').style.width = Math.min(100, uso.pct) + '%';
+    $('qzBarTxt').textContent = `${uso.pct}% do limite usado`;
+  }
+  $('qzLista').innerHTML = daQuinzena.length ? daQuinzena.map((x) => {
+    const dd = parseISO(x.data), st = statusPedido(x);
+    return `<div class="qz-ped"><span class="qz-dia"><b>${dd.getDate()}</b>${DIA_SEM[dd.getDay()]}</span>
+      <span class="qz-itens">${esc(x.itens.map((i) => `${num(i.quantidade)}× ${i.nome}`).join(', ') || 'Pedido')}</span>
+      <span class="qz-dir"><b>${BRL(x.total)}</b><small class="pill ${st.cls}">${esc(st.txt)}</small></span></div>`;
+  }).join('') : '<p class="muted qz-vazio">Nenhum pedido na quinzena ainda.</p>';
+  const pode = formasDisponiveis().pix && aPagarIds.length > 0;
+  $('btnQzPagar').classList.toggle('hidden', !pode);
+  $('btnQzPagar').textContent = `Pagar ${BRL(aPagarIds.reduce((s, x) => s + saldoPedido(x), 0))} agora`;
+  $('btnQzPagar').onclick = () => pagarPedidos(aPagarIds);
+  abrirSheet('sheetQuinzena');
 }
 
 function renderHorario() {
@@ -414,16 +481,20 @@ function renderRepetir() {
   });
 }
 function adicionarVarios(itens) {
-  let n = 0;
+  let n = 0; const faltou = [];
   itens.forEach((it) => {
-    if (!produtoPorId(it.produto_id)) return;
-    S.carrinho[it.produto_id] = Math.min(50, (S.carrinho[it.produto_id] || 0) + num(it.quantidade));
+    const pr = produtoPorId(it.produto_id);
+    if (!pr) return;
+    const r = restam(pr), atual = S.carrinho[it.produto_id] || 0;
+    const nova = Math.min(50, r == null ? atual + num(it.quantidade) : Math.min(r, atual + num(it.quantidade)));
+    if (nova <= atual) { faltou.push(pr.nome); return; }
+    S.carrinho[it.produto_id] = nova;
     n++;
   });
-  if (!n) return toast('Esses itens não estão mais no cardápio', true);
+  if (!n) return toast(faltou.length ? `Acabou por hoje: ${faltou.join(', ')}` : 'Esses itens não estão mais no cardápio', true);
   if (navigator.vibrate) navigator.vibrate(15);
   salvarCarrinho(); renderProdutos(); atualizarCarrinho(true);
-  toast('Adicionado ao carrinho ✓');
+  toast(faltou.length ? `Adicionado. Acabou por hoje: ${faltou.join(', ')}` : 'Adicionado ao carrinho ✓', !!faltou.length);
 }
 
 // ---------------------------------------------------------
@@ -467,15 +538,17 @@ function renderProdutos() {
 
   $('semProdutos').classList.toggle('hidden', lista.length > 0);
   const card = (p) => `
-    <article class="prod ${S.carrinho[p.id] ? 'no-carrinho' : ''}" data-prod="${p.id}">
+    <article class="prod ${S.carrinho[p.id] ? 'no-carrinho' : ''} ${esgotado(p) ? 'esgotado' : ''}" data-prod="${p.id}">
       <div class="prod-foto">
         ${imgHTML(p)}
-        ${popIds.has(p.id) ? '<span class="selo selo-pop">🔥 Mais pedido</span>' : favIds.has(p.id) ? '<span class="selo selo-fav">❤️ Você ama</span>' : ''}
+        ${esgotado(p) ? '<span class="selo selo-esgotado">Acabou hoje</span>'
+          : popIds.has(p.id) ? '<span class="selo selo-pop">🔥 Mais pedido</span>' : favIds.has(p.id) ? '<span class="selo selo-fav">❤️ Você ama</span>' : ''}
       </div>
       <div class="prod-info">
         <h3 class="prod-nome">${esc(p.nome)}</h3>
         ${p.descricao ? `<p class="prod-desc">${esc(p.descricao)}</p>` : ''}
-        ${num(p.popular) >= 3 ? `<p class="prod-prova">🔥 ${plural(num(p.popular), 'pedido')} no último mês</p>` : ''}
+        ${estoqueHTML(p)}
+        ${provaHTML(p)}
         <div class="prod-foot">
           ${precoHTML(p.preco)}
           <div data-ctl="${p.id}">${controleHTML(p.id)}</div>
@@ -483,22 +556,24 @@ function renderProdutos() {
       </div>
     </article>`;
 
-  // o campeão de vendas do mês, em destaque (só se ele realmente vende)
-  const top = [...S.produtos].sort((a, b) => num(b.popular) - num(a.popular))[0];
+  // o campeão de vendas do mês, em destaque (só se ele realmente vende e ainda tem hoje)
+  const top = [...S.produtos].filter((p) => !esgotado(p)).sort((a, b) => num(b.popular) - num(a.popular))[0];
   const destaque = S.cat === 'todas' && !q && top && num(top.popular) >= 3 ? `
     <article class="destaque" data-prod="${top.id}">
       ${imgHTML(top, 'destaque-img')}
       <div class="destaque-info">
         <span class="destaque-kicker">🔥 O queridinho do mês</span>
         <h2>${esc(top.nome)}</h2>
-        <p>${plural(num(top.popular), 'pedido')} nos últimos 30 dias</p>
+        <p>${plural(num(top.popular), 'pedido')} nos últimos 30 dias${aprovado(top) ? ` · 👍 ${top.aprovacao}% aprovam` : ''}</p>
+        ${estoqueHTML(top)}
         <div class="destaque-foot">${precoHTML(top.preco, true)}<div data-ctl="${top.id}">${controleHTML(top.id)}</div></div>
       </div>
     </article>` : '';
 
   if (S.cat === 'todas' && !q && categorias().length > 1) {
     const grupos = {};
-    lista.forEach((p) => { (grupos[p.categoria || 'Cardápio'] = grupos[p.categoria || 'Cardápio'] || []).push(p); });
+    lista.sort((a, b) => Number(esgotado(a)) - Number(esgotado(b)))
+      .forEach((p) => { (grupos[p.categoria || 'Cardápio'] = grupos[p.categoria || 'Cardápio'] || []).push(p); });
     $('listaProdutos').innerHTML = destaque + Object.entries(grupos)
       .sort(([a], [b]) => pesoCategoria(a) - pesoCategoria(b) || a.localeCompare(b)).map(([c, ps]) =>
       `<h2 class="cat-titulo">${esc(c)}</h2><div class="grid">${ps.map(card).join('')}</div>`).join('');
@@ -506,6 +581,36 @@ function renderProdutos() {
     $('listaProdutos').innerHTML = destaque + `<div class="grid">${lista.map(card).join('')}</div>`;
   }
   ligarControles($('listaProdutos'));
+}
+
+// estoque do dia: só aparece quando é verdade (a loja definiu quantas saem por dia)
+const restam = (p) => (p?.restam == null ? null : num(p.restam));
+const esgotado = (p) => restam(p) === 0;
+function estoqueHTML(p) {
+  const r = restam(p);
+  if (r == null || r > 5) return '';
+  if (r === 0) return '<p class="prod-estoque zero">Esgotou por hoje. Amanhã tem mais!</p>';
+  return `<p class="prod-estoque">⏳ ${r === 1 ? 'Resta só 1 hoje!' : `Últimas ${r} de hoje`}</p>`;
+}
+// aprovação dos clientes (👍/👎 depois do almoço), só com 5 votos ou mais
+const aprovado = (p) => num(p?.votos) >= 5 && p.aprovacao != null && num(p.aprovacao) >= 60;
+function provaHTML(p) {
+  const pop = num(p.popular) >= 3 ? `🔥 ${plural(num(p.popular), 'pedido')} no mês` : '';
+  const apr = aprovado(p) ? `👍 ${p.aprovacao}% aprovam` : '';
+  return pop || apr ? `<p class="prod-prova">${[apr, pop].filter(Boolean).join(' · ')}</p>` : '';
+}
+// tira da sacola o que acabou e baixa o que passou do que resta
+function ajustarCarrinhoAoEstoque() {
+  const mudou = [];
+  Object.keys(S.carrinho).forEach((id) => {
+    const p = produtoPorId(id), r = restam(p);
+    if (!p) { delete S.carrinho[id]; return; }
+    if (r != null && S.carrinho[id] > r) {
+      mudou.push(p.nome);
+      if (r > 0) S.carrinho[id] = r; else delete S.carrinho[id];
+    }
+  });
+  if (mudou.length) { salvarCarrinho(); toast(`Estoque de hoje mudou: ajustamos ${mudou.join(', ')} na sacola`, true); }
 }
 
 // preço com "R$" pequeno e centavos sobrescritos: lê mais rápido e parece menor
@@ -516,11 +621,13 @@ function precoHTML(v, grande = false) {
 
 function controleHTML(id, pequeno = false) {
   const q = S.carrinho[id] || 0;
+  const r = restam(produtoPorId(id));
+  if (!q && r === 0) return '<span class="add add-off" aria-label="Esgotado">✕</span>';
   if (!q) return `<button class="add" data-mais="${id}" aria-label="Adicionar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>`;
   return `<div class="stepper ${pequeno ? 'stepper-sm' : ''}">
     <button data-menos="${id}" aria-label="Tirar um">${q === 1 && !pequeno ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>' : '−'}</button>
     <span>${q}</span>
-    <button data-mais="${id}" aria-label="Mais um">+</button></div>`;
+    <button data-mais="${id}" aria-label="Mais um" ${r != null && q >= r ? 'disabled' : ''}>+</button></div>`;
 }
 function ligarControles(raiz) {
   raiz.querySelectorAll('[data-mais]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); voarParaSacola(b); mudarQtd(b.dataset.mais, 1); }; });
@@ -536,6 +643,10 @@ function voarParaSacola(origem) {
   setTimeout(() => el.remove(), 700);
 }
 function mudarQtd(id, delta) {
+  const r = restam(produtoPorId(id));
+  if (delta > 0 && r != null && (S.carrinho[id] || 0) + delta > r) {
+    return toast(r === 0 ? 'Esse acabou por hoje 😕' : `Só ${r === 1 ? 'resta 1' : `restam ${r}`} hoje`, true);
+  }
   const nova = Math.max(0, Math.min(50, (S.carrinho[id] || 0) + delta));
   if (nova) S.carrinho[id] = nova; else delete S.carrinho[id];
   if (navigator.vibrate) navigator.vibrate(8);
@@ -555,6 +666,7 @@ function chaveCarrinho() { return `portal_cart_${S.perfil?.matricula || ''}`; }
 function lerCarrinho() {
   try { S.carrinho = JSON.parse(localStorage.getItem(chaveCarrinho()) || '{}'); } catch { S.carrinho = {}; }
   Object.keys(S.carrinho).forEach((id) => { if (!produtoPorId(id) || !(S.carrinho[id] > 0)) delete S.carrinho[id]; });
+  ajustarCarrinhoAoEstoque();
 }
 function salvarCarrinho() { try { localStorage.setItem(chaveCarrinho(), JSON.stringify(S.carrinho)); } catch { /* sem storage */ } }
 const qtdCarrinho = () => Object.values(S.carrinho).reduce((s, q) => s + q, 0);
@@ -573,8 +685,10 @@ function atualizarCarrinho(bump = false) {
 function formasDisponiveis() {
   const p = S.perfil, l = p.loja;
   const quinzena = l.fiado_ativo && !(l.bloquear_fiado_atrasado && num(p.saldo_vencido) > 0);
-  return { quinzena, pix: !!l.chave_pix };
+  return { quinzena, pix: !!l.chave_pix || !!l.pagamento_online };
 }
+// com a InfinitePay ligada, "PIX" vira pagamento online (PIX ou cartão, confirmado sozinho)
+const pagaOnline = () => !!S.perfil?.loja?.pagamento_online;
 function abrirCarrinho() {
   if (!qtdCarrinho()) return;
   const disp = formasDisponiveis();
@@ -602,7 +716,9 @@ function renderCheckout() {
   $('pagQuinzenaInfo').textContent = !l.fiado_ativo ? 'pausado pela loja'
     : !disp.quinzena ? 'quite a quinzena vencida para liberar'
       : `paga até ${dm(p.vencimento_hoje)}${taxa ? ` · taxa ${BRL(taxa)}` : ''}`;
-  $('pagPixInfo').textContent = disp.pix ? 'QR code na hora, sem taxa' : 'indisponível no momento';
+  $('pagPixTitulo').textContent = pagaOnline() ? 'Pagar agora' : 'PIX agora';
+  $('pagPixInfo').textContent = !disp.pix ? 'indisponível no momento'
+    : pagaOnline() ? 'PIX ou cartão · confirma na hora, sem comprovante' : 'QR code na hora, sem taxa';
   document.querySelectorAll('.pag-opt').forEach((b) => {
     b.disabled = !disp[b.dataset.forma];
     b.classList.toggle('active', b.dataset.forma === S.forma);
@@ -616,12 +732,19 @@ function renderCheckout() {
   $('resTotal').textContent = BRL(total);
 
   // alertas / botão
-  let alerta = '';
+  let alerta = '', info = '';
   if (S.forma === 'quinzena' && p.disponivel != null && total > num(p.disponivel)) {
-    alerta = `Passa do seu limite. Disponível na quinzena: ${BRL(p.disponivel)}.${disp.pix ? ' Que tal pagar no PIX?' : ''}`;
+    alerta = `Passa do seu limite. Disponível na quinzena: ${BRL(p.disponivel)}.${disp.pix ? ' Que tal pagar agora?' : ''}`;
+  } else if (S.forma === 'quinzena') {
+    const depois = usoLimite(total);
+    if (depois && depois.pct >= 80) info = `Com este pedido você chega a ${depois.pct}% do limite (sobram ${BRL(depois.livre)} até ${dm(p.vencimento_hoje)}).`;
   }
+  const faltando = Object.entries(S.carrinho).filter(([id, q]) => restam(produtoPorId(id)) != null && q > restam(produtoPorId(id)));
+  if (faltando.length) alerta = `Estoque de hoje: ${faltando.map(([id]) => `${produtoPorId(id).nome} (${restam(produtoPorId(id)) ? `restam ${restam(produtoPorId(id))}` : 'acabou'})`).join(', ')}.`;
   $('pagAlerta').textContent = alerta;
   $('pagAlerta').classList.toggle('hidden', !alerta);
+  $('pagInfo').textContent = info;
+  $('pagInfo').classList.toggle('hidden', !info || !!alerta);
 
   const btn = $('btnConfirmar');
   const aberta = lojaAceitaPedido();
@@ -629,14 +752,14 @@ function renderCheckout() {
   btn.textContent = !aberta ? 'Loja fechada para pedidos'
     : S.enviando ? 'Enviando…'
       : !S.forma ? 'Escolha como pagar'
-        : S.forma === 'pix' ? `Pagar ${BRL(total)} no PIX` : `Pedir na quinzena · ${BRL(total)}`;
+        : S.forma === 'pix' ? (pagaOnline() ? `Pedir e pagar ${BRL(total)}` : `Pagar ${BRL(total)} no PIX`) : `Pedir na quinzena · ${BRL(total)}`;
 }
 
 // "Pra acompanhar": itens de outra categoria (bebida, sobremesa…) que o cliente ainda não pôs na sacola
 function renderUpsell() {
   const naSacola = new Set(Object.keys(S.carrinho));
   const catsSacola = new Set([...naSacola].map((id) => produtoPorId(id)?.categoria || ''));
-  let sug = S.produtos.filter((p) => !naSacola.has(p.id));
+  let sug = S.produtos.filter((p) => !naSacola.has(p.id) && !esgotado(p));
   const deOutraCat = sug.filter((p) => !catsSacola.has(p.categoria || ''));
   if (deOutraCat.length) sug = deOutraCat;
   sug = sug.sort((a, b) => num(b.meus_pedidos) - num(a.meus_pedidos) || num(b.popular) - num(a.popular) || num(a.preco) - num(b.preco)).slice(0, 6);
@@ -660,11 +783,12 @@ async function confirmarPedido() {
   try {
     const r = await rpc('portal_fazer_pedido', {
       p_itens: itensPedido.map((i) => ({ produto_id: i.produto.id, quantidade: i.quantidade })),
-      p_forma: S.forma,
+      p_forma: S.forma === 'pix' && pagaOnline() ? 'online' : S.forma,
       p_obs: obsDigitada || null,
       p_chave: S.chave,
     });
     localStorage.setItem(K_FORMA, S.forma);
+    const usoDepois = r.forma === 'quinzena' ? usoLimite(num(r.valor_total)) : null;   // antes de recarregar o saldo
     S.carrinho = {}; S.chave = null; salvarCarrinho();
     $('obsPedido').value = '';
     renderProdutos(); atualizarCarrinho();
@@ -672,15 +796,18 @@ async function confirmarPedido() {
     recarregarConta().catch(() => {});
 
     const resumo = { itens: itensPedido, total: num(r.valor_total), forma: r.forma, vencimento: r.vencimento,
-      pedidoId: r.pedido_id, obs: obsDigitada, quando: new Date() };
-    if (r.forma === 'pix') {
+      pedidoId: r.pedido_id, obs: obsDigitada, quando: new Date(), uso: usoDepois };
+    if (r.forma === 'online') {
+      resumo.forma = 'pix';
+      await irParaPagamento([r.pedido_id], resumo);
+    } else if (r.forma === 'pix') {
       abrirPix({ valor: num(r.valor_total), pedidos: [r.pedido_id], txid: 'PED' + r.pedido_id.replace(/-/g, '').slice(0, 12), resumo });
     } else {
       mostrarSucesso(resumo);
     }
   } catch (err) {
     toast(err.message, true);
-    if (/limite|card[aá]pio|vencida/i.test(err.message)) recarregarConta().then(renderCheckout).catch(() => {});
+    if (/limite|card[aá]pio|vencida|estoque/i.test(err.message)) recarregarConta().then(renderCheckout).catch(() => {});
   } finally {
     S.enviando = false;
     if ($('sheetCarrinho').classList.contains('open')) renderCheckout();
@@ -762,7 +889,8 @@ async function jaPaguei() {
   }
 }
 // a mensagem que o cliente manda para o seu WhatsApp
-function mensagemPedido(r, pixInformado, pixPendente) {
+const metodoTxt = (m) => (/pix/i.test(m || '') ? 'PIX' : /cred|deb|card|cart/i.test(m || '') ? 'cartão' : 'PIX/cartão');
+function mensagemPedido(r, pixInformado, pixPendente, online) {
   const p = S.perfil, d = r.quando || new Date();
   const cod = r.pedidoId ? '#' + r.pedidoId.replace(/-/g, '').slice(0, 6).toUpperCase() : '';
   const linhas = [
@@ -777,13 +905,18 @@ function mensagemPedido(r, pixInformado, pixPendente) {
   if (taxa > 0) linhas.push(`▫️ Taxa da quinzena — ${BRL(taxa)}`);
   linhas.push('', `💰 *Total: ${BRL(r.total)}*`);
   linhas.push(r.forma === 'pix'
-    ? (pixInformado ? '💠 Pagamento: *PIX pago* ✅ (mando o comprovante)' : pixPendente ? '💠 Pagamento: PIX (vou pagar pelo portal)' : '💠 Pagamento: PIX')
+    ? (online ? `💳 Pagamento: *pago online* ✅ (${metodoTxt(online)}, confirmado pela InfinitePay)`
+      : pixInformado ? '💠 Pagamento: *PIX pago* ✅ (mando o comprovante)' : pixPendente ? '💠 Pagamento: vou pagar pelo portal' : '💠 Pagamento: PIX')
     : `🗓️ Pagamento: *na quinzena*${r.vencimento ? ` (fecha ${dm(r.vencimento)})` : ''}`);
   if (r.obs) linhas.push(`📝 Obs: ${r.obs}`);
   linhas.push('', 'Pedido feito pelo portal 📱');
   return linhas.join('\n');
 }
 function mensagemQuitacao(r) {
+  if (r.online) {
+    return [`💳 *Pagamento online confirmado* — ${BRL(r.total)}`, `👤 ${S.perfil.nome} · matrícula ${S.perfil.matricula}`,
+      `Paguei ${plural((r.pedidos || []).length || 1, 'pedido')} pelo portal (${metodoTxt(r.metodo)}, InfinitePay). Já aparece como pago ✅`].join('\n');
+  }
   return [`💠 *PIX enviado* — ${BRL(r.total)}`, `👤 ${S.perfil.nome} · matrícula ${S.perfil.matricula}`,
     `Paguei ${plural((r.pedidos || []).length || 1, 'pedido')} em aberto pelo portal. Segue o comprovante 👇`].join('\n');
 }
@@ -822,19 +955,24 @@ function whatsLink(texto) {
 // ---------------------------------------------------------
 // SUCESSO
 // ---------------------------------------------------------
-function mostrarSucesso(r, pixInformado = false, pixPendente = false) {
+function mostrarSucesso(r, pixInformado = false, pixPendente = false, online = null) {
   const tela = $('telaSucesso');
   if (r.pixQuitacao) prepararZap(whatsLink(mensagemQuitacao(r)), false);
-  else prepararZap(whatsLink(mensagemPedido(r, pixInformado, pixPendente)), true);
+  else prepararZap(whatsLink(mensagemPedido(r, pixInformado, pixPendente, online)), true);
   if (r.pixQuitacao) {
-    $('sucessoTitulo').textContent = 'PIX enviado!';
-    $('sucessoTexto').textContent = 'A marmitaria vai conferir e dar baixa nos seus pedidos. Obrigado! 💚';
+    $('sucessoTitulo').textContent = r.online ? 'Pagamento confirmado!' : 'PIX enviado!';
+    $('sucessoTexto').textContent = r.online
+      ? 'Seus pedidos já estão como pagos. Não precisa mandar comprovante. Obrigado! 💚'
+      : 'A marmitaria vai conferir e dar baixa nos seus pedidos. Obrigado! 💚';
+    if (r.online) $('btnZapTxt').textContent = 'Avisar a loja no WhatsApp';
     $('sucessoTicket').innerHTML = `<div class="resumo-total"><span>Valor</span><span>${BRL(r.total)}</span></div>`;
   } else {
     $('sucessoTitulo').textContent = pixInformado ? 'Pedido pago! 😋' : 'Pedido feito! 😋';
-    $('sucessoTexto').textContent = pixInformado
+    $('sucessoTexto').textContent = online
+      ? `Pagamento confirmado na hora (${metodoTxt(online)}) ✅ Agora é só mandar no WhatsApp 👇`
+      : pixInformado
       ? 'A loja confere o PIX e já começa a preparar. Agora é só mandar no WhatsApp 👇'
-      : pixPendente ? 'Seu pedido está anotado. Pague o PIX em "Meus pedidos" quando quiser. Mande no WhatsApp 👇'
+      : pixPendente ? 'Seu pedido está anotado. Pague em "Meus pedidos" quando quiser. Mande no WhatsApp 👇'
         : `Anotado na sua quinzena${r.vencimento ? `, que fecha em ${dm(r.vencimento)}` : ''}. Mande no WhatsApp para a loja 👇`;
     $('sucessoTicket').innerHTML = r.itens.map((i) =>
       `<div class="det-linha"><span>${i.quantidade}× ${esc(i.produto.nome)}</span><span>${BRL(num(i.produto.preco) * i.quantidade)}</span></div>`).join('')
@@ -842,7 +980,9 @@ function mostrarSucesso(r, pixInformado = false, pixPendente = false) {
         const taxa = Math.round((r.total - r.itens.reduce((s, i) => s + num(i.produto.preco) * i.quantidade, 0)) * 100) / 100;
         return taxa > 0 ? `<div class="det-linha sub"><span>Taxa da quinzena</span><span>${BRL(taxa)}</span></div>` : '';
       })()
-      + `<div class="resumo-total"><span>${r.forma === 'pix' ? (pixPendente ? 'PIX a pagar' : 'PIX') : 'Na quinzena'}</span><span>${BRL(r.total)}</span></div>`;
+      + `<div class="resumo-total"><span>${r.forma === 'pix' ? (online ? 'Pago' : pixPendente ? 'A pagar' : 'PIX') : 'Na quinzena'}</span><span>${BRL(r.total)}</span></div>`;
+    const uso = r.uso;
+    if (uso && uso.pct >= 80) $('sucessoTicket').innerHTML += `<p class="sucesso-limite">⚠️ Você usou ${uso.pct}% do limite da quinzena · restam ${BRL(uso.livre)}</p>`;
   }
   tela.classList.remove('hidden');
   confete();
@@ -892,7 +1032,8 @@ function renderPedidos() {
   const emConf = pendentes.filter((p) => p.pix_informado).reduce((s, p) => s + saldoPedido(p), 0);
   $('abSub').textContent = vencido > 0 ? `${BRL(vencido)} já venceu`
     : `${plural(aPagar.length, 'pedido')}${emConf ? ` · ${BRL(emConf)} em conferência` : ''}`;
-  $('btnPagarTudo').classList.toggle('hidden', !S.perfil.loja.chave_pix);
+  $('btnPagarTudo').classList.toggle('hidden', !formasDisponiveis().pix);
+  $('btnPagarTudoTxt').textContent = pagaOnline() ? 'Pagar agora' : 'Pagar com PIX';
   $('navDot').classList.toggle('hidden', !(vencido > 0 || aPagar.some((p) => p.forma_recebimento === 'pix' && p.forma !== 'quinzena')));
 
   // números
@@ -948,10 +1089,7 @@ function renderPedidos() {
     };
   });
   $('listaPedidos').querySelectorAll('[data-pix-ped]').forEach((b) => {
-    b.onclick = () => {
-      const ped = S.pedidos.find((p) => p.id === b.dataset.pixPed);
-      abrirPix({ valor: saldoPedido(ped), pedidos: [ped.id], txid: 'PED' + ped.id.replace(/-/g, '').slice(0, 12), resumo: { pixQuitacao: true, total: saldoPedido(ped) } });
-    };
+    b.onclick = () => pagarPedidos([S.pedidos.find((p) => p.id === b.dataset.pixPed)]);
   });
 }
 
@@ -978,18 +1116,100 @@ function pedidoHTML(p) {
       ${p.pix_informado ? `<div class="det-linha sub"><span>PIX informado</span><span>${new Date(p.pix_informado).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></div>` : ''}
       <div class="det-acoes">
         ${podeRepetir ? `<button class="btn btn-soft" data-repetir-ped="${p.id}">↻ Pedir de novo</button>` : ''}
-        ${saldo > 0 && !p.pix_informado && S.perfil.loja.chave_pix ? `<button class="btn btn-pix" data-pix-ped="${p.id}">Pagar ${BRL(saldo)}</button>` : ''}
+        ${saldo > 0 && !p.pix_informado && formasDisponiveis().pix ? `<button class="btn btn-pix" data-pix-ped="${p.id}">Pagar ${BRL(saldo)}</button>` : ''}
       </div>
     </div>
   </article>`;
 }
 
 function pagarTudo() {
-  const hoje = S.perfil.hoje;
-  const aPagar = S.pedidos.filter((p) => saldoPedido(p) > 0 && !p.pix_informado);
-  const total = Math.round(aPagar.reduce((s, p) => s + saldoPedido(p), 0) * 100) / 100;
+  pagarPedidos(S.pedidos.filter((p) => saldoPedido(p) > 0 && !p.pix_informado));
+}
+// paga uma lista de pedidos em aberto: online (InfinitePay) ou PIX copia e cola
+function pagarPedidos(lista) {
+  lista = (lista || []).filter((p) => p && saldoPedido(p) > 0);
+  const total = Math.round(lista.reduce((s, p) => s + saldoPedido(p), 0) * 100) / 100;
   if (!total) return;
-  abrirPix({ valor: total, pedidos: aPagar.map((p) => p.id), txid: `QZ${S.perfil.matricula}${hoje.replace(/-/g, '').slice(2)}`, resumo: { pixQuitacao: true, total } });
+  const resumo = { pixQuitacao: true, total, pedidos: lista.map((p) => p.id) };
+  if (pagaOnline()) return irParaPagamento(resumo.pedidos, resumo);
+  const txid = lista.length === 1 ? 'PED' + lista[0].id.replace(/-/g, '').slice(0, 12) : `QZ${S.perfil.matricula}${S.perfil.hoje.replace(/-/g, '').slice(2)}`;
+  abrirPix({ valor: total, pedidos: resumo.pedidos, txid, resumo });
+}
+
+// ---------------------------------------------------------
+// PAGAMENTO ONLINE (InfinitePay): PIX ou cartão, a baixa é automática
+// ---------------------------------------------------------
+const K_PAG = 'portal_pagamento';
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+async function chamarPagamento(corpo) {
+  const r = await fetch(`${SUPABASE_URL}/functions/v1/pagamento-online`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+    body: JSON.stringify({ token: S.token, ...corpo }),
+  }).catch(() => { throw new Error('Sem internet. Conecte e tente de novo.'); });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false) {
+    const m = d.erro || 'Não deu para abrir o pagamento agora. Tente de novo.';
+    if (/sess[aã]o expirou/i.test(m)) encerrarSessao();
+    throw new Error(m);
+  }
+  return d;
+}
+function mostrarProcessando(titulo, texto, cancelar) {
+  $('procTitulo').textContent = titulo; $('procTexto').textContent = texto;
+  $('btnProcCancelar').classList.toggle('hidden', !cancelar);
+  $('btnProcCancelar').onclick = cancelar || null;
+  $('telaProcessando').classList.remove('hidden');
+}
+const esconderProcessando = () => $('telaProcessando').classList.add('hidden');
+
+async function irParaPagamento(ids, resumo) {
+  mostrarProcessando('Abrindo o pagamento…', 'Você vai para a página segura da InfinitePay. Lá dá para pagar com PIX ou cartão.');
+  try {
+    const d = await chamarPagamento({ acao: 'criar', pedidos: ids });
+    localStorage.setItem(K_PAG, JSON.stringify({ id: d.id, resumo, em: Date.now() }));
+    location.href = d.url;
+  } catch (err) {
+    esconderProcessando();
+    toast(err.message, true);
+    recarregarConta().catch(() => {});
+    if (resumo && !resumo.pixQuitacao) mostrarSucesso(resumo, false, true);   // o pedido já está anotado
+  }
+}
+
+// voltou do checkout (?pagamento=ID&transaction_nsu=…&slug=…): confere e mostra o resultado
+async function voltarDoPagamento() {
+  const u = new URLSearchParams(location.search), id = u.get('pagamento');
+  if (!id) return false;
+  history.replaceState(null, '', location.pathname);
+  let salvo = null;
+  try { salvo = JSON.parse(localStorage.getItem(K_PAG) || 'null'); } catch { /* sem cópia */ }
+  const nsu = u.get('transaction_nsu'), slug = u.get('slug') || u.get('invoice_slug');
+  let parar = false, st = null;
+  mostrarProcessando('Confirmando seu pagamento…', 'Só um instante: estamos conferindo com a InfinitePay.', () => { parar = true; });
+  // com o número da transação confere na hora; sem ele (voltou sem pagar) espera só o aviso da InfinitePay
+  const tentativas = nsu && slug ? 20 : 4;
+  for (let i = 0; i < tentativas && !parar; i++) {
+    try {
+      st = await chamarPagamento({ acao: 'conferir', id, transaction_nsu: nsu, slug, receipt_url: u.get('receipt_url'), capture_method: u.get('capture_method') });
+    } catch (err) {
+      if (!S.token) { esconderProcessando(); return true; }
+    }
+    if (st?.status === 'pago') break;
+    await espera(i < 5 ? 1500 : 3000);
+  }
+  esconderProcessando();
+  await recarregarConta().catch(() => {});
+  if (st?.status === 'pago') {
+    localStorage.removeItem(K_PAG);
+    const resumo = salvo?.id === id ? salvo.resumo : null;
+    if (resumo && !resumo.pixQuitacao) { resumo.quando = new Date(resumo.quando || Date.now()); mostrarSucesso(resumo, true, false, st.metodo || 'online'); }
+    else mostrarSucesso({ pixQuitacao: true, online: true, metodo: st.metodo, total: num(st.valor), pedidos: st.pedidos || [] }, true);
+  } else {
+    toast('O pagamento ainda não foi confirmado. Se você pagou, ele aparece como pago em "Meus pedidos" em instantes.', true);
+    irTab('pedidos');
+  }
+  return true;
 }
 
 // ---------------------------------------------------------
@@ -1086,7 +1306,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.querySelectorAll('.nav-btn').forEach((b) => { b.onclick = () => irTab(b.dataset.tab); });
   document.querySelectorAll('[data-ir-tab]').forEach((b) => { b.onclick = () => irTab(b.dataset.irTab); });
   $('btnAvatar').onclick = () => irTab('conta');
-  $('cardQuinzena').onclick = () => irTab('pedidos');
+  $('cardQuinzena').onclick = abrirQuinzena;
+  $('btnQzPedidos').onclick = () => { fecharSheets(); irTab('pedidos'); };
   $('busca').addEventListener('input', (e) => { S.busca = e.target.value; renderProdutos(); });
   document.querySelectorAll('#filtrosPedidos .chip').forEach((c) => { c.onclick = () => { S.filtro = c.dataset.filtro; renderPedidos(); }; });
 
@@ -1135,13 +1356,73 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (!S.token) return mostrarLogin();
   try {
     await carregarTudo();
-    abrirAtalho();
+    if (!(await voltarDoPagamento())) abrirAtalho();
   } catch (err) {
     if (S.token && semInternet(err) && abrirDoCache()) return;
     if (S.token) toast(semInternet(err) ? 'Sem internet. Conecte e tente de novo.' : err.message, true);
     mostrarLogin();
   }
 });
+
+// ---------------------------------------------------------
+// AVALIAÇÃO: "como estava?" (1 toque por item, comentário opcional)
+// ---------------------------------------------------------
+async function conferirAvaliacao() {
+  try { S.avaliar = await rpc('portal_avaliacao_pendente'); }
+  catch { S.avaliar = null; }   // SQL antigo: sem avaliação, o resto funciona
+  S.notas = {};
+  renderAvaliacao();
+}
+function quandoFoi(iso) {
+  const d = diasAte(iso);
+  return d === 0 ? 'de hoje' : d === -1 ? 'de ontem' : `de ${DIA_SEM[parseISO(iso).getDay()]}`;
+}
+function renderAvaliacao() {
+  const el = $('cardAvaliar'), a = S.avaliar;
+  el.classList.toggle('hidden', !a);
+  if (!a) return;
+  const algum = Object.keys(S.notas).length > 0;
+  el.innerHTML = `
+    <div class="av-head"><span class="av-emoji">😋</span>
+      <div><b>Como estava o pedido ${quandoFoi(a.data)}?</b><small>Sua opinião ajuda a cozinha a acertar sempre</small></div>
+      <button class="x-mini" data-av-pular aria-label="Agora não">✕</button></div>
+    <div class="av-itens">${(a.itens || []).map((i) => `
+      <div class="av-item">${imgHTML(i, 'av-img')}<span class="av-nome">${esc(i.nome)}</span>
+        <span class="av-botoes">
+          <button class="av-b ${S.notas[i.produto_id] === 1 ? 'on-sim' : ''}" data-av="${i.produto_id}" data-nota="1" aria-label="Gostei">👍</button>
+          <button class="av-b ${S.notas[i.produto_id] === -1 ? 'on-nao' : ''}" data-av="${i.produto_id}" data-nota="-1" aria-label="Não gostei">👎</button>
+        </span></div>`).join('')}</div>
+    <div class="av-mais ${algum ? '' : 'hidden'}">
+      <input id="avComentario" maxlength="300" placeholder="${Object.values(S.notas).includes(-1) ? 'O que não ficou bom? (opcional)' : 'Quer deixar um recado? (opcional)'}" value="${esc(S.avComentario || '')}">
+      <button class="btn btn-primary btn-sm" data-av-enviar>Enviar</button>
+    </div>`;
+  el.querySelectorAll('[data-av]').forEach((b) => {
+    b.onclick = () => {
+      const id = b.dataset.av, n = Number(b.dataset.nota);
+      S.avComentario = $('avComentario')?.value || '';
+      if (S.notas[id] === n) delete S.notas[id]; else S.notas[id] = n;
+      if (navigator.vibrate) navigator.vibrate(10);
+      renderAvaliacao();
+    };
+  });
+  el.querySelector('[data-av-pular]').onclick = () => enviarAvaliacao(true);
+  el.querySelector('[data-av-enviar]')?.addEventListener('click', () => enviarAvaliacao(false));
+}
+async function enviarAvaliacao(pulou) {
+  const a = S.avaliar; if (!a) return;
+  const comentario = pulou ? null : ($('avComentario')?.value || '').trim() || null;
+  const el = $('cardAvaliar');
+  try {
+    await rpc('portal_avaliar', {
+      p_pedido: a.pedido_id, p_pulou: pulou, p_comentario: comentario,
+      p_notas: Object.entries(S.notas).map(([produto_id, nota]) => ({ produto_id, nota })),
+    });
+  } catch (err) { return toast(err.message, true); }
+  S.avaliar = null; S.notas = {}; S.avComentario = '';
+  if (pulou) { el.classList.add('hidden'); return; }
+  el.innerHTML = '<div class="av-obrigado">💛 Obrigado! A cozinha vai ver sua opinião.</div>';
+  setTimeout(() => { el.classList.add('hidden'); conferirAvaliacao(); }, 2600);
+}
 
 // ---------------------------------------------------------
 // AVISOS DA LOJA

@@ -9,6 +9,51 @@ Os pedidos caem direto no seu painel, com a etiqueta **"Portal do cliente"**.
 Quando o cliente toca em **"Já paguei"** no PIX, o ticket mostra **"Cliente informou PIX dd/mm"** —
 confira no banco e dê baixa normalmente em **Receber**.
 
+## Atualização v6: quinzena sem surpresa, estoque do dia, avaliações e pagamento online (InfinitePay)
+
+**1. SQL (obrigatório):** SQL Editor → cole o `portal-cliente.sql` inteiro → **Run**. Pode rodar por cima de novo:
+não apaga nada nem mexe em PIN, matrícula ou pedido. Se você ainda não tinha rodado a versão v3/push, este já inclui tudo.
+
+**2. Publicar no site:** `index.html`, `style.css`, `app-portal.js`, `sw.js`, `portal.html`, `portal.css`, `portal.js`,
+`portal-sw.js`. (Não publique `portal-cliente.sql`, `supabase/` nem `privado/`.)
+
+**3. Pagamento online (uma vez, ~5 minutos):**
+1. No app da InfinitePay, confira que o **Checkout/Link de pagamento** está habilitado e copie a sua **InfiniteTag**
+   (o nome que aparece com **$** na frente).
+2. Supabase → **Edge Functions** → **Deploy a new function** → **Via Editor** → nome `pagamento-online`
+   (exatamente assim) → cole todo o `supabase/functions/pagamento-online/index.ts` → **Deploy**.
+3. Abra a função → **Details** → **desligue "Verify JWT"** → Save. (A InfinitePay chama sem login. Mesmo assim ninguém
+   consegue "fingir" um pagamento: a função sempre pergunta à própria InfinitePay se a transação foi paga e confere o valor.)
+4. Não precisa de Secret. Só se o portal mudar de endereço, crie o Secret `PORTAL_URL` com o endereço novo do `portal.html`.
+5. No painel: **Portal → 💳 Pagamento online** → digite a InfiniteTag (sem o $) → **Salvar**.
+6. **Teste com um valor pequeno:** peça algo barato pelo portal, escolha **Pagar agora**, pague no PIX e veja o pedido
+   virar **pago** sozinho no painel. Se não virar: Edge Functions → `pagamento-online` → **Logs**.
+
+Para desligar: o mesmo lugar no painel → **Desligar**. O portal volta para o PIX copia e cola de antes.
+As taxas são as da sua conta InfinitePay (PIX e cartão), descontadas por ela, não pelo sistema.
+
+### O que mudou para o cliente
+- **Quinzena sem surpresa:** o cartão do topo mostra o período (ex.: *16/11 a 30/11*), **quanto vai pagar no fechamento**,
+  quantos dias faltam, quanto já gastou e quanto do limite ainda tem. Tocando nele abre **"Sua quinzena"** com a lista
+  dos pedidos do período e o botão **Pagar agora**.
+- **Aviso de 80% do limite:** a partir de 80% aparece um aviso amarelo no cardápio; na sacola ele vê
+  *"com este pedido você chega a 92% do limite"*; quando acaba, o aviso fica vermelho e explica como liberar.
+- **Estoque do dia:** com pouca quantidade o prato mostra **"Últimas 3 de hoje"** / **"Resta só 1!"**; quando acaba,
+  fica cinza com **"Acabou hoje"** e não dá para pedir. Se duas pessoas tentarem a última, só uma consegue.
+- **"Como estava?"** algumas horas depois do pedido aparece um cartão com cada item e 👍/👎, mais um recado opcional.
+  Um toque no ✕ dispensa. Com 5 votos ou mais, o cardápio mostra **"👍 92% aprovam"** (só se for 60% ou mais).
+- **Pagar agora (PIX ou cartão):** com a InfiniteTag ligada, o botão de pagar leva para o checkout seguro da
+  InfinitePay. Pagou, volta para o portal com **"Pedido pago!"** e a mensagem do WhatsApp já diz *pago online ✅*.
+  Não precisa mandar comprovante. Vale para pedido novo, para um pedido em aberto e para quitar a quinzena inteira.
+
+### O que mudou no painel (Portal)
+- **📦 Estoque do dia:** para cada produto, quantos saem por dia (vazio = sem limite), quantos já saíram hoje e quantos
+  restam (conta painel, portal e loja). Botão **Acabou** para tirar do cardápio só hoje; amanhã volta sozinho.
+- **👍 Avaliações:** % de aprovação de cada prato (7, 30 ou 90 dias) e os recados e 👎 com o nome de quem mandou.
+- **💳 Pagamento online:** liga/desliga e mostra os últimos pagamentos com link do comprovante.
+  Pedido pago online já entra como **pago** (forma PIX ou cartão) e aparece no histórico de recebimentos.
+  O alerta de compra mostra **"pago online"**.
+
 ## Atualização v5: painel com visual novo + ícones separados
 
 Publicar: `index.html`, `style.css`, `mobile.css`, `manifest.webmanifest`, `sw.js`, `portal.html`, `portal-sw.js`,
@@ -162,6 +207,7 @@ update portal_config set
 | Cliente esqueceu o PIN | `select portal_admin_resetar_pin('1234567');` → no próximo acesso ele cria outro |
 | Quem ainda não criou PIN | `select matricula, nome from portal_acessos where ativo and pin_hash is null order by nome;` |
 | Funcionário saiu | `update portal_acessos set ativo = false where matricula = '1234567';` |
+| Ver cobranças online abertas (cliente não terminou de pagar) | `select criado_em, matricula, valor, status from portal_pagamentos order by criado_em desc limit 30;` |
 
 **Planilha nova do RH?** Rode `python privado/gerar-acessos.py "C:\caminho\planilha.xlsx"` e depois
 o `privado/acessos-funcionarios.sql` gerado. Quem saiu da planilha perde o acesso (o histórico fica).

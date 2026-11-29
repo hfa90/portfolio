@@ -5,7 +5,7 @@
 // - Dados (Supabase): NUNCA ficam guardados aqui.
 // Ao publicar uma versão nova do portal, mude VERSAO.
 // =========================================================
-const VERSAO = 'portal-v6';
+const VERSAO = 'portal-v7';
 const ARQUIVOS = [
   'portal.html', 'portal.css', 'portal.js', 'config.js', 'portal.webmanifest',
   'icons/portal-192.png', 'icons/portal-512.png', 'icons/portal-maskable-512.png', 'icons/portal-apple-touch.png', 'icons/portal-32.png',
