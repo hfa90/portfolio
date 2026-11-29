@@ -83,6 +83,7 @@ async function rpc(fn, args = {}) {
       encerrarSessao();
       throw new Error('Sua sessão expirou. Entre de novo.');
     }
+    if (semInternet(error)) throw new Error('Sem internet. Conecte e tente de novo.');
     throw new Error(error.message || 'Não foi possível falar com a loja. Tente de novo.');
   }
   return data;
@@ -93,16 +94,38 @@ async function carregarTudo(silencioso = false) {
     rpc('portal_perfil'), rpc('portal_cardapio'), rpc('portal_historico'),
   ]);
   S.perfil = perfil; S.produtos = produtos || []; S.pedidos = pedidos || [];
-  S.ultimoLoad = Date.now();
+  S.ultimoLoad = Date.now(); S.offline = false;
   lerCarrinho();
   renderTudo();
   if (!silencioso) mostrarApp();
+  salvarCache();
+  conferirAvisos();
+  iniciarPush();
 }
 async function recarregarConta() {
   const [perfil, pedidos] = await Promise.all([rpc('portal_perfil'), rpc('portal_historico')]);
   S.perfil = perfil; S.pedidos = pedidos || []; S.ultimoLoad = Date.now();
   renderTopo(); renderRepetir(); renderPedidos(); renderConta();
+  salvarCache();
+  conferirAvisos();
 }
+
+// cópia do último carregamento: abre o app mesmo sem internet
+const K_CACHE = 'portal_cache';
+function salvarCache() {
+  try { localStorage.setItem(K_CACHE, JSON.stringify({ perfil: S.perfil, produtos: S.produtos, pedidos: S.pedidos, em: Date.now() })); }
+  catch { /* sem espaço: segue sem cópia */ }
+}
+function abrirDoCache() {
+  try {
+    const c = JSON.parse(localStorage.getItem(K_CACHE) || 'null');
+    if (!c?.perfil) return false;
+    S.perfil = c.perfil; S.produtos = c.produtos || []; S.pedidos = c.pedidos || []; S.offline = true;
+    lerCarrinho(); renderTudo(); mostrarApp(); atualizarOffline();
+    return true;
+  } catch { return false; }
+}
+const semInternet = (err) => !navigator.onLine || /failed to fetch|networkerror|load failed|network request|sem internet/i.test(String(err?.message || err));
 
 // ---------------------------------------------------------
 // LOGIN
@@ -269,13 +292,16 @@ async function salvarPin(e) {
 }
 
 function encerrarSessao() {
-  S.token = null; S.perfil = null; S.carrinho = {};
+  S.token = null; S.perfil = null; S.carrinho = {}; S.avisos = [];
+  if (typeof iniciarPush === 'function') iniciarPush.feito = false;
   localStorage.removeItem(K_TOKEN);
+  localStorage.removeItem(K_CACHE);
   fecharSheets(true);
   $('cartBar').classList.add('hidden');
   mostrarLogin();
 }
 async function sair() {
+  await desligarPush(true);   // este celular para de receber os avisos desta pessoa
   try { await supabaseClient.rpc('portal_sair', { p_token: S.token }); } catch { /* offline: sai mesmo assim */ }
   localStorage.removeItem(chaveCarrinho());
   encerrarSessao();
@@ -294,7 +320,7 @@ function renderTudo() {
 function renderTopo() {
   const p = S.perfil, l = p.loja;
   const h = new Date().getHours();
-  $('saudacao').textContent = h < 12 ? 'Bom dia,' : h < 18 ? 'Boa tarde,' : 'Boa noite,';
+  $('saudacao').textContent = h < 11 ? 'Bom dia! Já escolheu o almoço?' : h < 15 ? 'Hora do almoço 🤤' : h < 18 ? 'Boa tarde! Bateu a fome?' : 'Boa noite! Que tal um lanche?';
   $('nomeCliente').textContent = primeiroNome(p.nome);
   $('avatarIniciais').textContent = iniciais(p.nome);
 
@@ -404,9 +430,17 @@ function adicionarVarios(itens) {
 // RENDER — cardápio
 // ---------------------------------------------------------
 const CAT_FAV = '__fav';
+// prato principal primeiro; bebidas, sobremesas e extras depois (é a ordem em que a fome escolhe)
+function pesoCategoria(c) {
+  const n = normalizar(c);
+  if (/bebida|refri|suco|agua|drink/.test(n)) return 3;
+  if (/sobremesa|doce/.test(n)) return 2;
+  if (/extra|adicional|acompanha/.test(n)) return 1;
+  return 0;
+}
 function categorias() {
-  const cats = [...new Set(S.produtos.map((p) => p.categoria || 'Cardápio'))];
-  return cats;
+  return [...new Set(S.produtos.map((p) => p.categoria || 'Cardápio'))]
+    .sort((a, b) => pesoCategoria(a) - pesoCategoria(b) || a.localeCompare(b));
 }
 function renderChips() {
   const cats = categorias();
@@ -434,30 +468,50 @@ function renderProdutos() {
   $('semProdutos').classList.toggle('hidden', lista.length > 0);
   const card = (p) => `
     <article class="prod ${S.carrinho[p.id] ? 'no-carrinho' : ''}" data-prod="${p.id}">
-      ${imgHTML(p)}
+      <div class="prod-foto">
+        ${imgHTML(p)}
+        ${popIds.has(p.id) ? '<span class="selo selo-pop">🔥 Mais pedido</span>' : favIds.has(p.id) ? '<span class="selo selo-fav">❤️ Você ama</span>' : ''}
+      </div>
       <div class="prod-info">
-        <div class="prod-tags">
-          ${favIds.has(p.id) ? '<span class="tag tag-fav">Você ama</span>' : ''}
-          ${popIds.has(p.id) ? '<span class="tag tag-pop">Mais pedido</span>' : ''}
-        </div>
         <h3 class="prod-nome">${esc(p.nome)}</h3>
         ${p.descricao ? `<p class="prod-desc">${esc(p.descricao)}</p>` : ''}
+        ${num(p.popular) >= 3 ? `<p class="prod-prova">🔥 ${plural(num(p.popular), 'pedido')} no último mês</p>` : ''}
         <div class="prod-foot">
-          <span class="prod-preco">${BRL(p.preco)}</span>
+          ${precoHTML(p.preco)}
           <div data-ctl="${p.id}">${controleHTML(p.id)}</div>
         </div>
       </div>
     </article>`;
 
+  // o campeão de vendas do mês, em destaque (só se ele realmente vende)
+  const top = [...S.produtos].sort((a, b) => num(b.popular) - num(a.popular))[0];
+  const destaque = S.cat === 'todas' && !q && top && num(top.popular) >= 3 ? `
+    <article class="destaque" data-prod="${top.id}">
+      ${imgHTML(top, 'destaque-img')}
+      <div class="destaque-info">
+        <span class="destaque-kicker">🔥 O queridinho do mês</span>
+        <h2>${esc(top.nome)}</h2>
+        <p>${plural(num(top.popular), 'pedido')} nos últimos 30 dias</p>
+        <div class="destaque-foot">${precoHTML(top.preco, true)}<div data-ctl="${top.id}">${controleHTML(top.id)}</div></div>
+      </div>
+    </article>` : '';
+
   if (S.cat === 'todas' && !q && categorias().length > 1) {
     const grupos = {};
     lista.forEach((p) => { (grupos[p.categoria || 'Cardápio'] = grupos[p.categoria || 'Cardápio'] || []).push(p); });
-    $('listaProdutos').innerHTML = Object.entries(grupos).map(([c, ps]) =>
+    $('listaProdutos').innerHTML = destaque + Object.entries(grupos)
+      .sort(([a], [b]) => pesoCategoria(a) - pesoCategoria(b) || a.localeCompare(b)).map(([c, ps]) =>
       `<h2 class="cat-titulo">${esc(c)}</h2><div class="grid">${ps.map(card).join('')}</div>`).join('');
   } else {
-    $('listaProdutos').innerHTML = `<div class="grid">${lista.map(card).join('')}</div>`;
+    $('listaProdutos').innerHTML = destaque + `<div class="grid">${lista.map(card).join('')}</div>`;
   }
   ligarControles($('listaProdutos'));
+}
+
+// preço com "R$" pequeno e centavos sobrescritos: lê mais rápido e parece menor
+function precoHTML(v, grande = false) {
+  const [r, c] = num(v).toFixed(2).split('.');
+  return `<span class="preco ${grande ? 'preco-g' : ''}"><small>R$</small>${Number(r).toLocaleString('pt-BR')}<sup>,${c}</sup></span>`;
 }
 
 function controleHTML(id, pequeno = false) {
@@ -469,8 +523,17 @@ function controleHTML(id, pequeno = false) {
     <button data-mais="${id}" aria-label="Mais um">+</button></div>`;
 }
 function ligarControles(raiz) {
-  raiz.querySelectorAll('[data-mais]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); mudarQtd(b.dataset.mais, 1); }; });
+  raiz.querySelectorAll('[data-mais]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); voarParaSacola(b); mudarQtd(b.dataset.mais, 1); }; });
   raiz.querySelectorAll('[data-menos]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); mudarQtd(b.dataset.menos, -1); }; });
+}
+function voarParaSacola(origem) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = origem.getBoundingClientRect();
+  const el = document.createElement('span');
+  el.className = 'voa'; el.textContent = '+1';
+  el.style.left = `${r.left + r.width / 2}px`; el.style.top = `${r.top}px`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 700);
 }
 function mudarQtd(id, delta) {
   const nova = Math.max(0, Math.min(50, (S.carrinho[id] || 0) + delta));
@@ -532,6 +595,7 @@ function renderCheckout() {
   $('carrinhoItens').querySelectorAll('[data-ctl]').forEach((el) => {
     el.innerHTML = controleHTML(el.dataset.ctl, true); ligarControles(el);
   });
+  renderUpsell();
 
   // opções de pagamento
   const taxa = num(l.taxa_quinzena);
@@ -568,15 +632,36 @@ function renderCheckout() {
         : S.forma === 'pix' ? `Pagar ${BRL(total)} no PIX` : `Pedir na quinzena · ${BRL(total)}`;
 }
 
+// "Pra acompanhar": itens de outra categoria (bebida, sobremesa…) que o cliente ainda não pôs na sacola
+function renderUpsell() {
+  const naSacola = new Set(Object.keys(S.carrinho));
+  const catsSacola = new Set([...naSacola].map((id) => produtoPorId(id)?.categoria || ''));
+  let sug = S.produtos.filter((p) => !naSacola.has(p.id));
+  const deOutraCat = sug.filter((p) => !catsSacola.has(p.categoria || ''));
+  if (deOutraCat.length) sug = deOutraCat;
+  sug = sug.sort((a, b) => num(b.meus_pedidos) - num(a.meus_pedidos) || num(b.popular) - num(a.popular) || num(a.preco) - num(b.preco)).slice(0, 6);
+  $('upsell').classList.toggle('hidden', !sug.length);
+  $('upsellLista').innerHTML = sug.map((p) => `
+    <button class="up" data-up="${p.id}" type="button">
+      ${imgHTML(p, 'up-img')}
+      <span class="up-nome">${esc(p.nome)}</span>
+      <span class="up-foot"><b>${BRL(p.preco)}</b><i>+</i></span>
+    </button>`).join('');
+  $('upsellLista').querySelectorAll('[data-up]').forEach((b) => {
+    b.onclick = () => { voarParaSacola(b); mudarQtd(b.dataset.up, 1); toast(`${produtoPorId(b.dataset.up)?.nome} na sacola 😋`); };
+  });
+}
+
 async function confirmarPedido() {
   if (S.enviando) return;
   S.enviando = true; renderCheckout();
   const itensPedido = Object.entries(S.carrinho).map(([id, q]) => ({ produto: produtoPorId(id), quantidade: q }));
+  const obsDigitada = $('obsPedido').value.trim();
   try {
     const r = await rpc('portal_fazer_pedido', {
       p_itens: itensPedido.map((i) => ({ produto_id: i.produto.id, quantidade: i.quantidade })),
       p_forma: S.forma,
-      p_obs: $('obsPedido').value.trim() || null,
+      p_obs: obsDigitada || null,
       p_chave: S.chave,
     });
     localStorage.setItem(K_FORMA, S.forma);
@@ -586,7 +671,8 @@ async function confirmarPedido() {
     fecharSheets(true);
     recarregarConta().catch(() => {});
 
-    const resumo = { itens: itensPedido, total: num(r.valor_total), forma: r.forma, vencimento: r.vencimento };
+    const resumo = { itens: itensPedido, total: num(r.valor_total), forma: r.forma, vencimento: r.vencimento,
+      pedidoId: r.pedido_id, obs: obsDigitada, quando: new Date() };
     if (r.forma === 'pix') {
       abrirPix({ valor: num(r.valor_total), pedidos: [r.pedido_id], txid: 'PED' + r.pedido_id.replace(/-/g, '').slice(0, 12), resumo });
     } else {
@@ -670,11 +756,62 @@ async function jaPaguei() {
     ctx.pago = true;
     fecharSheets(true);
     recarregarConta().catch(() => {});
-    mostrarSucesso(ctx.resumo || { pixQuitacao: true, total: ctx.valor }, true);
+    mostrarSucesso(ctx.resumo || { pixQuitacao: true, total: ctx.valor, pedidos: ctx.pedidos }, true);
   } catch (err) {
     toast(err.message, true); $('btnJaPaguei').disabled = false;
   }
 }
+// a mensagem que o cliente manda para o seu WhatsApp
+function mensagemPedido(r, pixInformado, pixPendente) {
+  const p = S.perfil, d = r.quando || new Date();
+  const cod = r.pedidoId ? '#' + r.pedidoId.replace(/-/g, '').slice(0, 6).toUpperCase() : '';
+  const linhas = [
+    `🍱 *NOVO PEDIDO ${cod}*`,
+    `👤 ${p.nome} · matrícula ${p.matricula}`,
+    `🕐 ${DIA_SEM[d.getDay()]}, ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
+    '',
+    ...r.itens.map((i) => `▪️ ${i.quantidade}× ${i.produto.nome} — ${BRL(num(i.produto.preco) * i.quantidade)}`),
+  ];
+  const soItens = r.itens.reduce((s, i) => s + num(i.produto.preco) * i.quantidade, 0);
+  const taxa = Math.round((r.total - soItens) * 100) / 100;
+  if (taxa > 0) linhas.push(`▫️ Taxa da quinzena — ${BRL(taxa)}`);
+  linhas.push('', `💰 *Total: ${BRL(r.total)}*`);
+  linhas.push(r.forma === 'pix'
+    ? (pixInformado ? '💠 Pagamento: *PIX pago* ✅ (mando o comprovante)' : pixPendente ? '💠 Pagamento: PIX (vou pagar pelo portal)' : '💠 Pagamento: PIX')
+    : `🗓️ Pagamento: *na quinzena*${r.vencimento ? ` (fecha ${dm(r.vencimento)})` : ''}`);
+  if (r.obs) linhas.push(`📝 Obs: ${r.obs}`);
+  linhas.push('', 'Pedido feito pelo portal 📱');
+  return linhas.join('\n');
+}
+function mensagemQuitacao(r) {
+  return [`💠 *PIX enviado* — ${BRL(r.total)}`, `👤 ${S.perfil.nome} · matrícula ${S.perfil.matricula}`,
+    `Paguei ${plural((r.pedidos || []).length || 1, 'pedido')} em aberto pelo portal. Segue o comprovante 👇`].join('\n');
+}
+let zapTimer = null;
+function prepararZap(link, auto) {
+  clearInterval(zapTimer);
+  const box = $('zapBox');
+  box.classList.toggle('hidden', !link);
+  if (!link) return;
+  $('btnZap').href = link;
+  $('btnZap').onclick = () => { clearInterval(zapTimer); $('zapConta').textContent = 'Depois de enviar, é só voltar aqui 😉'; };
+  if (!auto) { $('btnZapTxt').textContent = 'Mandar comprovante no WhatsApp'; $('zapConta').textContent = ''; return; }
+  $('btnZapTxt').textContent = 'Enviar pedido no WhatsApp';
+  let n = 3;
+  const tic = () => {
+    $('zapConta').innerHTML = `Abrindo o WhatsApp em <b>${n}</b>… <button type="button" class="zap-parar" id="zapParar">não enviar agora</button>`;
+    $('zapParar').onclick = () => { clearInterval(zapTimer); $('zapConta').textContent = 'Toque no botão verde quando quiser enviar.'; };
+  };
+  tic();
+  zapTimer = setInterval(() => {
+    n -= 1;
+    if (n > 0) return tic();
+    clearInterval(zapTimer);
+    $('zapConta').textContent = 'Depois de enviar, é só voltar aqui 😉';
+    location.href = link;   // abre o app do WhatsApp com a mensagem pronta
+  }, 1000);
+}
+
 function whatsLink(texto) {
   let w = String(S.perfil?.loja?.whatsapp || '').replace(/\D/g, '');
   if (!w) return null;
@@ -685,31 +822,34 @@ function whatsLink(texto) {
 // ---------------------------------------------------------
 // SUCESSO
 // ---------------------------------------------------------
-function mostrarSucesso(r, pixInformado = false) {
+function mostrarSucesso(r, pixInformado = false, pixPendente = false) {
   const tela = $('telaSucesso');
+  if (r.pixQuitacao) prepararZap(whatsLink(mensagemQuitacao(r)), false);
+  else prepararZap(whatsLink(mensagemPedido(r, pixInformado, pixPendente)), true);
   if (r.pixQuitacao) {
     $('sucessoTitulo').textContent = 'PIX enviado!';
     $('sucessoTexto').textContent = 'A marmitaria vai conferir e dar baixa nos seus pedidos. Obrigado! 💚';
     $('sucessoTicket').innerHTML = `<div class="resumo-total"><span>Valor</span><span>${BRL(r.total)}</span></div>`;
   } else {
-    $('sucessoTitulo').textContent = pixInformado ? 'Pedido pago!' : 'Pedido feito!';
+    $('sucessoTitulo').textContent = pixInformado ? 'Pedido pago! 😋' : 'Pedido feito! 😋';
     $('sucessoTexto').textContent = pixInformado
-      ? 'Recebemos seu pedido. A loja confere o PIX e já começa a preparar. 🍱'
-      : `Anotado na sua quinzena${r.vencimento ? `, que fecha em ${dm(r.vencimento)}` : ''}. Bom almoço! 🍱`;
+      ? 'A loja confere o PIX e já começa a preparar. Agora é só mandar no WhatsApp 👇'
+      : pixPendente ? 'Seu pedido está anotado. Pague o PIX em "Meus pedidos" quando quiser. Mande no WhatsApp 👇'
+        : `Anotado na sua quinzena${r.vencimento ? `, que fecha em ${dm(r.vencimento)}` : ''}. Mande no WhatsApp para a loja 👇`;
     $('sucessoTicket').innerHTML = r.itens.map((i) =>
       `<div class="det-linha"><span>${i.quantidade}× ${esc(i.produto.nome)}</span><span>${BRL(num(i.produto.preco) * i.quantidade)}</span></div>`).join('')
       + (() => {
         const taxa = Math.round((r.total - r.itens.reduce((s, i) => s + num(i.produto.preco) * i.quantidade, 0)) * 100) / 100;
         return taxa > 0 ? `<div class="det-linha sub"><span>Taxa da quinzena</span><span>${BRL(taxa)}</span></div>` : '';
       })()
-      + `<div class="resumo-total"><span>${r.forma === 'pix' ? 'PIX' : 'Na quinzena'}</span><span>${BRL(r.total)}</span></div>`;
+      + `<div class="resumo-total"><span>${r.forma === 'pix' ? (pixPendente ? 'PIX a pagar' : 'PIX') : 'Na quinzena'}</span><span>${BRL(r.total)}</span></div>`;
   }
   tela.classList.remove('hidden');
   confete();
   if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
 }
 function confete() {
-  const box = $('confete'), cores = ['#1F7A4D', '#F4C24D', '#E0542B', '#32BCAD', '#4FBF85'];
+  const box = $('confete'), cores = ['#E8361E', '#FFC93C', '#FF7A1A', '#1E9E57', '#FFFFFF'];
   box.innerHTML = Array.from({ length: 60 }, () => {
     const s = `left:${Math.random() * 100}%;background:${cores[Math.floor(Math.random() * cores.length)]};`
       + `animation-duration:${2 + Math.random() * 2.2}s;animation-delay:${Math.random() * .5}s;transform:rotate(${Math.random() * 360}deg)`;
@@ -717,6 +857,7 @@ function confete() {
   }).join('');
 }
 function fecharSucesso(tab) {
+  clearInterval(zapTimer);
   $('telaSucesso').classList.add('hidden'); $('confete').innerHTML = '';
   irTab(tab);
 }
@@ -894,8 +1035,7 @@ function fecharSheets(semHistorico = false) {
   document.body.style.overflow = '';
   if (sheetHistorico) { sheetHistorico = false; if (!semHistorico) history.back(); }
   if (pixAberto && S.pix?.resumo && !S.pix.resumo.pixQuitacao && !S.pix.pago) {
-    toast('Pedido anotado! Pague quando quiser em Pedidos.');
-    irTab('pedidos');
+    mostrarSucesso(S.pix.resumo, false, true);
   }
   S.pix = null;
 }
@@ -975,7 +1115,272 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   setInterval(renderHorario, 30000);
 
+  // avisos, instalar, sem internet, puxar para atualizar
+  $('btnAvisos').onclick = abrirAvisos;
+  $('avisoNovo').onclick = abrirAvisos;
+  $('btnInstalar').onclick = instalarApp;
+  $('btnInstalarConta').onclick = instalarApp;
+  $('btnInstalarFechar').onclick = () => {
+    localStorage.setItem(K_INSTALAR, String(Date.now()));
+    $('cardInstalar').classList.add('hidden');
+  };
+  window.addEventListener('online', () => { atualizarOffline(); if (S.token && S.offline) carregarTudo(true).then(atualizarOffline).catch(() => {}); });
+  window.addEventListener('offline', atualizarOffline);
+  ligarPuxarParaAtualizar();
+  // de minuto em minuto, com o app aberto: avisos novos, PIX confirmado…
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && S.token && S.perfil && navigator.onLine) recarregarConta().catch(() => {});
+  }, 60000);
+
   if (!S.token) return mostrarLogin();
-  try { await carregarTudo(); }
-  catch (err) { if (S.token) toast(err.message, true); mostrarLogin(); }
+  try {
+    await carregarTudo();
+    abrirAtalho();
+  } catch (err) {
+    if (S.token && semInternet(err) && abrirDoCache()) return;
+    if (S.token) toast(semInternet(err) ? 'Sem internet. Conecte e tente de novo.' : err.message, true);
+    mostrarLogin();
+  }
+});
+
+// ---------------------------------------------------------
+// AVISOS DA LOJA
+// ---------------------------------------------------------
+async function conferirAvisos() {
+  const n = num(S.perfil?.avisos_nao_lidos);
+  const antes = S.naoLidos ?? null;
+  S.naoLidos = n;
+  renderSino();
+  if (!n) { $('avisoNovo').classList.add('hidden'); return; }
+  if (antes !== null && n <= antes && S.avisos) return renderAvisoNovo();
+  try {
+    S.avisos = await rpc('portal_avisos') || [];
+  } catch { return; }   // SQL antigo: sem avisos, o resto funciona
+  renderAvisoNovo();
+  if (antes !== null && n > antes) {   // chegou com o app aberto
+    toast('📣 Novo aviso da loja');
+    if (navigator.vibrate) navigator.vibrate([60, 60, 60]);
+  }
+}
+function renderSino() {
+  const b = $('sinoBadge'), n = num(S.naoLidos);
+  b.textContent = n > 9 ? '9+' : n;
+  b.classList.toggle('hidden', !n);
+  $('btnAvisos').classList.toggle('tem', n > 0);
+  $('btnAvisos').setAttribute('aria-label', n ? `Avisos da loja: ${n} novo(s)` : 'Avisos da loja');
+}
+function renderAvisoNovo() {
+  const a = (S.avisos || []).find((x) => !x.lido);
+  const el = $('avisoNovo');
+  el.classList.toggle('hidden', !a);
+  if (!a) return;
+  el.innerHTML = `<span class="an-ico">📣</span>
+    <span class="an-txt"><b>${esc(a.titulo)}</b>${a.texto ? `<small>${esc(a.texto)}</small>` : ''}</span>
+    ${num(S.naoLidos) > 1 ? `<span class="an-mais">+${num(S.naoLidos) - 1}</span>` : '<span class="an-seta">›</span>'}`;
+}
+function quandoTxt(iso) {
+  const d = new Date(iso), min = Math.round((Date.now() - d) / 60000);
+  if (min < 1) return 'agora';
+  if (min < 60) return `há ${min} min`;
+  if (min < 60 * 24 && d.getDate() === new Date().getDate()) return `hoje, ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+  return `${DIA_SEM[d.getDay()]}, ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
+}
+async function abrirAvisos() {
+  abrirSheet('sheetAvisos');
+  const el = $('listaAvisos');
+  if (!S.avisos?.length) el.innerHTML = '<div class="vazio"><span>⏳</span><p>Carregando…</p></div>';
+  try { S.avisos = await rpc('portal_avisos') || []; } catch { /* mostra o que tiver */ }
+  const lista = S.avisos || [];
+  el.innerHTML = lista.length ? lista.map((a) => `
+    <article class="aviso-item ${a.lido ? '' : 'novo'}">
+      <span class="ai-ico">${a.so_para_voce ? '💬' : '📣'}</span>
+      <div>
+        <b>${esc(a.titulo)}</b>
+        ${a.texto ? `<p>${esc(a.texto)}</p>` : ''}
+        <small>${quandoTxt(a.criado)}${a.so_para_voce ? ' · só para você' : ''}</small>
+      </div>
+    </article>`).join('') : '<div class="vazio"><span>🔕</span><p>Nenhum aviso por enquanto.</p></div>';
+  const ids = lista.filter((a) => !a.lido).map((a) => a.id);
+  if (ids.length) {
+    try {
+      await rpc('portal_ler_avisos', { p_ids: ids });
+      lista.forEach((a) => { a.lido = true; });
+      S.naoLidos = 0; if (S.perfil) S.perfil.avisos_nao_lidos = 0;
+      renderSino(); $('avisoNovo').classList.add('hidden');
+    } catch { /* tenta de novo na próxima */ }
+  }
+}
+
+// ---------------------------------------------------------
+// APP (PWA): instalar, sem internet, atalhos, puxar para atualizar
+// ---------------------------------------------------------
+const K_INSTALAR = 'portal_instalar_dispensado';
+const ehStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ehIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let pedidoInstalacao = null;
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('portal-sw.js', { scope: './portal.html' }).catch(() => { /* funciona sem */ });
+  });
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedidoInstalacao = e; atualizarInstalar(); });
+window.addEventListener('appinstalled', () => { pedidoInstalacao = null; atualizarInstalar(); toast('App instalado! Procure o ícone 🍱 na tela de início.'); });
+document.addEventListener('DOMContentLoaded', () => {
+  if (ehStandalone()) document.documentElement.classList.add('standalone');
+  atualizarInstalar();
+});
+
+function atualizarInstalar() {
+  const pode = !ehStandalone() && (pedidoInstalacao || ehIOS());
+  $('btnInstalarConta')?.classList.toggle('hidden', !pode);
+  const dispensado = Number(localStorage.getItem(K_INSTALAR) || 0);
+  const mostrarCard = pode && Date.now() - dispensado > 7 * 864e5;   // dispensou: volta a sugerir em 7 dias
+  $('cardInstalar')?.classList.toggle('hidden', !mostrarCard);
+}
+async function instalarApp() {
+  if (pedidoInstalacao) {
+    pedidoInstalacao.prompt();
+    const r = await pedidoInstalacao.userChoice.catch(() => null);
+    pedidoInstalacao = null;
+    if (r?.outcome !== 'accepted') localStorage.setItem(K_INSTALAR, String(Date.now()));
+    atualizarInstalar();
+  } else if (ehIOS()) {
+    abrirSheet('sheetIOS');
+  } else {
+    toast('No Chrome: toque no menu ⋮ e em "Instalar app".');
+  }
+}
+
+function atualizarOffline() {
+  const off = !navigator.onLine || S.offline;
+  $('offline').classList.toggle('hidden', !off || !S.perfil);
+  document.documentElement.classList.toggle('sem-internet', !!off);
+}
+
+// atalhos do ícone (segurar o ícone do app): ?tab=pedidos
+function abrirAtalho() {
+  const tab = new URLSearchParams(location.search).get('tab');
+  if (['cardapio', 'pedidos', 'conta'].includes(tab)) irTab(tab);
+  if (tab === 'avisos') abrirAvisos();
+  if (location.search) history.replaceState(null, '', location.pathname);
+}
+
+function ligarPuxarParaAtualizar() {
+  const ind = $('ptr');
+  let y0 = null, dy = 0, puxando = false;
+  window.addEventListener('touchstart', (e) => {
+    if (window.scrollY > 0 || document.querySelector('.sheet.open') || $('app').classList.contains('hidden')
+        || !$('telaSucesso').classList.contains('hidden')) { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; puxando = false;
+  }, { passive: true });
+  window.addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy > 10 && window.scrollY <= 0) {
+      puxando = true;
+      const d = Math.min(dy, 140);
+      ind.style.transform = `translate(-50%, ${d * 0.6}px) rotate(${d * 2.6}deg)`;
+      ind.style.opacity = Math.min(1, d / 80);
+      ind.classList.toggle('pronto', d > 85);
+    }
+  }, { passive: true });
+  window.addEventListener('touchend', async () => {
+    if (y0 == null || !puxando) { y0 = null; return; }
+    const ok = dy > 120;
+    y0 = null;
+    if (!ok) { ind.style.transform = ''; ind.style.opacity = 0; ind.classList.remove('pronto'); return; }
+    ind.classList.add('girando');
+    if (navigator.vibrate) navigator.vibrate(12);
+    try { await carregarTudo(true); toast('Atualizado ✓'); }
+    catch (err) { toast(semInternet(err) ? 'Sem internet.' : err.message, true); }
+    finally { ind.classList.remove('girando', 'pronto'); ind.style.transform = ''; ind.style.opacity = 0; atualizarOffline(); }
+  });
+}
+
+// ---------------------------------------------------------
+// NOTIFICAÇÕES PUSH (avisos da loja com o app fechado)
+// ---------------------------------------------------------
+const pushSuportado = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function chaveParaBytes(b64) {
+  const s = (b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+}
+async function regPortal() {
+  await navigator.serviceWorker.register('portal-sw.js', { scope: './portal.html' });
+  return navigator.serviceWorker.ready;
+}
+async function estadoPush() {
+  if (S.pushChave === undefined) {
+    try { const { data } = await supabaseClient.rpc('portal_push_chave'); S.pushChave = data || null; }
+    catch { S.pushChave = null; }
+  }
+  if (!S.pushChave) return 'off';                       // a loja ainda não configurou
+  if (!pushSuportado()) return ehIOS() && !ehStandalone() ? 'ios' : 'nao';
+  if (Notification.permission === 'denied') return 'negado';
+  try {
+    const reg = await regPortal();
+    const sub = await reg.pushManager.getSubscription();
+    return sub && Notification.permission === 'granted' ? 'ativo' : 'inativo';
+  } catch { return 'nao'; }
+}
+const PUSH_HTML = {
+  ativo: '<span class="pb-ico">🔔</span><div><b>Notificações ligadas</b><small>Você recebe os avisos da loja neste celular.</small></div><button class="pb-link" data-push-off>Desligar</button>',
+  inativo: '<span class="pb-ico">🔕</span><div><b>Receba os avisos no celular</b><small>Cardápio do dia, promoções e lembrete da quinzena, mesmo com o app fechado.</small></div><button class="btn btn-primary btn-sm" data-push-on>Ativar</button>',
+  ios: '<span class="pb-ico">📲</span><div><b>Quer receber avisos no iPhone?</b><small>Primeiro instale o app na tela de início e abra por lá.</small></div><button class="btn btn-soft btn-sm" data-push-ios>Como</button>',
+  negado: '<span class="pb-ico">🔕</span><div><b>Notificações bloqueadas</b><small>Libere nas configurações do navegador (site → Notificações → Permitir).</small></div>',
+};
+async function renderPush() {
+  const est = await estadoPush();
+  document.querySelectorAll('[data-push]').forEach((el) => {
+    el.classList.toggle('hidden', !PUSH_HTML[est]);
+    el.innerHTML = PUSH_HTML[est] || '';
+    el.querySelector('[data-push-on]')?.addEventListener('click', ativarPush);
+    el.querySelector('[data-push-off]')?.addEventListener('click', () => desligarPush());
+    el.querySelector('[data-push-ios]')?.addEventListener('click', () => abrirSheet('sheetIOS'));
+  });
+  return est;
+}
+async function ativarPush() {
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('Sem permissão: as notificações ficaram desligadas.', true); return renderPush(); }
+    const reg = await regPortal();
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveParaBytes(S.pushChave) });
+    await rpc('portal_push_inscrever', { p_sub: sub.toJSON() });
+    toast('Pronto! Você vai receber os avisos neste celular 🔔');
+    if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
+  } catch (err) {
+    toast(err.message?.includes('push service') ? 'O navegador não conseguiu ativar. Tente pelo Chrome.' : (err.message || 'Não deu para ativar.'), true);
+  }
+  renderPush();
+}
+async function desligarPush(silencioso = false) {
+  try {
+    if (!pushSuportado()) return;
+    const reg = await navigator.serviceWorker.getRegistration('portal.html');
+    const sub = await reg?.pushManager.getSubscription();
+    if (!sub) return;
+    try { await supabaseClient.rpc('portal_push_cancelar', { p_endpoint: sub.endpoint }); } catch { /* offline: desliga só aqui */ }
+    await sub.unsubscribe();
+    if (!silencioso) toast('Notificações desligadas neste celular.');
+  } catch { /* segue */ }
+  if (!silencioso) renderPush();
+}
+// a cada login: confirma que este celular continua inscrito para esta pessoa
+async function iniciarPush() {
+  if (iniciarPush.feito) return;
+  iniciarPush.feito = true;
+  const est = await renderPush();
+  if (est === 'ativo') {
+    try {
+      const sub = await (await regPortal()).pushManager.getSubscription();
+      if (sub) await rpc('portal_push_inscrever', { p_sub: sub.toJSON() });
+    } catch { /* tenta na próxima */ }
+  }
+}
+// aviso chegou com o app aberto: atualiza na hora
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data?.tipo === 'push' && S.token && S.perfil) recarregarConta().catch(() => {});
 });

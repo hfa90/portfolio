@@ -9,6 +9,118 @@ Os pedidos caem direto no seu painel, com a etiqueta **"Portal do cliente"**.
 Quando o cliente toca em **"Já paguei"** no PIX, o ticket mostra **"Cliente informou PIX dd/mm"** —
 confira no banco e dê baixa normalmente em **Receber**.
 
+## Atualização v5: painel com visual novo + ícones separados
+
+Publicar: `index.html`, `style.css`, `mobile.css`, `manifest.webmanifest`, `sw.js`, `portal.html`, `portal-sw.js`,
+`portal.webmanifest` e a pasta `icons/` inteira (tem 5 arquivos novos `portal-*.png`). Não tem SQL.
+
+- **Painel** com a mesma família quente do portal: menu café, botões tomate, "Novo pedido" mostarda, fundo creme,
+  cartões com faixa colorida em cima. No painel as cores têm significado: **verde = dinheiro que entrou**
+  (os botões "Receber" ficaram verdes), **vinho = fiado/atrasado**, **tomate = ações**.
+- **Ícones diferentes:** o portal do cliente usa um prato quentinho fumegando em fundo vermelho-laranja
+  (`icons/portal-*.png`). O painel continua com a marmita de divisórias, em fundo café (`icons/icon-*.png`).
+- **Quem já instalou na tela de início** pode continuar vendo o ícone antigo por um tempo: Android troca sozinho
+  em até alguns dias. No iPhone, só removendo o app da tela de início e adicionando de novo.
+
+## Atualização v4: pedido no WhatsApp + visual novo
+
+Só publicar `portal.html`, `portal.css`, `portal.js`, `portal-sw.js` e `portal.webmanifest`. Não tem SQL novo.
+
+- **Pedido vai para o seu WhatsApp:** depois de confirmar, a tela de sucesso monta a mensagem (código do pedido,
+  nome, matrícula, horário, itens, total, forma de pagamento, vencimento e observação) e **abre o WhatsApp sozinha
+  em 3 segundos**, já com tudo escrito. O cliente só toca em enviar. Dá para cancelar ("não enviar agora") e enviar
+  depois pelo botão verde. Vale para quinzena, PIX pago e PIX a pagar.
+  Usa o número de `portal_config.whatsapp_loja`. **Sem esse número preenchido, o botão não aparece.**
+  O pedido já fica salvo no sistema **antes** do WhatsApp: se o cliente não enviar, ele continua no painel.
+- **Visual "dá fome":** vermelho-tomate, laranja e mostarda (as cores que mais despertam apetite), fundo creme,
+  fotos maiores, destaque para **o mais pedido do mês**, preço com centavos pequenos, "+1" voando para a sacola,
+  sugestões **"Pra acompanhar"** na sacola (bebidas/extras que ele ainda não pegou), pratos antes das bebidas e
+  frases de fome conforme a hora. Verde ficou só para "deu certo / pago".
+- Todos os gatilhos usam **dados reais**: "🔥 X pedidos no último mês" vem das vendas de verdade, e a contagem
+  regressiva é o seu horário limite. Nada de "últimas unidades" inventado, que tira a confiança do cliente.
+- **Dica:** fotos bonitas vendem mais que qualquer cor. Produto sem foto aparece com um emoji. Vale cadastrar
+  foto em todos os produtos do painel, de preferência de perto, com luz natural e fundo claro.
+
+## Atualização v3 — quem já instalou o portal faz só isto
+
+1. **SQL Editor** → cole de novo o `portal-cliente.sql` inteiro → **Run**. Pode rodar por cima: não apaga
+   nada e não mexe nos PINs nem nas matrículas.
+2. Publique os arquivos novos e alterados no site:
+   `index.html`, `style.css`, `app.js`, `app-portal.js` (novo), `sw.js`,
+   `portal.html`, `portal.css`, `portal.js`, `portal-sw.js` (novo), `portal.webmanifest`, `loja.html`
+   e os `index.html` das pastas `versao-anterior-*`.
+3. **Apague do site publicado** os arquivos `backup-dados_2026-11-05.json` e `metas-backup_20260928-163316.json`.
+   Eles tinham todos os clientes e pedidos e ficavam abertos para quem soubesse o endereço. Aqui no computador
+   eles foram para `privado/`.
+4. No painel, abra **Portal → Históricos** e junte os cadastros antigos (veja abaixo).
+5. Configure as **notificações push** (seção mais abaixo) para receber as compras com o painel fechado.
+
+### O que mudou
+- **Painel → Portal** (menu do lado, ou **Mais** no celular), com 3 abas:
+  - **Alertas de compra:** quando alguém compra pelo portal (ou pela loja online), o painel inteiro fica
+    laranja piscando, o sino toca sem parar até você tocar em **Vi!**, o celular vibra e aparece uma
+    notificação, mesmo com o painel em outra aba. Mostra quem, o quê, o valor, se é PIX ou quinzena e a observação.
+    Botão **Testar alerta** para conferir o som. **Modo balcão** deixa a tela do aparelho sempre ligada.
+  - **Avisos:** você escreve um aviso (para todos ou para uma pessoa) e ele aparece no portal com o
+    sino 🔔 e um número vermelho. Tem modelos prontos (cardápio do dia, quinzena, fechado, promoção) e mostra
+    quantas pessoas já viram.
+  - **Históricos:** mostra cada cliente antigo do painel ao lado do funcionário da planilha que parece ser
+    ele. Toque em **Juntar** e todo o histórico e o fiado em aberto daquele cadastro passam a aparecer no portal
+    da pessoa. Dá para juntar vários cadastros numa matrícula (ex.: "Kamille" e "Kamille (Produção)") e desfazer.
+- **Portal virou app:** instala com ícone na tela de início (Android: botão **Instalar**; iPhone: passo a passo
+  na tela). Abre mesmo sem internet, mostrando o último saldo e histórico, com uma faixa "Sem internet".
+  Dá para **puxar a tela para baixo para atualizar**, como num app. Segurar o ícone abre atalhos
+  (Cardápio, Meus pedidos, Avisos).
+- **Fora do Google:** todas as páginas agora dizem aos buscadores para não mostrar o site (veja abaixo).
+
+### Alerta com o painel aberto × fechado
+- **Painel aberto** (na tela, em outra aba ou minimizado no computador): tela laranja + sino tocando sem parar.
+  O primeiro toque em qualquer lugar do painel libera o som. Os navegadores exigem isso; o botão
+  "Toque aqui para ligar o som" aparece até você tocar.
+- **Painel fechado / celular bloqueado:** chega uma **notificação push**, como as do WhatsApp, com o som normal de
+  notificação do celular (não fica tocando sem parar). Precisa da configuração abaixo, feita uma vez só.
+
+## Notificações push (uma vez, ~10 minutos)
+
+Com isto, **você** recebe cada compra no celular mesmo com o painel fechado, e os **clientes** recebem os seus
+avisos mesmo com o app fechado. Os arquivos com as chaves já foram criados em `privado/`:
+`push-segredos.txt` e `push-config.sql`. **Nunca publique nem mande esses arquivos para ninguém.**
+
+1. **Criar a função** (Supabase → **Edge Functions** → **Deploy a new function** → **Via Editor**):
+   - Nome: `enviar-push` (exatamente assim).
+   - Apague o exemplo, cole todo o conteúdo de `supabase/functions/enviar-push/index.ts` e clique em **Deploy**.
+   - Abra a função → **Details** (ou Settings) → **desligue "Verify JWT"** (Enforce JWT verification) → Save.
+     A proteção é o `PUSH_SEGREDO`.
+2. **Secrets** (Edge Functions → **Secrets** → Add new secret): crie os 4 do `privado/push-segredos.txt`,
+   com nome e valor iguais aos do arquivo. Em `VAPID_EMAIL` troque por `mailto:` + um e-mail seu.
+3. **SQL Editor**: cole o `privado/push-config.sql` inteiro → **Run**. Ele liga o `pg_net` (o Postgres chamando a
+   função) e grava o endereço, o segredo e a chave pública.
+4. **No seu celular**: abra o painel → **Portal → Alertas de compra** → ligue **Alerta com o painel fechado** → Permitir.
+   Faça isso em cada aparelho seu (celular, computador do balcão…). No iPhone, primeiro instale o painel na
+   tela de início (Compartilhar → Adicionar à Tela de Início) e abra pelo ícone.
+5. **Teste**: faça uma compra pelo portal com o painel fechado. A notificação deve chegar em alguns segundos.
+
+Os clientes ligam no portal: **sino 🔔 → Ativar** ou **Conta → Receba os avisos no celular**. Em Android funciona
+pelo Chrome; em iPhone só com o app instalado na tela de início (iOS 16.4 ou mais novo). Quem toca em **Sair**
+para de receber naquele celular. Celulares que desinstalaram o app são removidos sozinhos.
+
+**Não chegou?** Supabase → Edge Functions → `enviar-push` → **Logs**. Erros comuns:
+- `401 proibido`: o `PUSH_SEGREDO` dos Secrets está diferente do `push-config.sql`.
+- Erro de VAPID: confira `VAPID_PUBLIC`, `VAPID_PRIVATE` e `VAPID_EMAIL` (este precisa começar com `mailto:`).
+- Nenhum log: rode o `push-config.sql` de novo e confira se a função se chama `enviar-push`.
+
+A pasta `supabase/` não precisa ir para o site (é só o código que você cola no Supabase).
+
+### Tirar do Google
+1. As páginas já estão marcadas com `noindex`. Na próxima vez que o Google passar, ele tira o site da busca.
+   Isso leva de alguns dias a algumas semanas.
+2. Para tirar **na hora**, use o Google Search Console (https://search.google.com/search-console):
+   adicione o site, confirme que é seu (o Google dá um código para colar no `index.html`) e vá em
+   **Remoções → Nova solicitação**. Isso esconde o site da busca por 6 meses, tempo suficiente para o `noindex` valer.
+3. **Não** bloqueie o site num `robots.txt`: se bloquear, o Google não lê o `noindex` e o site pode continuar aparecendo.
+4. Quem já tem o link continua entrando normalmente. Para ninguém achar por acaso, divulgue o link só por
+   mensagem direta ou no grupo da empresa.
+
 ## Instalar (uma vez, ~5 minutos)
 
 1. **Supabase → SQL Editor → New query** → cole todo o `portal-cliente.sql` → **Run**.
@@ -56,18 +168,21 @@ o `privado/acessos-funcionarios.sql` gerado. Quem saiu da planilha perde o acess
 
 ## Histórico antigo de quem já era cliente
 
-No primeiro login, o portal liga a matrícula ao cliente do painel **com o nome completo idêntico**.
-Como no painel a maioria está com nome curto ("João", "Maria Silva"), quase todos vão ganhar um
-cadastro novo (com a matrícula nas observações) e começam com histórico zerado.
-O arquivo `privado/vincular-clientes-antigos.sql` tem **24 sugestões** prontas (cliente do painel com
-nome e sobrenome batendo com a planilha). Revise, descomente as certas e rode **antes** de divulgar o link.
-Para juntar outra pessoa ao cadastro antigo **antes** do primeiro login dela:
+Use **Painel → Portal → Históricos**:
+- **certeira:** nome e sobrenome batem. O botão **Juntar as N certeiras** faz todas de uma vez,
+  depois de mostrar a lista para você confirmar.
+- **só o 1º nome:** no painel a pessoa está só com o primeiro nome ("Suzana", "Denzel") e há um único
+  funcionário com esse nome. Confira antes de tocar em **Juntar**.
+- **escolha quem:** há mais de um funcionário possível (ex.: dois "Carlos Eduardo"). Escolha na lista ou toque
+  em **Não é**. Atenção: se um mesmo cadastro do painel foi usado para duas pessoas, o histórico vai inteiro
+  para quem você escolher.
+- **Juntar manualmente:** para os casos que a sugestão não acha (apelidos, nomes muito diferentes).
+- **Já juntados:** mostra o que está junto, e o ✕ desfaz. Nada é apagado, só deixa de aparecer no portal.
 
-```sql
-update portal_acessos
-   set cliente_id = (select id from clientes where nome = 'Nome como está no painel')
- where matricula = '1234567';
-```
+Pode juntar a qualquer momento, antes ou depois de a pessoa entrar no portal. Se ela já entrou e o portal
+criou um cadastro novo vazio, o antigo vira o principal e os pedidos novos continuam caindo nele.
+Clientes que não são funcionários (ex.: "Carreteiro", "RD Saúde") ficam só no painel, como sempre.
+O arquivo `privado/vincular-clientes-antigos.sql` ficou ultrapassado; use a tela do painel.
 
 ## Segurança — o que foi feito
 

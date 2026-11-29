@@ -3,9 +3,11 @@
 
 <head>
   <meta charset="UTF-8">
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex, notranslate">
+  <meta name="googlebot" content="noindex, nofollow">
   <!-- sem zoom ao tocar em campos/botões no celular -->
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#1F2A24">
+  <meta name="theme-color" content="#2B160E">
   <meta name="color-scheme" content="light dark">
   <title>Marmita Control</title>
   <meta name="description" content="Pedidos, fiado e financeiro da marmitaria.">
@@ -42,7 +44,7 @@
   <!-- ================= LOGIN ================= -->
   <div class="login-screen hidden" id="loginScreen">
     <form class="login-box" id="formLogin">
-      <span class="brand-mark" aria-hidden="true">🍱</span>
+      <img class="brand-mark" src="icons/icon-192.png" alt="" width="40" height="40">
       <h2>Marmita Control</h2>
       <p>Área do dono do negócio.</p>
       <div class="field"><label for="loginEmail">E-mail</label>
@@ -87,7 +89,7 @@
     <!-- ================= SIDEBAR ================= -->
     <aside class="sidebar">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true">🍱</span>
+        <img class="brand-mark" src="icons/icon-192.png" alt="" width="40" height="40">
         <div class="brand-text"><span class="brand-title" id="brandNome">Marmita Control</span>
           <span class="brand-sub" id="clockDate"></span></div>
       </div>
@@ -99,6 +101,7 @@
         <button class="nav-item" data-view="clientes"><span class="nav-ico"></span>Clientes</button>
         <button class="nav-item" data-view="produtos"><span class="nav-ico"></span>Produtos</button>
         <button class="nav-item" data-view="financeiro"><span class="nav-ico"></span>Financeiro</button>
+        <button class="nav-item" data-view="portal"><span class="nav-ico"></span>Portal<span class="nav-badge hidden" id="navBadgePortal"></span></button>
         <button class="nav-item" data-view="ajustes"><span class="nav-ico"></span>Ajustes</button>
       </nav>
       <div class="sidebar-foot">
@@ -391,6 +394,89 @@
         </section>
 
         <!-- ---------- AJUSTES ---------- -->
+        <!-- ---------- PORTAL DO CLIENTE ---------- -->
+        <section class="view" id="view-portal">
+          <div class="chips pa-abas" id="portalAbas" role="tablist">
+            <button class="chip active" data-pa="alertas">🔔 Alertas de compra</button>
+            <button class="chip" data-pa="avisos">📣 Avisos</button>
+            <button class="chip" data-pa="historicos">🧾 Históricos</button>
+          </div>
+          <div id="paSemSql" class="alerta hidden">Para usar esta tela, rode de novo o arquivo <b>portal-cliente.sql</b> (versão nova) no SQL Editor do Supabase.</div>
+
+          <!-- alertas -->
+          <div class="pa-aba" id="pa-alertas">
+            <div class="pa-status" id="paStatus"></div>
+            <div class="card form-card">
+              <h3 class="card-title">Como avisar você</h3>
+              <div class="pa-opt"><span><b>Som de sino</b><small>Toca sem parar até você tocar em "Vi"</small></span>
+                <label class="switch"><input type="checkbox" id="paOptSom"><span></span></label></div>
+              <div class="pa-opt"><span><b>Notificação do celular/computador</b><small id="paNotifTxt">Aparece mesmo com o painel em outra aba</small></span>
+                <label class="switch"><input type="checkbox" id="paOptNotif"><span></span></label></div>
+              <div class="pa-opt pa-opt-push"><span><b>Alerta com o painel fechado</b><small id="paPushTxt">Notificação no celular/computador mesmo sem o painel aberto</small></span>
+                <label class="switch"><input type="checkbox" id="paOptPush"><span></span></label></div>
+              <div class="pa-opt"><span><b>Vibrar</b><small>No celular</small></span>
+                <label class="switch"><input type="checkbox" id="paOptVibrar"><span></span></label></div>
+              <div class="pa-opt"><span><b>Modo balcão</b><small>Mantém a tela do aparelho ligada com o painel aberto</small></span>
+                <label class="switch"><input type="checkbox" id="paOptTela"><span></span></label></div>
+              <button class="btn btn-ghost" id="paTestar" type="button">🔔 Testar alerta agora</button>
+            </div>
+            <div class="section-head"><h2>Compras de hoje pelo portal</h2><span class="tag" id="paHojeTotal"></span></div>
+            <div id="paHoje"></div>
+          </div>
+
+          <!-- avisos -->
+          <div class="pa-aba hidden" id="pa-avisos">
+            <div class="pa-avisos-grid">
+              <form class="card form-card" id="paFormAviso" novalidate>
+                <h3 class="card-title">Enviar aviso aos clientes</h3>
+                <div class="chips chips-tight" id="paModelos"></div>
+                <div class="field"><label for="paTitulo">Título</label>
+                  <input type="text" id="paTitulo" maxlength="80" placeholder="Ex.: Hoje tem feijoada! 🍲" autocomplete="off"></div>
+                <div class="field"><label for="paTexto">Mensagem <span class="hint-inline">opcional</span></label>
+                  <textarea id="paTexto" rows="3" maxlength="600" placeholder="Detalhes, horário, preço…"></textarea></div>
+                <div class="field"><label for="paPara">Para quem</label>
+                  <input type="search" id="paPara" list="paListaFunc" placeholder="Todos os clientes (ou digite um nome)" autocomplete="off">
+                  <datalist id="paListaFunc"></datalist></div>
+                <button class="btn btn-primary btn-lg" type="submit" id="paEnviar">📣 Enviar aviso</button>
+              </form>
+              <div class="pa-celular" aria-label="Prévia no celular do cliente">
+                <div class="pa-celular-tela">
+                  <div class="pa-prev-topo">Prévia no portal</div>
+                  <div class="pa-prev-card"><span class="pa-prev-ico">📣</span>
+                    <div><b id="paPrevTitulo">Título do aviso</b><p id="paPrevTexto"></p><small id="paPrevPara">Para todos</small></div></div>
+                </div>
+              </div>
+            </div>
+            <div class="section-head"><h2>Enviados</h2></div>
+            <div id="paAvisosLista"></div>
+          </div>
+
+          <!-- históricos -->
+          <div class="pa-aba hidden" id="pa-historicos">
+            <div class="pa-resumo" id="paHistResumo"></div>
+            <div class="section-head"><h2>Sugestões para juntar</h2>
+              <button class="btn btn-sm btn-primary hidden" id="paJuntarCertas" type="button"></button></div>
+            <p class="hint">Cada cliente antigo do painel ao lado do funcionário da planilha que parece ser a mesma pessoa.
+              Ao juntar, todo o histórico e o fiado em aberto daquele cadastro aparecem no portal do funcionário. Dá para desfazer.</p>
+            <div id="paSugestoes"></div>
+
+            <div class="section-head"><h2>Juntar manualmente</h2></div>
+            <div class="card form-card">
+              <div class="two-cols">
+                <div class="field"><label for="paManCliente">Cliente do painel</label>
+                  <input type="search" id="paManCliente" list="paListaCli" placeholder="Digite o nome no painel" autocomplete="off">
+                  <datalist id="paListaCli"></datalist></div>
+                <div class="field"><label for="paManFunc">Funcionário (planilha)</label>
+                  <input type="search" id="paManFunc" list="paListaFunc" placeholder="Nome ou matrícula" autocomplete="off"></div>
+              </div>
+              <button class="btn btn-primary" id="paManJuntar" type="button">Juntar</button>
+            </div>
+
+            <div class="section-head"><h2>Já juntados</h2><span class="tag" id="paJuntadosTotal"></span></div>
+            <div id="paJuntados"></div>
+          </div>
+        </section>
+
         <section class="view" id="view-ajustes">
           <div class="card form-card">
             <h3 class="card-title">Mensagens de cobrança</h3>
@@ -478,6 +564,7 @@
           <button class="mais-item" data-view="clientes"><span class="bn-ico"></span>Clientes</button>
           <button class="mais-item" data-view="produtos"><span class="bn-ico"></span>Produtos</button>
           <button class="mais-item" data-view="financeiro"><span class="bn-ico"></span>Financeiro</button>
+          <button class="mais-item" data-view="portal"><span class="bn-ico"></span>Portal do cliente</button>
           <button class="mais-item" data-view="ajustes"><span class="bn-ico"></span>Ajustes</button>
         </div>
       </div>
@@ -620,7 +707,26 @@
   <script src="app-clientes.js"></script>
   <script src="app-produtos.js"></script>
   <script src="app-financeiro.js"></script>
+
+  <!-- ================= ALERTA DE COMPRA (portal) ================= -->
+  <div class="pa-alerta hidden" id="paAlerta" role="alertdialog" aria-modal="true" aria-labelledby="paAlertaKicker">
+    <div class="pa-alerta-ondas" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="pa-alerta-box">
+      <div class="pa-sino" aria-hidden="true">🛎️</div>
+      <p class="pa-alerta-kicker" id="paAlertaKicker">Nova compra!</p>
+      <h2 class="pa-alerta-nome" id="paAlertaNome"></h2>
+      <p class="pa-alerta-itens" id="paAlertaItens"></p>
+      <div class="pa-alerta-valor"><span id="paAlertaValor"></span><span class="pa-alerta-forma" id="paAlertaForma"></span></div>
+      <p class="pa-alerta-obs hidden" id="paAlertaObs"></p>
+      <p class="pa-alerta-mais hidden" id="paAlertaMais"></p>
+      <button class="btn btn-lg btn-block pa-btn-vi" id="paVi" type="button">Vi! ✓</button>
+      <button class="btn btn-block pa-btn-ver" id="paVerPedidos" type="button">Abrir pedidos</button>
+    </div>
+  </div>
+  <button class="pa-ativar-som hidden" id="paAtivarSom" type="button">🔔 Toque aqui para ligar o som das compras</button>
+
   <script src="app-mobile.js"></script>
+  <script src="app-portal.js"></script>
 </body>
 
 </html>
