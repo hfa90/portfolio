@@ -151,16 +151,33 @@ function mostrarApp() {
 }
 function esconderLoader() { $('loader').classList.add('out'); }
 
+// entrar com CPF (padrão) ou com senha (a provisória do painel, ou a que o cliente criou)
+const K_MODO = 'portal_modo_senha';
+function modoSenha(ligar) {
+  if (ligar !== undefined) { if (ligar) localStorage.setItem(K_MODO, '1'); else localStorage.removeItem(K_MODO); }
+  const on = localStorage.getItem(K_MODO) === '1', i = $('loginCpf');
+  $('loginCpfLabel').innerHTML = on ? 'Senha <span class="label-hint">a sua, ou a provisória da marmitaria</span>' : 'CPF <span class="label-hint">é a sua senha</span>';
+  i.inputMode = on ? 'text' : 'numeric';
+  i.placeholder = on ? 'Sua senha' : '000.000.000-00';
+  i.maxLength = on ? 40 : 14;
+  i.autocapitalize = 'off';
+  $('btnModoSenha').textContent = on ? 'Entrar com o CPF' : 'Recebi uma senha da marmitaria';
+  if (ligar !== undefined) { i.value = ''; i.focus(); }
+  return on;
+}
+
 async function entrar(e) {
   e.preventDefault();
   const mat = $('loginMatricula').value.trim();
   const cpf = $('loginCpf').value;
+  const comSenha = modoSenha();
   const erro = (m) => {
     $('loginErro').textContent = m;
     const card = $('formLogin'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
   };
   if (!mat) return erro('Digite sua matrícula.');
-  if (!cpfValido(cpf)) return erro('Confira o CPF: faltam números ou tem algum errado.');
+  if (comSenha && cpf.trim().length < 4) return erro('Digite a sua senha.');
+  if (!comSenha && !cpfValido(cpf)) return erro('Confira o CPF: faltam números ou tem algum errado. Recebeu uma senha? Toque em "Recebi uma senha".');
 
   const btn = $('btnEntrar');
   btn.disabled = true; btn.querySelector('span').textContent = 'Entrando…';
@@ -174,7 +191,7 @@ async function entrar(e) {
       erro(data?.erro + (data?.restam ? ` Restam ${plural(data.restam, 'tentativa')}.` : ''));
       return;
     }
-    if (data.criar_pin) { S.login.token = data.token; return mostrarPassoPin('criar'); }
+    if (data.criar_pin) { S.login.token = data.token; S.login.trocarSenha = !!data.trocar_senha; return mostrarPassoPin('criar'); }
     await concluirLogin(data.token);
   } catch (err) {
     erro(err.message || 'Sem conexão. Tente de novo.');
@@ -200,13 +217,21 @@ function mostrarPassoPin(modo) {
     : 'O PIN que você criou no primeiro acesso.';
   $('pinLabel').textContent = criar ? 'Novo PIN' : 'PIN';
   $('pinConfirmaWrap').classList.toggle('hidden', !criar);
+  const trocar = criar && S.login.trocarSenha;
+  $('senhaNovaWrap').classList.toggle('hidden', !trocar);
+  $('senhaNova').value = ''; $('senhaNova2').value = '';
+  $('pinDicaUso').textContent = trocar || modoSenha() ? 'Você vai usar o PIN junto com a sua senha para entrar' : 'Você vai usar o PIN junto com o CPF para entrar';
+  if (trocar) {
+    $('pinTitulo').textContent = 'Crie sua senha e seu PIN';
+    $('pinTexto').textContent = 'Você entrou com a senha provisória. Agora crie a sua senha (ela substitui a provisória) e um PIN de 4 a 6 números.';
+  }
   $('pinDicas').classList.toggle('hidden', !criar);
   $('pinFoot').textContent = criar ? 'Guarde bem: ele vai ser pedido junto com o CPF.' : 'Esqueceu o PIN? Fale com a marmitaria para criar outro.';
   $('btnPin').querySelector('span').textContent = criar ? 'Criar PIN e entrar' : 'Entrar';
   $('pinValor').value = ''; $('pinConfirma').value = ''; $('pinErro').textContent = '';
   $('formLogin').classList.add('hidden');
   $('formPin').classList.remove('hidden');
-  setTimeout(() => $('pinValor').focus(), 60);
+  setTimeout(() => (trocar ? $('senhaNova') : $('pinValor')).focus(), 60);
 }
 function voltarDoPin() {
   S.login = null;
@@ -222,6 +247,11 @@ async function enviarPin(e) {
     const card = $('formPin'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
   };
   if (S.login.modo === 'criar') {
+    if (S.login.trocarSenha) {
+      const sn = $('senhaNova').value.trim();
+      if (sn.length < 6) return erro('A senha precisa de pelo menos 6 caracteres.');
+      if (sn !== $('senhaNova2').value.trim()) return erro('As duas senhas não são iguais.');
+    }
     const fraco = pinFraco(pin, S.login.mat);
     if (fraco) return erro(fraco);
     if (pin !== $('pinConfirma').value.trim()) return erro('Os dois PINs não são iguais.');
@@ -232,7 +262,9 @@ async function enviarPin(e) {
   $('pinErro').textContent = '';
   try {
     if (S.login.modo === 'criar') {
-      const { data, error } = await supabaseClient.rpc('portal_definir_pin', { p_token: S.login.token, p_pin: pin });
+      const args = { p_token: S.login.token, p_pin: pin };
+      if (S.login.trocarSenha) args.p_senha = $('senhaNova').value.trim();
+      const { data, error } = await supabaseClient.rpc('portal_definir_pin', args);
       if (error) {
         if (/sessao_expirada/.test(error.message || '')) {
           voltarDoPin(); $('loginErro').textContent = 'Demorou um pouco. Entre de novo com o CPF para criar o PIN.';
@@ -241,7 +273,9 @@ async function enviarPin(e) {
         throw error;
       }
       if (!data?.ok) return erro(data?.erro || 'Não deu para criar o PIN.');
-      await concluirLogin(S.login.token, 'PIN criado! ');
+      const trocou = S.login.trocarSenha;
+      if (trocou) { modoSenha(true); $('loginCpf').value = ''; }
+      await concluirLogin(S.login.token, trocou ? 'Senha e PIN criados! ' : 'PIN criado! ');
     } else {
       const { data, error } = await supabaseClient.rpc('portal_login', { p_matricula: S.login.mat, p_cpf: S.login.cpf, p_pin: pin });
       if (error) throw error;
@@ -1287,7 +1321,9 @@ function ligarArraste(sheet) {
 document.addEventListener('DOMContentLoaded', async () => {
   // login
   $('formLogin').addEventListener('submit', entrar);
-  $('loginCpf').addEventListener('input', (e) => { e.target.value = maskCPF(e.target.value); });
+  $('loginCpf').addEventListener('input', (e) => { if (!modoSenha()) e.target.value = maskCPF(e.target.value); });
+  $('btnModoSenha').onclick = () => { modoSenha(!modoSenha()); $('loginErro').textContent = ''; };
+  modoSenha();
   $('loginMatricula').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/[^\dA-Za-z]/g, ''); });
   $('btnOlho').onclick = () => {
     const i = $('loginCpf'), mostrar = i.type === 'password';

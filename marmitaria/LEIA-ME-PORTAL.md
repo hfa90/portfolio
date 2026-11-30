@@ -9,6 +9,25 @@ Os pedidos caem direto no seu painel, com a etiqueta **"Portal do cliente"**.
 Quando o cliente toca em **"Já paguei"** no PIX, o ticket mostra **"Cliente informou PIX dd/mm"** —
 confira no banco e dê baixa normalmente em **Receber**.
 
+## Atualização v7: criar, editar e excluir acessos (com senha provisória)
+
+**SQL (obrigatório):** rode o `portal-cliente.sql` inteiro de novo no SQL Editor. Não apaga nada.
+**Publicar:** `index.html`, `style.css`, `app-portal.js`, `app-clientes.js`, `sw.js`, `portal.html`, `portal.css`, `portal.js`, `portal-sw.js`.
+
+- **Painel → Portal → 👥 Acessos:** lista de todos os logins do portal, com busca e filtros (senha provisória,
+  nunca entrou, bloqueados, desativados). **+ Novo acesso** pede matrícula (ou um usuário que você inventa, ex.: `ana01`),
+  nome, cargo e o cliente do painel (para o histórico e o fiado aparecerem). Em **Ações**: editar, gerar senha provisória,
+  apagar PIN, desbloquear, desativar/reativar e **excluir**. Excluir só tira o login: cliente, pedidos e fiado ficam.
+- **Ficha do cliente (novo ou editar):** bloco **"Criar acesso ao portal"**. Marcou, digitou a matrícula, salvou:
+  o acesso já nasce ligado àquele cliente. Se o cliente já tem acesso, a ficha mostra a situação e o botão
+  **Gerar senha provisória**.
+- **Senha provisória:** 8 letras/números (sem 0/O nem 1/I), vale **7 dias**, aparece **uma vez só** com os botões
+  **Copiar mensagem** e **Enviar no WhatsApp** (mensagem pronta com o link, a matrícula e a senha).
+  Gerar outra apaga a senha e o PIN antigos e tira a pessoa de todos os aparelhos.
+- **No portal:** o cliente toca em **"Recebi uma senha da marmitaria"**, digita matrícula + senha provisória
+  (maiúscula/minúscula e traço tanto faz) e em seguida cria **a senha dele** (6+ caracteres) e o **PIN**.
+  Daí em diante entra com matrícula + senha + PIN. Quem usa CPF continua igual.
+
 ## Atualização v6: quinzena sem surpresa, estoque do dia, avaliações e pagamento online (InfinitePay)
 
 **1. SQL (obrigatório):** SQL Editor → cole o `portal-cliente.sql` inteiro → **Run**. Pode rodar por cima de novo:

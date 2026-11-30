@@ -50,6 +50,12 @@ function abrirFormCliente(id) {
   $('listaEmpresas').innerHTML = [...new Set(state.clientes.map(x => x.empresa).filter(Boolean))].sort().map(e => `<option value="${esc(e)}">`).join('');
   $('clDuplicado').classList.add('hidden');
   openSheet('clienteOverlay');
+  // bloco "Acesso ao portal" (só aparece com o portal-cliente.sql rodado)
+  if (typeof clRenderAcesso === 'function') {
+    $('clAcesso').innerHTML = ''; $('clAcesso').classList.add('hidden');
+    if (PA.acessos?.length) clRenderAcesso();
+    else paCarregarAcessos().then(() => { if (!$('clienteOverlay').classList.contains('hidden')) clRenderAcesso(); });
+  }
 }
 
 async function salvarCliente(e) {
@@ -67,22 +73,26 @@ async function salvarCliente(e) {
       limite_fiado: $('clLimite').value === '' ? null : num($('clLimite').value),
     });
   }
+  if (typeof clValidarAcesso === 'function' && !clValidarAcesso()) return;
   const dup = acharDuplicadoCliente(nome, whats, state.editClienteId);
   if (dup && !state.editClienteId && !confirm(`Já existe "${dup.nome}". Cadastrar outro cliente mesmo assim?`)) return;
 
   const btn = $('clSalvar');
   btn.disabled = true;
   try {
+    let clienteId = state.editClienteId;
     if (state.editClienteId) {
       const { error } = await supabaseClient.from('clientes').update(payload).eq('id', state.editClienteId);
       if (error) throw error;
       toast('Cliente atualizado ✓');
     } else {
-      const { error } = await supabaseClient.from('clientes').insert(payload);
+      const { data, error } = await supabaseClient.from('clientes').insert(payload).select('id').single();
       if (error) throw error;
+      clienteId = data?.id;
       toast('Cliente cadastrado ✓');
     }
     closeSheet('clienteOverlay');
+    if (clienteId && typeof clCriarAcessoSePedido === 'function') await clCriarAcessoSePedido(clienteId, nome, payload.whatsapp);
     await refreshAll();
   } catch (err) {
     toast('Erro ao salvar: ' + (err?.message || 'tente de novo'), true);

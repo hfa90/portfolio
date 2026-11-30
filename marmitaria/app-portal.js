@@ -248,6 +248,18 @@ function setupPortalAdmin() {
   $('paFormAviso').addEventListener('submit', paEnviarAviso);
   ['paTitulo', 'paTexto', 'paPara'].forEach((id) => $(id).addEventListener('input', paPrevia));
 
+  // acessos ao portal
+  $('formAcesso').addEventListener('submit', paSalvarAcesso);
+  $('paAccNovo').onclick = () => paAbrirAcesso();
+  $('paAccBusca').addEventListener('input', paRenderAcessos);
+  $('paAccFiltros').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-acc]'); if (!b) return;
+    PA.accFiltro = b.dataset.acc;
+    $('paAccFiltros').querySelectorAll('.chip').forEach((c) => c.classList.toggle('active', c === b));
+    paRenderAcessos();
+  });
+  $('accMatricula').addEventListener('input', (e) => { if (!e.target.readOnly) e.target.value = e.target.value.replace(/[^A-Za-z0-9]/g, ''); });
+
   // avaliações / pagamento online
   $('paAvDias').addEventListener('click', (e) => {
     const b = e.target.closest('[data-dias]'); if (!b) return;
@@ -347,6 +359,7 @@ function paIrAba(aba) {
   if (aba === 'alertas') { paRenderStatus(); paRenderHoje(); }
   if (aba === 'avisos') { paPrevia(); paCarregarAvisos(); }
   if (aba === 'historicos') paRenderHistoricos();
+  if (aba === 'acessos') { paRenderAcessos(); paCarregarAcessos(); }
   if (aba === 'estoque') paCarregarEstoque();
   if (aba === 'avaliacoes') paCarregarAvaliacoes();
   if (aba === 'online') paCarregarOnline();
@@ -368,6 +381,7 @@ async function paCarregarAcessos() {
     $('paListaFunc').innerHTML = PA.acessos.filter((a) => a.ativo)
       .map((a) => `<option value="${esc(paNomeBonito(a.nome))} · ${esc(a.matricula)}"></option>`).join('');
     if (PA.aba === 'historicos') paRenderHistoricos();
+    if (PA.aba === 'acessos') paRenderAcessos();
   } catch { /* aviso já aparece em paSemSql */ }
 }
 const paNomeBonito = (n) => String(n || '').toLowerCase().replace(/(^|\s)(\S)/g, (m, s, c) => s + c.toUpperCase())
@@ -817,4 +831,204 @@ async function paSalvarTag(tag) {
     toast(tag ? 'Pagamento online ligado ✓' : 'Pagamento online desligado');
     paCarregarOnline();
   } catch (err) { toast('Erro: ' + err.message, true); }
+}
+
+
+// ---------------------------------------------------------
+// ACESSOS AO PORTAL: criar, editar, senha provisória, desativar, excluir
+// ---------------------------------------------------------
+PA.accFiltro = 'todos';
+function paStatusAcesso(a) {
+  const tags = [];
+  if (!a.ativo) tags.push('<span class="tag tag-due">desativado</span>');
+  if (a.bloqueado) tags.push('<span class="tag tag-due">bloqueado</span>');
+  if (a.senha_provisoria) {
+    const venceu = a.senha_expira_em && new Date(a.senha_expira_em) < new Date();
+    tags.push(venceu ? '<span class="tag tag-due">senha provisória vencida</span>'
+      : `<span class="tag tag-mid">senha provisória até ${new Date(a.senha_expira_em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</span>`);
+  } else if (!a.tem_pin) tags.push('<span class="tag">nunca entrou</span>');
+  else tags.push('<span class="tag tag-ok">ativo</span>');
+  return tags.join(' ');
+}
+function paRenderAcessos() {
+  const el = $('paAccLista'); if (!el) return;
+  if (PA.semSql) { el.innerHTML = emptyMsg('Rode o portal-cliente.sql novo.'); return; }
+  const q = normalize($('paAccBusca').value.trim());
+  const f = PA.accFiltro;
+  const lista = (PA.acessos || []).filter((a) => {
+    if (q && !normalize(`${a.nome} ${a.matricula} ${a.cargo || ''} ${a.cliente_nome || ''}`).includes(q)) return false;
+    if (f === 'provisoria') return a.senha_provisoria;
+    if (f === 'sempin') return !a.tem_pin && a.ativo;
+    if (f === 'bloqueados') return a.bloqueado;
+    if (f === 'desativados') return !a.ativo;
+    return true;
+  });
+  el.innerHTML = lista.length ? `<div class="card simple-list">${lista.slice(0, 300).map((a) => `
+    <div class="produto-row acc-row ${a.ativo ? '' : 'is-archived'}">
+      <span class="thumb thumb-empty acc-ini" aria-hidden="true">${esc(iniciaisAcc(a.nome))}</span>
+      <div class="row-main">
+        <span class="row-title">${esc(paNomeBonito(a.nome))} ${paStatusAcesso(a)}</span>
+        <span class="row-sub">matrícula <b>${esc(a.matricula)}</b>${a.cargo ? ' · ' + esc(a.cargo) : ''}${a.cliente_nome ? ' · cliente: ' + esc(a.cliente_nome) : ''}</span>
+        <span class="row-sub">${a.ultimo_acesso ? 'último acesso ' + new Date(a.ultimo_acesso).toLocaleDateString('pt-BR') : 'ainda não entrou'}</span>
+      </div>
+      <details class="menu">
+        <summary class="btn btn-ghost btn-sm">Ações</summary>
+        <div class="menu-pop">
+          <button data-acc-edit="${esc(a.matricula)}">Editar</button>
+          <button data-acc-senha="${esc(a.matricula)}">Gerar senha provisória</button>
+          ${a.tem_pin ? `<button data-acc-pin="${esc(a.matricula)}">Apagar PIN (cria outro)</button>` : ''}
+          ${a.bloqueado ? `<button data-acc-desbloq="${esc(a.matricula)}">Desbloquear</button>` : ''}
+          ${a.ativo ? `<button data-acc-off="${esc(a.matricula)}">Desativar</button>` : `<button data-acc-on="${esc(a.matricula)}">Reativar</button>`}
+          <button class="danger" data-acc-del="${esc(a.matricula)}">Excluir acesso</button>
+        </div>
+      </details>
+    </div>`).join('')}</div>${lista.length > 300 ? `<p class="hint">Mostrando 300 de ${lista.length}. Use a busca.</p>` : ''}`
+    : emptyMsg(PA.acessos?.length ? 'Ninguém com esse filtro.' : 'Nenhum acesso ainda. Toque em "+ Novo acesso".');
+
+  const acc = (m) => PA.acessos.find((x) => x.matricula === m);
+  el.querySelectorAll('[data-acc-edit]').forEach((b) => { b.onclick = () => paAbrirAcesso(acc(b.dataset.accEdit)); });
+  el.querySelectorAll('[data-acc-senha]').forEach((b) => { b.onclick = () => paGerarSenha(acc(b.dataset.accSenha)); });
+  el.querySelectorAll('[data-acc-pin]').forEach((b) => {
+    b.onclick = () => paAcaoAcesso('portal_admin_resetar_pin', { p_matricula: b.dataset.accPin },
+      'PIN apagado: no próximo acesso a pessoa cria outro ✓', `Apagar o PIN de ${paNomeBonito(acc(b.dataset.accPin).nome)}? Ela entra com a senha de sempre e cria um PIN novo.`);
+  });
+  el.querySelectorAll('[data-acc-desbloq]').forEach((b) => { b.onclick = () => paAcaoAcesso('portal_admin_desbloquear', { p_matricula: b.dataset.accDesbloq }, 'Desbloqueado ✓'); });
+  el.querySelectorAll('[data-acc-off]').forEach((b) => {
+    b.onclick = () => paAcaoAcesso('portal_admin_acesso_ativo', { p_matricula: b.dataset.accOff, p_ativo: false },
+      'Acesso desativado', `Desativar o acesso de ${paNomeBonito(acc(b.dataset.accOff).nome)}? A pessoa sai de todos os aparelhos. Dá para reativar depois.`);
+  });
+  el.querySelectorAll('[data-acc-on]').forEach((b) => { b.onclick = () => paAcaoAcesso('portal_admin_acesso_ativo', { p_matricula: b.dataset.accOn, p_ativo: true }, 'Acesso reativado ✓'); });
+  el.querySelectorAll('[data-acc-del]').forEach((b) => {
+    const a = acc(b.dataset.accDel);
+    b.onclick = () => paAcaoAcesso('portal_admin_acesso_excluir', { p_matricula: a.matricula }, 'Acesso excluído',
+      `Excluir o acesso de ${paNomeBonito(a.nome)} (matrícula ${a.matricula})?\n\nEla não consegue mais entrar no portal. O cliente, os pedidos e o fiado continuam no painel.\nIsso não dá para desfazer (mas dá para criar um acesso novo depois).`);
+  });
+}
+const iniciaisAcc = (n) => String(n || '').trim().split(/\s+/).filter((x) => x.length > 2).slice(0, 2).map((x) => x[0]).join('').toUpperCase() || '··';
+
+async function paAcaoAcesso(fn, args, ok, pergunta) {
+  if (pergunta && !confirm(pergunta)) return;
+  try { await paRpc(fn, args); toast(ok); }
+  catch (err) { toast('Erro: ' + err.message, true); }
+  await paCarregarAcessos();
+  paRenderAcessos();
+  if (!$('clienteOverlay').classList.contains('hidden')) clRenderAcesso();
+}
+
+// formulário novo / editar
+function paAbrirAcesso(a = null, sugestao = {}) {
+  PA.accEditando = a ? a.matricula : null;
+  $('accTitulo').textContent = a ? 'Editar acesso' : 'Novo acesso ao portal';
+  $('accMatricula').value = a ? a.matricula : (sugestao.matricula || '');
+  $('accMatricula').readOnly = !!a;
+  $('accMatHint').textContent = a ? 'A matrícula não muda. Para trocar, exclua e crie de novo.' : 'É o que a pessoa digita para entrar. Sem espaço.';
+  $('accNome').value = a ? paNomeBonito(a.nome) : (sugestao.nome || '');
+  $('accCargo').value = a?.cargo || sugestao.cargo || '';
+  const cli = (state.clientes || []).find((c) => c.id === (a?.cliente_id || sugestao.cliente));
+  $('accCliente').value = cli ? cli.nome : '';
+  $('accListaCli').innerHTML = (state.clientes || []).filter((c) => c.ativo !== false)
+    .map((c) => `<option value="${esc(c.nome)}">`).join('');
+  $('accNota').classList.toggle('hidden', !!a);
+  $('accSalvar').textContent = a ? 'Salvar' : 'Criar acesso';
+  openSheet('acessoOverlay');
+}
+function paClienteDoTexto(txt) {
+  const v = normalize(String(txt || '').trim());
+  if (!v) return null;
+  const achados = (state.clientes || []).filter((c) => normalize(c.nome) === v);
+  return achados.length === 1 ? achados[0] : undefined;   // undefined = digitou mas não achou um só
+}
+async function paSalvarAcesso(e) {
+  e.preventDefault();
+  const novo = !PA.accEditando;
+  const mat = $('accMatricula').value.replace(/\s/g, '');
+  const nome = $('accNome').value.trim();
+  if (!/^[A-Za-z0-9]{3,20}$/.test(mat)) return toast('Matrícula/usuário: de 3 a 20 letras ou números, sem espaço nem ponto.', true);
+  if (!nome) return toast('Escreva o nome.', true);
+  const cli = paClienteDoTexto($('accCliente').value);
+  if (cli === undefined) return toast('Não achei esse cliente. Escolha um da lista ou deixe vazio.', true);
+  const btn = $('accSalvar'); btn.disabled = true;
+  try {
+    const r = await paRpc('portal_admin_acesso_salvar', { p_matricula: mat, p_nome: nome, p_cargo: $('accCargo').value.trim() || null, p_cliente: cli?.id || null, p_novo: novo });
+    closeSheet('acessoOverlay');
+    if (novo) paMostrarSenha(r, cli?.whatsapp);
+    else toast('Acesso atualizado ✓');
+    await paCarregarAcessos();
+    paRenderAcessos();
+  } catch (err) {
+    toast(err.message.replace(/^.*?ERROR:\s*/, ''), true);
+  } finally { btn.disabled = false; }
+}
+async function paGerarSenha(a) {
+  if (!a) return;
+  if (!confirm(`Gerar uma senha provisória para ${paNomeBonito(a.nome)}?\n\nA senha e o PIN atuais deixam de valer e ela sai de todos os aparelhos. No próximo acesso ela cria senha e PIN novos.`)) return;
+  try {
+    const r = await paRpc('portal_admin_senha_provisoria', { p_matricula: a.matricula });
+    const cli = (state.clientes || []).find((c) => c.id === a.cliente_id);
+    paMostrarSenha(r, cli?.whatsapp);
+    await paCarregarAcessos();
+    paRenderAcessos();
+    if (!$('clienteOverlay').classList.contains('hidden')) clRenderAcesso();
+  } catch (err) { toast('Erro: ' + err.message, true); }
+}
+function paMostrarSenha(r, whatsapp) {
+  const validade = new Date(r.expira).toLocaleDateString('pt-BR');
+  const link = new URL('portal.html', location.href).href;
+  const msg = `Olá! Seu acesso ao portal da marmitaria está pronto 🍱\n\n👉 ${link}\n\n1. Toque em "Recebi uma senha da marmitaria"\n2. Matrícula: ${r.matricula}\n3. Senha provisória: ${r.senha}\n\nDepois você cria a sua senha e um PIN. A senha provisória vale até ${validade}.`;
+  $('spMatricula').textContent = r.matricula;
+  $('spSenha').textContent = r.senha;
+  $('spValidade').textContent = validade;
+  $('spCopiar').onclick = async () => {
+    try { await navigator.clipboard.writeText(msg); toast('Mensagem copiada ✓'); } catch { toast('Não deu para copiar. Anote a senha.', true); }
+  };
+  $('spWhats').classList.toggle('hidden', !whatsapp);
+  if (whatsapp) $('spWhats').href = linkWhats(whatsapp, msg);
+  openSheet('senhaOverlay');
+}
+
+// ---------- bloco "Acesso ao portal" na ficha do cliente ----------
+function clRenderAcesso() {
+  const box = $('clAcesso'); if (!box) return;
+  if (PA.semSql) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const id = state.editClienteId;
+  const a = id ? (PA.acessos || []).find((x) => x.cliente_id === id || (x.vinculos || []).includes(id)) : null;
+  if (a) {
+    box.innerHTML = `<div class="cl-acesso-head"><b>Acesso ao portal</b> ${paStatusAcesso(a)}</div>
+      <p class="hint">Matrícula <b>${esc(a.matricula)}</b>${a.cargo ? ' · ' + esc(a.cargo) : ''}${a.ultimo_acesso ? ' · último acesso ' + new Date(a.ultimo_acesso).toLocaleDateString('pt-BR') : ''}</p>
+      <div class="cl-acesso-acoes">
+        <button type="button" class="btn btn-ghost btn-sm" id="clAccSenha">🔑 Gerar senha provisória</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="clAccEditar">Editar acesso</button>
+      </div>`;
+    $('clAccSenha').onclick = () => paGerarSenha(a);
+    $('clAccEditar').onclick = () => paAbrirAcesso(a);
+    return;
+  }
+  const marcado = $('clAccCriar')?.checked || false;
+  box.innerHTML = `<label class="cl-acesso-check"><input type="checkbox" id="clAccCriar" ${marcado ? 'checked' : ''}>
+      <span><b>Criar acesso ao portal</b><small>Gera uma senha provisória para a pessoa pedir pelo celular</small></span></label>
+    <div class="two-cols ${marcado ? '' : 'hidden'}" id="clAccCampos">
+      <div class="field"><label for="clAccMat">Matrícula / usuário *</label><input type="text" id="clAccMat" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Ex.: 3387123"></div>
+      <div class="field"><label for="clAccCargo">Cargo / setor <span class="hint-inline">opcional</span></label><input type="text" id="clAccCargo" maxlength="60" autocomplete="off"></div>
+    </div>`;
+  $('clAccCriar').onchange = (e) => { $('clAccCampos').classList.toggle('hidden', !e.target.checked); if (e.target.checked) $('clAccMat').focus(); };
+}
+// chamado por salvarCliente depois de gravar o cliente
+async function clCriarAcessoSePedido(clienteId, nome, whatsapp) {
+  if (!$('clAccCriar')?.checked) return;
+  const mat = ($('clAccMat').value || '').replace(/\s/g, '');
+  try {
+    const r = await paRpc('portal_admin_acesso_salvar', { p_matricula: mat, p_nome: nome, p_cargo: $('clAccCargo').value.trim() || null, p_cliente: clienteId, p_novo: true });
+    paMostrarSenha(r, whatsapp);
+    paCarregarAcessos();
+  } catch (err) {
+    toast('Cliente salvo, mas o acesso não foi criado: ' + err.message.replace(/^.*?ERROR:\s*/, ''), true);
+  }
+}
+function clValidarAcesso() {
+  if (!$('clAccCriar')?.checked) return true;
+  const mat = ($('clAccMat').value || '').replace(/\s/g, '');
+  if (!/^[A-Za-z0-9]{3,20}$/.test(mat)) { toast('Matrícula/usuário do portal: de 3 a 20 letras ou números, sem espaço.', true); return false; }
+  if ((PA.acessos || []).some((a) => a.matricula === mat)) { toast(`Já existe um acesso com a matrícula ${mat}.`, true); return false; }
+  return true;
 }
