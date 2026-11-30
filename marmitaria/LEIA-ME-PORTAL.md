@@ -24,7 +24,7 @@ confira no banco e dê baixa normalmente em **Receber**.
 - **Senha provisória:** 8 letras/números (sem 0/O nem 1/I), vale **7 dias**, aparece **uma vez só** com os botões
   **Copiar mensagem** e **Enviar no WhatsApp** (mensagem pronta com o link, a matrícula e a senha).
   Gerar outra apaga a senha e o PIN antigos e tira a pessoa de todos os aparelhos.
-- **No portal:** o cliente toca em **"Recebi uma senha da marmitaria"**, digita matrícula + senha provisória
+- **No portal:** o cliente digita a matrícula e, no campo **"CPF ou senha"**, a senha provisória
   (maiúscula/minúscula e traço tanto faz) e em seguida cria **a senha dele** (6+ caracteres) e o **PIN**.
   Daí em diante entra com matrícula + senha + PIN. Quem usa CPF continua igual.
 

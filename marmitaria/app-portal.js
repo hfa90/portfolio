@@ -974,7 +974,7 @@ async function paGerarSenha(a) {
 function paMostrarSenha(r, whatsapp) {
   const validade = new Date(r.expira).toLocaleDateString('pt-BR');
   const link = new URL('portal.html', location.href).href;
-  const msg = `Olá! Seu acesso ao portal da marmitaria está pronto 🍱\n\n👉 ${link}\n\n1. Toque em "Recebi uma senha da marmitaria"\n2. Matrícula: ${r.matricula}\n3. Senha provisória: ${r.senha}\n\nDepois você cria a sua senha e um PIN. A senha provisória vale até ${validade}.`;
+  const msg = `Olá! Seu acesso ao portal da marmitaria está pronto 🍱\n\n👉 ${link}\n\nMatrícula: ${r.matricula}\nSenha provisória: ${r.senha}\n(digite a senha no campo "CPF ou senha")\n\nDepois você cria a sua senha e um PIN. A senha provisória vale até ${validade}.`;
   $('spMatricula').textContent = r.matricula;
   $('spSenha').textContent = r.senha;
   $('spValidade').textContent = validade;
