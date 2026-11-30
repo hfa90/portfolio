@@ -1673,23 +1673,38 @@ async function estadoPush() {
   if (!S.pushChave) return 'off';                       // a loja ainda não configurou
   if (!pushSuportado()) return ehIOS() && !ehStandalone() ? 'ios' : 'nao';
   if (Notification.permission === 'denied') return 'negado';
+  if (S.pushRecusado === 'default' && Notification.permission !== 'granted') return 'pendente';
   try {
     const reg = await regPortal();
     const sub = await reg.pushManager.getSubscription();
-    return sub && Notification.permission === 'granted' ? 'ativo' : 'inativo';
+    if (sub && Notification.permission === 'granted') return 'ativo';
+    return S.pushRecusado === 'default' ? 'pendente' : 'inativo';
   } catch { return 'nao'; }
 }
 const PUSH_HTML = {
   ativo: '<span class="pb-ico">🔔</span><div><b>Notificações ligadas</b><small>Você recebe os avisos da loja neste celular.</small></div><button class="pb-link" data-push-off>Desligar</button>',
   inativo: '<span class="pb-ico">🔕</span><div><b>Receba os avisos no celular</b><small>Cardápio do dia, promoções e lembrete da quinzena, mesmo com o app fechado.</small></div><button class="btn btn-primary btn-sm" data-push-on>Ativar</button>',
   ios: '<span class="pb-ico">📲</span><div><b>Quer receber avisos no iPhone?</b><small>Primeiro instale o app na tela de início e abra por lá.</small></div><button class="btn btn-soft btn-sm" data-push-ios>Como</button>',
-  negado: '<span class="pb-ico">🔕</span><div><b>Notificações bloqueadas</b><small>Libere nas configurações do navegador (site → Notificações → Permitir).</small></div>',
+  negado: () => `<span class="pb-ico">🔕</span><div><b>Notificações bloqueadas neste aparelho</b><small>${ajudaNotif()}</small></div><button class="btn btn-soft btn-sm" data-push-on>Tentar de novo</button>`,
+  pendente: () => `<span class="pb-ico">🔕</span><div><b>O pedido de permissão não apareceu (ou foi fechado)</b><small>${ajudaNotif()}</small></div><button class="btn btn-primary btn-sm" data-push-on>Tentar de novo</button>`,
 };
+// onde liberar as notificações, conforme o aparelho
+function ajudaNotif() {
+  const ua = navigator.userAgent;
+  if (ehIOS()) return 'No iPhone: Ajustes → Notificações → o app do portal → Permitir Notificações. Depois volte aqui.';
+  if (/android/i.test(ua)) {
+    return ehStandalone()
+      ? 'Segure o ícone do app → Informações do app → Notificações → Permitir. Depois volte aqui.'
+      : 'No Chrome: toque no cadeado (ou ⓘ) ao lado do endereço → Permissões → Notificações → Permitir. Depois volte aqui.';
+  }
+  return 'Clique no cadeado (ou no 🔔 riscado) ao lado do endereço do site → Notificações → Permitir. No Windows, confira também em Configurações → Sistema → Notificações se o navegador pode mostrar notificações.';
+}
 async function renderPush() {
   const est = await estadoPush();
   document.querySelectorAll('[data-push]').forEach((el) => {
-    el.classList.toggle('hidden', !PUSH_HTML[est]);
-    el.innerHTML = PUSH_HTML[est] || '';
+    const html = typeof PUSH_HTML[est] === 'function' ? PUSH_HTML[est]() : PUSH_HTML[est];
+    el.classList.toggle('hidden', !html);
+    el.innerHTML = html || '';
     el.querySelector('[data-push-on]')?.addEventListener('click', ativarPush);
     el.querySelector('[data-push-off]')?.addEventListener('click', () => desligarPush());
     el.querySelector('[data-push-ios]')?.addEventListener('click', () => abrirSheet('sheetIOS'));
@@ -1699,7 +1714,12 @@ async function renderPush() {
 async function ativarPush() {
   try {
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') { toast('Sem permissão: as notificações ficaram desligadas.', true); return renderPush(); }
+    if (perm !== 'granted') {
+      S.pushRecusado = perm;   // 'denied' = bloqueado; 'default' = o pedido nem apareceu ou foi fechado
+      toast(perm === 'denied' ? 'O navegador bloqueou as notificações. Veja abaixo como liberar.' : 'A permissão não foi dada. Veja abaixo como liberar.', true);
+      return renderPush();
+    }
+    S.pushRecusado = null;
     const reg = await regPortal();
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chaveParaBytes(S.pushChave) });
