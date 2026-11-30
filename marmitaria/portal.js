@@ -1361,6 +1361,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // avisos, instalar, sem internet, puxar para atualizar
   $('btnAvisos').onclick = abrirAvisos;
+  $('popOk').onclick = () => fecharPopupAviso();
+  $('popCardapio').onclick = () => fecharPopupAviso(true);
+  $('popAviso').addEventListener('click', (e) => { if (e.target.id === 'popAviso') fecharPopupAviso(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('popAviso').classList.contains('hidden')) fecharPopupAviso(); });
   $('avisoNovo').onclick = abrirAvisos;
   $('btnInstalar').onclick = instalarApp;
   $('btnInstalarConta').onclick = instalarApp;
@@ -1456,15 +1460,62 @@ async function conferirAvisos() {
   S.naoLidos = n;
   renderSino();
   if (!n) { $('avisoNovo').classList.add('hidden'); return; }
-  if (antes !== null && n <= antes && S.avisos) return renderAvisoNovo();
+  if (antes !== null && n <= antes && S.avisos) { renderAvisoNovo(); return abrirPopupAvisos(); }
   try {
     S.avisos = await rpc('portal_avisos') || [];
   } catch { return; }   // SQL antigo: sem avisos, o resto funciona
   renderAvisoNovo();
-  if (antes !== null && n > antes) {   // chegou com o app aberto
-    toast('📣 Novo aviso da loja');
-    if (navigator.vibrate) navigator.vibrate([60, 60, 60]);
-  }
+  abrirPopupAvisos();
+}
+
+// ---------- popup do aviso: aparece por cima de tudo até o cliente tocar em "Entendi" ----------
+S.popVistos = new Set();
+function abrirPopupAvisos() {
+  if (!$('popAviso').classList.contains('hidden')) return;
+  const ocupado = !$('telaSucesso').classList.contains('hidden') || !$('telaProcessando').classList.contains('hidden')
+    || $('app').classList.contains('hidden') || document.querySelector('.sheet.open');
+  if (ocupado) return;   // tenta de novo na próxima conferida (a cada minuto)
+  S.popFila = (S.avisos || []).filter((a) => !a.lido && !S.popVistos.has(a.id)).slice(0, 5);
+  if (!S.popFila.length) return;
+  S.popPos = 0;
+  renderPopupAviso();
+  $('popAviso').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  if (navigator.vibrate) navigator.vibrate([80, 60, 80, 60, 160]);
+  setTimeout(() => $('popOk').focus(), 350);
+}
+function renderPopupAviso() {
+  const a = S.popFila[S.popPos], total = S.popFila.length, ultimo = S.popPos === total - 1;
+  const card = $('popCard');
+  card.classList.remove('entra'); void card.offsetWidth; card.classList.add('entra');
+  $('popIco').textContent = a.so_para_voce ? '💬' : '📣';
+  $('popKicker').textContent = a.so_para_voce ? 'Recado só para você' : 'Aviso da marmitaria';
+  $('popConta').textContent = total > 1 ? `${S.popPos + 1} de ${total}` : '';
+  $('popTitulo').textContent = a.titulo;
+  $('popTexto').textContent = a.texto || '';
+  $('popTexto').classList.toggle('hidden', !a.texto);
+  $('popQuando').textContent = quandoTxt(a.criado);
+  $('popOk').textContent = ultimo ? 'Entendi 👍' : 'Próximo aviso →';
+  $('popPontos').innerHTML = total > 1 ? S.popFila.map((_, i) => `<i class="${i === S.popPos ? 'on' : ''}"></i>`).join('') : '';
+  // aviso de cardápio/promoção: botão que leva direto ao cardápio
+  $('popCardapio').classList.toggle('hidden', !/card[aá]pio|hoje tem|promo|feijoada|prato|marmita|lanche|novidade/i.test(`${a.titulo} ${a.texto || ''}`));
+}
+async function fecharPopupAviso(irCardapio = false) {
+  const ids = (S.popFila || []).slice(0, S.popPos + 1).map((a) => a.id);
+  ids.forEach((id) => S.popVistos.add(id));
+  if (!irCardapio && S.popPos < S.popFila.length - 1) { S.popPos += 1; return renderPopupAviso(); }
+  (S.popFila || []).forEach((a) => S.popVistos.add(a.id));
+  const todos = (S.popFila || []).map((a) => a.id);
+  $('popAviso').classList.add('hidden');
+  document.body.style.overflow = '';
+  if (irCardapio) { irTab('cardapio'); setTimeout(() => $('chipsCategorias').scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }
+  try {
+    await rpc('portal_ler_avisos', { p_ids: todos });
+    (S.avisos || []).forEach((a) => { if (todos.includes(a.id)) a.lido = true; });
+    S.naoLidos = Math.max(0, num(S.naoLidos) - todos.length);
+    if (S.perfil) S.perfil.avisos_nao_lidos = S.naoLidos;
+    renderSino(); renderAvisoNovo();
+  } catch { /* marca como lido na próxima */ }
 }
 function renderSino() {
   const b = $('sinoBadge'), n = num(S.naoLidos);
