@@ -33,6 +33,8 @@ const diaSem = (s) => DIA_SEM[parseISO(s).getDay()];
 const dataBonita = (s) => `${dm(s)} (${diaSem(s)})`;
 const hojeCr = () => CR.d?.hoje || dataLocalISO();
 const vibrar = () => { try { navigator.vibrate?.(8); } catch { /* sem vibração */ } };
+// "Já paguei" ainda valendo: o servidor dá 48 h para a marmitaria conferir; depois volta a contar como atraso
+const crInformado = (p) => !!p?.informado_em && p.informado_valido !== false;
 
 // ---------------------------------------------------------
 // contas (iguais às do credito.sql)
@@ -142,7 +144,7 @@ function credRender() {
   credRenderVa();
   credRenderPromo();
   // bolinha no menu: parcela vencendo hoje / atrasada
-  const alerta = credParcelasAbertas().some((p) => p.vencimento <= hojeCr() && !p.informado_em);
+  const alerta = credParcelasAbertas().some((p) => p.vencimento <= hojeCr() && !crInformado(p));
   $('navCreditoDot').classList.toggle('hidden', !alerta);
 }
 
@@ -172,7 +174,7 @@ function credRenderEmprestimo() {
   if (!r.emprestimo_ativo) {
     aviso = credAviso('🕐', 'Empréstimo indisponível no momento', 'Assim que a marmitaria liberar, ele aparece aqui.');
   } else if (s.bloqueio) {
-    const atrasada = credParcelasAbertas().find((p) => p.vencimento < hojeCr() && !p.informado_em);
+    const atrasada = credParcelasAbertas().find((p) => p.vencimento < hojeCr() && !crInformado(p));
     aviso = credAviso(atrasada ? '⚠️' : 'ℹ️', s.bloqueio, '',
       atrasada ? `<button class="btn btn-sm btn-primary cr-alerta-btn" type="button" data-pagar-emp="${atrasada.emp.id}">Pagar agora</button>` : '',
       atrasada ? 'tom-late' : '');
@@ -305,8 +307,8 @@ function credParcelasAbertas() {
 }
 function credStatus(e) {
   const abertas = (e.parcelas_lista || []).filter((p) => num(p.saldo) > 0);
-  const atrasada = abertas.some((p) => p.vencimento < hojeCr() && !p.informado_em);
-  const hoje = abertas.some((p) => p.vencimento === hojeCr() && !p.informado_em);
+  const atrasada = abertas.some((p) => p.vencimento < hojeCr() && !crInformado(p));
+  const hoje = abertas.some((p) => p.vencimento === hojeCr() && !crInformado(p));
   return {
     analise: ['Em análise', 'st-wait'], aprovado: ['Aprovado · PIX a caminho', 'st-ok'],
     ativo: atrasada ? ['Atrasado', 'st-late'] : hoje ? ['Vence hoje', 'st-hoje'] : ['Em dia', 'st-ok'],
@@ -334,12 +336,12 @@ function credCardHTML(e) {
     const enc = num(prox?.encargo);
     corpo = `<div class="cr-prog" aria-hidden="true"><span style="width:${Math.min(100, (pago / Math.max(1, num(e.total))) * 100)}%"></span></div>
       <div class="cr-card-meta"><span>Pago ${BRL(pago)} de ${BRL(e.total)}</span><span>${pagas} de ${pl.length} parcelas</span></div>
-      ${prox ? `<div class="cr-prox ${prox.vencimento < hojeCr() && !prox.informado_em ? 'late' : ''}">
-        <div><small>${prox.informado_em ? 'PIX informado · aguardando confirmação' : prox.vencimento < hojeCr()
+      ${prox ? `<div class="cr-prox ${prox.vencimento < hojeCr() && !crInformado(prox) ? 'late' : ''}">
+        <div><small>${crInformado(prox) ? 'PIX informado · aguardando confirmação' : prox.vencimento < hojeCr()
           ? `Venceu ${dataBonita(prox.vencimento)} · ${plural(num(prox.dias_atraso), 'dia')} de atraso`
           : prox.vencimento === hojeCr() ? 'Vence hoje' : `Próxima · ${dataBonita(prox.vencimento)}`}</small>
         <b>${BRL(num(prox.saldo) + enc)}</b>${enc ? `<small class="cr-enc">inclui ${BRL(enc)} de atraso</small>` : ''}</div>
-        ${prox.informado_em ? '' : `<button class="btn btn-pix btn-sm" type="button" data-pagar-emp="${e.id}">Pagar</button>`}
+        ${crInformado(prox) ? '' : `<button class="btn btn-pix btn-sm" type="button" data-pagar-emp="${e.id}">Pagar</button>`}
       </div>` : ''}`;
   } else if (e.status === 'quitado') {
     corpo = `<p class="cr-card-txt">Tudo pago${e.quitado_em ? ` em ${dm(e.quitado_em.slice(0, 10))}` : ''}. Obrigado! 💛</p>`;
@@ -360,7 +362,7 @@ function credVerEmprestimo(id) {
   const e = CR.d.emprestimos.find((x) => x.id === id); if (!e) return;
   const [st, cls] = credStatus(e), info = MOD[e.modalidade] || { nome: e.modalidade, per: '', ao: '' };
   const pl = e.parcelas_lista || [];
-  const abertas = pl.filter((p) => num(p.saldo) > 0 && !p.informado_em);
+  const abertas = pl.filter((p) => num(p.saldo) > 0 && !crInformado(p));
   const totalAberto = abertas.reduce((s, p) => s + num(p.saldo) + num(p.encargo), 0);
   const custo = pl.length ? crCustoMes(num(e.valor), pl.map((p) => num(p.valor)), pl.map((p) => p.vencimento), e.liberado_em || hojeCr()) : 0;
   const orig = e.pedido_original;
@@ -376,12 +378,12 @@ function credVerEmprestimo(id) {
     <div class="det-linha"><span>Recebe na chave PIX</span><span>${esc(e.chave_pix || '—')}</span></div>
     ${e.liberado_em ? `<div class="det-linha"><span>Dinheiro enviado</span><span>${dataBonita(e.liberado_em)}</span></div>` : ''}
     ${pl.length ? `<h3 class="sheet-sub">Parcelas</h3><ol class="cr-timeline">${pl.map((p) => {
-      const saldo = num(p.saldo), late = saldo > 0 && p.vencimento < hojeCr() && !p.informado_em;
+      const saldo = num(p.saldo), late = saldo > 0 && p.vencimento < hojeCr() && !crInformado(p);
       const estado = saldo <= 0 ? `Paga${p.pago_em ? ` em ${dm(p.pago_em)}` : ''} ✓`
-        : p.informado_em ? 'PIX informado · conferindo'
-        : late ? `${plural(num(p.dias_atraso), 'dia')} de atraso · +${BRL(p.encargo)}`
+        : crInformado(p) ? 'PIX informado · conferindo'
+        : late ? `${plural(num(p.dias_atraso), 'dia')} de atraso · +${BRL(p.encargo)}${p.informado_em ? ' · PIX informado não confirmado: se já pagou, mande o comprovante' : ''}`
         : p.vencimento === hojeCr() ? 'Vence hoje' : num(p.pago) > 0 ? `Falta ${BRL(saldo)}` : 'Em aberto';
-      return `<li class="${saldo <= 0 ? 'paga' : late ? 'late' : p.informado_em ? 'info' : ''}">
+      return `<li class="${saldo <= 0 ? 'paga' : late ? 'late' : crInformado(p) ? 'info' : ''}">
         <span class="cr-tl-dot"></span>
         <div><b>${p.numero}ª · ${dataBonita(p.vencimento)}</b><small>${estado}</small></div>
         <strong>${BRL(saldo > 0 ? saldo + num(p.encargo) : num(p.valor))}</strong></li>`;
@@ -406,7 +408,7 @@ function credPagar(e, parcelas) {
 }
 function credPagarPorId(id) {
   const e = CR.d.emprestimos.find((x) => x.id === id); if (!e) return;
-  const abertas = (e.parcelas_lista || []).filter((p) => num(p.saldo) > 0 && !p.informado_em);
+  const abertas = (e.parcelas_lista || []).filter((p) => num(p.saldo) > 0 && !crInformado(p));
   // atrasadas primeiro: paga todas as vencidas de uma vez
   const vencidas = abertas.filter((p) => p.vencimento <= hojeCr());
   if (abertas.length) credPagar(e, vencidas.length ? vencidas : [abertas[0]]);
@@ -704,7 +706,7 @@ function credSucesso({ titulo, texto, linhas, zap }) {
 }
 function credRenderPromo() {
   const el = $('crPromo'), d = CR.d, r = d.regras, s = d.situacao;
-  const abertas = credParcelasAbertas().filter((p) => !p.informado_em);
+  const abertas = credParcelasAbertas().filter((p) => !crInformado(p));
   const atrasada = abertas.find((p) => p.vencimento < hojeCr());
   const hoje = abertas.find((p) => p.vencimento === hojeCr());
   let html = '', tipo = '';

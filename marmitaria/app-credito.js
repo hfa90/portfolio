@@ -135,7 +135,9 @@ async function caVerificar() {
   CA.vistos = new Set((p.novos || []).map((x) => x.id).concat(CA.vistos ? [...CA.vistos] : []));
   if (novos.length) {
     const x = novos[novos.length - 1];
-    const txt = x.tipo === 'va' ? `🍽️ Venda de VA: ${caNome(x.nome)} · ${BRL(x.valor)}` : `💸 Pedido de empréstimo: ${caNome(x.nome)} · ${BRL(x.valor)}`;
+    const txt = x.tipo === 'va' ? `🍽️ Venda de VA: ${caNome(x.nome)} · ${BRL(x.valor)}`
+      : x.tipo === 'pix' ? `💬 ${caNome(x.nome)} disse que pagou uma parcela · ${BRL(x.valor)}`
+      : `💸 Pedido de empréstimo: ${caNome(x.nome)} · ${BRL(x.valor)}`;
     toast(novos.length > 1 ? `${txt} (+${novos.length - 1})` : txt);
     if (typeof paTocarSino === 'function' && (typeof PA === 'undefined' || PA.cfg?.som)) paTocarSino();
     try { navigator.vibrate?.([200, 80, 200]); } catch { /* ok */ }
@@ -187,9 +189,28 @@ function caRenderAba() {
 }
 
 // ---------- pedidos ----------
+// PIX que o cliente disse que pagou, juntando as parcelas informadas no mesmo toque
 function caInformadas() {
-  return caEmps().filter((e) => e.status === 'ativo')
-    .flatMap((e) => caAbertas(e).filter((p) => p.informado_em).map((p) => ({ p, e })));
+  const g = {};
+  caEmps().filter((e) => e.status === 'ativo').forEach((e) => caAbertas(e).filter((p) => p.informado_em).forEach((p) => {
+    const k = e.id + p.informado_em;
+    (g[k] = g[k] || { e, ps: [] }).ps.push(p);
+  }));
+  return Object.values(g).sort((a, b) => a.ps[0].informado_em.localeCompare(b.ps[0].informado_em));
+}
+// valor do informe: atraso contado só até o dia em que o cliente disse que pagou (igual ao servidor)
+function caInfoValor(ps) {
+  const enc = caR2(ps.reduce((s, p) => s + num(p.encargo_informado ?? p.encargo), 0));
+  return { enc, total: caR2(ps.reduce((s, p) => s + num(p.saldo), 0) + enc) };
+}
+function caInfoBotoes(e, ps) {
+  return `<button class="btn btn-ok btn-sm" type="button" data-conf-parc="${ps[0].id}" data-emp="${e.id}" data-valor="${caInfoValor(ps).total}">Caiu ✓</button>
+    <button class="btn btn-ghost btn-sm" type="button" data-nao-caiu="${ps[0].id}" data-emp="${e.id}">Não caiu</button>`;
+}
+function caInfoAlertas(ps) {
+  const vezes = Math.max(...ps.map((p) => num(p.informes)));
+  return `${ps[0].informado_valido === false ? '<span class="row-sub ca-ruim">Mais de 48 h sem confirmar: para o cliente, já voltou a contar como atrasada.</span>' : ''}
+    ${vezes > 1 ? `<span class="row-sub ca-ruim">É a ${vezes}ª vez que ele informa ${ps.length > 1 ? 'essas parcelas' : 'esta parcela'}.</span>` : ''}`;
 }
 function caHistoricoTxt(mat) {
   const c = caCliente(mat); if (!c) return '';
@@ -245,13 +266,18 @@ function caRenderPedidos() {
       </div></div>`).join('');
   }
   if (informadas.length) {
-    h += tit('Clientes que disseram que pagaram', informadas.length, 'Confira no banco e confirme. Se não caiu, abra o empréstimo e deixe como está.');
-    h += `<div class="card simple-list">${informadas.map(({ p, e }) => `<div class="produto-row">
-      <div class="row-main"><span class="row-title">${esc(caNome(e.nome))} · ${p.numero}ª parcela</span>
-        <span class="row-sub">venceu ${caData(p.vencimento)} · informou ${caQuando(p.informado_em)}${num(p.encargo) ? ` · com atraso ${BRL(p.encargo)}` : ''}</span></div>
-      <b class="num">${BRL(num(p.saldo) + num(p.encargo))}</b>
-      <button class="btn btn-ok btn-sm" type="button" data-conf-parc="${p.id}" data-emp="${e.id}">Caiu ✓</button>
-      <button class="btn btn-ghost btn-sm" type="button" data-ver="${e.id}">Ver</button></div>`).join('')}</div>`;
+    h += tit('Clientes que disseram que pagaram', informadas.length,
+      'Confira no banco. <b>Caiu ✓</b> dá baixa com o atraso contado só até o dia em que o cliente pagou. <b>Não caiu</b> avisa o cliente e a parcela volta a contar como atrasada. Sem resposta em 48 h, ela volta sozinha.');
+    h += `<div class="card simple-list">${informadas.map(({ e, ps }) => {
+      const p = ps[0], { enc, total } = caInfoValor(ps);
+      return `<div class="produto-row">
+      <div class="row-main"><span class="row-title">${esc(caNome(e.nome))} · ${ps.map((x) => x.numero + 'ª').join(', ')} parcela${ps.length > 1 ? 's' : ''}</span>
+        <span class="row-sub">venceu ${caData(p.vencimento)} · informou ${caQuando(p.informado_em)}${enc ? ` · atraso até esse dia ${BRL(enc)}` : ''}</span>
+        ${caInfoAlertas(ps)}</div>
+      <b class="num">${BRL(total)}</b>
+      ${caInfoBotoes(e, ps)}
+      <button class="btn btn-ghost btn-sm" type="button" data-ver="${e.id}">Ver</button></div>`;
+    }).join('')}</div>`;
   }
   if (va.length) {
     h += tit('Vendas de VA esperando', va.length, 'Passe o valor no cartão do cliente, mande o PIX do valor líquido e conclua.');
@@ -293,11 +319,21 @@ function caLigarAcoes(el) {
     };
   });
   el.querySelectorAll('[data-encerrar]').forEach((b) => { b.onclick = () => caEncerrar(b.dataset.encerrar); });
+  // dentro do detalhe de um empréstimo, redesenha o detalhe depois da ação
+  const noDetalhe = (empId) => { if (el.id === 'caEmpCorpo') caVerEmp(empId); };
   el.querySelectorAll('[data-conf-parc]').forEach((b) => {
     b.onclick = async () => {
-      const e = caEmps().find((x) => x.id === b.dataset.emp), p = e.parcelas_lista.find((x) => x.id === b.dataset.confParc);
-      await caAcao('credito_admin_receber', { p_id: e.id, p_valor: caR2(num(p.saldo) + num(p.encargo)), p_forma: 'pix', p_perdoar: false, p_data: null },
-        `Recebido ${BRL(num(p.saldo) + num(p.encargo))} ✓`);
+      b.disabled = true;
+      const r = await caAcao('credito_admin_confirmar_informado', { p_parcela: b.dataset.confParc }, `Recebido ${BRL(b.dataset.valor)} ✓`);
+      b.disabled = false;
+      if (r) noDetalhe(b.dataset.emp);
+    };
+  });
+  el.querySelectorAll('[data-nao-caiu]').forEach((b) => {
+    b.onclick = async () => {
+      const motivo = prompt('O PIX não caiu?\n\nA parcela volta a contar como atrasada e o cliente recebe um aviso.\nMensagem para o cliente (pode deixar vazio):', '');
+      if (motivo === null) return;
+      if (await caAcao('credito_admin_nao_caiu', { p_parcela: b.dataset.naoCaiu, p_motivo: motivo }, 'Pronto. O cliente foi avisado.')) noDetalhe(b.dataset.emp);
     };
   });
   el.querySelectorAll('[data-va-ok]').forEach((b) => {
@@ -485,6 +521,10 @@ function caVerEmp(id) {
     ${e.status === 'aprovado' ? `<div class="aviso">Aprovado, mas o PIX ainda não foi marcado como enviado.</div>
       <div class="ca-acoes"><button class="btn btn-ok btn-sm" data-liberar="${e.id}">✓ Já mandei o PIX</button>
       <button class="btn btn-ghost btn-sm" data-analisar="${e.id}">Mudar condições</button></div>` : ''}
+    ${caInformadas().filter((g) => g.e.id === e.id).map(({ ps }) => `<div class="aviso">
+      💬 O cliente disse que pagou a ${ps.map((x) => x.numero + 'ª').join(', ')} parcela em ${caQuando(ps[0].informado_em)}: <b>${BRL(caInfoValor(ps).total)}</b>
+      ${caInfoAlertas(ps)}
+      <div class="ca-acoes">${caInfoBotoes(e, ps)}</div></div>`).join('')}
     ${pl.length ? `<table class="ca-tab"><thead><tr><th>#</th><th>Vence</th><th>Valor</th><th>Pago</th><th>Situação</th><th></th></tr></thead><tbody>
       ${pl.map((p) => {
         const s = num(p.saldo), late = s > 0 && p.vencimento < caHoje();
