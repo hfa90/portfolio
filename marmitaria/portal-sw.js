@@ -5,9 +5,9 @@
 // - Dados (Supabase): NUNCA ficam guardados aqui.
 // Ao publicar uma versão nova do portal, mude VERSAO.
 // =========================================================
-const VERSAO = 'portal-v11';
+const VERSAO = 'portal-v12';
 const ARQUIVOS = [
-  'portal.html', 'portal.css', 'portal.js', 'config.js', 'portal.webmanifest',
+  'portal.html', 'portal.css', 'portal.js', 'portal-credito.css', 'portal-credito.js', 'config.js', 'portal.webmanifest',
   'icons/portal-192.png', 'icons/portal-512.png', 'icons/portal-maskable-512.png', 'icons/portal-apple-touch.png', 'icons/portal-32.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
   'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js',

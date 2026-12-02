@@ -588,6 +588,7 @@ async function init() {
   if (telaPedida) switchView(telaPedida);
   avisoAtivarVerificacao();
   if (typeof setupPortalAdmin === 'function') setupPortalAdmin();
+  if (typeof setupCreditoAdmin === 'function') setupCreditoAdmin();
 }
 
 // lembrete no Painel enquanto a verificação em duas etapas estiver desligada
@@ -730,13 +731,14 @@ const ICONS = {
   produtos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18l-1.5 8.5a2 2 0 0 1-2 1.5h-11a2 2 0 0 1-2-1.5Z"/><path d="M7 10V8a5 5 0 0 1 10 0v2"/></svg>',
   financeiro: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
   portal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 0c0 2 1 2.6 1 2.6h-7s1-.6 1-2.6"/></svg>',
+  credito: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="2.5"/><circle cx="12" cy="12.5" r="2.6"/><path d="M6 9.5v.01M18 15.5v.01"/></svg>',
   ajustes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
 };
 
 const VIEW_TITLES = {
   dashboard: 'Painel', 'novo-pedido': 'Novo pedido', pedidos: 'Pedidos', cobranca: 'Fiado',
   clientes: 'Clientes', cliente: 'Ficha do cliente', produtos: 'Produtos', financeiro: 'Financeiro', ajustes: 'Ajustes',
-  portal: 'Portal do cliente',
+  portal: 'Portal do cliente', credito: 'Crédito',
 };
 
 function setupNav() {
@@ -766,7 +768,7 @@ function switchView(view) {
   $('btnVoltar').classList.toggle('hidden', view !== 'cliente');
 
   const navView = view === 'cliente' ? 'clientes' : view;
-  const noMais = ['clientes', 'produtos', 'financeiro', 'ajustes', 'portal'].includes(navView);
+  const noMais = ['clientes', 'produtos', 'financeiro', 'ajustes', 'portal', 'credito'].includes(navView);
   document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === navView));
   document.querySelectorAll('.bn-item').forEach(b =>
     b.classList.toggle('active', b.dataset.view === navView || (b.dataset.view === 'mais' && noMais)));
@@ -776,6 +778,7 @@ function switchView(view) {
   if (view === 'financeiro') renderFinanceiro();
   if (view === 'cliente') renderFichaCliente();
   if (view === 'portal' && typeof abrirPortalAdmin === 'function') abrirPortalAdmin();
+  if (view === 'credito' && typeof abrirCreditoAdmin === 'function') abrirCreditoAdmin();
 }
 
 function renderAllViews() {

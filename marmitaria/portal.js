@@ -102,6 +102,7 @@ async function carregarTudo(silencioso = false) {
   conferirAvisos();
   iniciarPush();
   conferirAvaliacao();
+  if (typeof credCarregar === 'function') credCarregar().catch(() => {});
 }
 async function recarregarConta() {
   const [perfil, pedidos, produtos] = await Promise.all([rpc('portal_perfil'), rpc('portal_historico'), rpc('portal_cardapio')]);
@@ -114,6 +115,7 @@ async function recarregarConta() {
   renderTopo(); renderRepetir(); renderPedidos(); renderConta();
   salvarCache();
   conferirAvisos();
+  if (typeof credCarregar === 'function') credCarregar().catch(() => {});
 }
 
 // cópia do último carregamento: abre o app mesmo sem internet
@@ -899,6 +901,7 @@ async function copiarPix() {
 }
 async function jaPaguei() {
   const ctx = S.pix; if (!ctx) return;
+  if (ctx.credParcelas && typeof credJaPaguei === 'function') return credJaPaguei(ctx);
   $('btnJaPaguei').disabled = true;
   try {
     await rpc('portal_informar_pix', { p_pedidos: ctx.pedidos });
@@ -1254,11 +1257,12 @@ function renderConta() {
 // NAVEGAÇÃO / SHEETS
 // ---------------------------------------------------------
 function irTab(tab) {
-  ['cardapio', 'pedidos', 'conta'].forEach((t) => $(`tab-${t}`).classList.toggle('hidden', t !== tab));
+  ['cardapio', 'pedidos', 'credito', 'conta'].forEach((t) => $(`tab-${t}`).classList.toggle('hidden', t !== tab));
   document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   window.scrollTo({ top: 0 });
   atualizarCarrinho();
   if (tab !== 'cardapio' && Date.now() - S.ultimoLoad > 30000) recarregarConta().catch(() => {});
+  if (tab === 'credito' && typeof credAbrir === 'function') credAbrir();
 }
 
 let sheetHistorico = false;
@@ -1617,6 +1621,7 @@ function atualizarOffline() {
 function abrirAtalho() {
   const tab = new URLSearchParams(location.search).get('tab');
   if (['cardapio', 'pedidos', 'conta'].includes(tab)) irTab(tab);
+  if (tab === 'credito') S.abrirCredito = true;   // abre quando o crédito terminar de carregar
   if (tab === 'avisos') abrirAvisos();
   if (location.search) history.replaceState(null, '', location.pathname);
 }

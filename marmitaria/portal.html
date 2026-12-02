@@ -23,6 +23,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="portal.css">
+  <link rel="stylesheet" href="portal-credito.css">
 </head>
 <body>
 
@@ -148,6 +149,7 @@
     <div id="alertaLimite" class="aviso aviso-limite hidden" role="status"></div>
     <div id="cardAvaliar" class="avaliar-card hidden"></div>
     <div id="avisoLoja" class="aviso hidden"></div>
+    <button id="crPromo" class="cr-promo hidden" type="button"></button>
     <div id="cardInstalar" class="instalar-card hidden">
       <img src="icons/portal-192.png" alt="" width="44" height="44">
       <div><b>Instale o app no celular</b><small>Abre em tela cheia, direto da tela de início.</small></div>
@@ -215,6 +217,115 @@
     <div class="espaco-fundo"></div>
   </section>
 
+  <!-- ---------- CRÉDITO (empréstimo + venda de VA) — portal-credito.js ---------- -->
+  <section id="tab-credito" class="tab hidden" aria-label="Crédito">
+    <header class="top cr-top">
+      <div class="cr-top-row">
+        <h1 class="page-title">Crédito</h1>
+        <span class="cr-top-chip" id="crTopChip"></span>
+      </div>
+      <div class="cr-seg" role="tablist" id="crSeg">
+        <button class="cr-seg-btn active" type="button" role="tab" data-cr="emprestimo">💸 Empréstimo</button>
+        <button class="cr-seg-btn" type="button" role="tab" data-cr="va">🍽️ Vender VA</button>
+      </div>
+
+      <!-- simulador do empréstimo (no topo quente) -->
+      <div class="cr-hero" id="crHero">
+        <span class="cr-hero-label">Quanto você precisa?</span>
+        <div class="cr-valor-row">
+          <button class="cr-step" type="button" data-step="-1" aria-label="Diminuir">−</button>
+          <label class="cr-valor"><small>R$</small><input id="crValorInput" inputmode="numeric" autocomplete="off" aria-label="Valor do empréstimo"></label>
+          <button class="cr-step" type="button" data-step="1" aria-label="Aumentar">+</button>
+        </div>
+        <input type="range" id="crRange" class="cr-range" aria-label="Valor do empréstimo">
+        <div class="cr-range-legenda"><span id="crRangeMin"></span><span id="crRangeMax"></span></div>
+        <div class="cr-rapidos" id="crRapidos"></div>
+      </div>
+
+      <!-- simulador do VA -->
+      <div class="cr-hero hidden" id="vaHero">
+        <span class="cr-hero-label">Quanto vai passar no cartão?</span>
+        <div class="cr-valor-row">
+          <button class="cr-step" type="button" data-va-step="-1" aria-label="Diminuir">−</button>
+          <label class="cr-valor"><small>R$</small><input id="vaValorInput" inputmode="numeric" autocomplete="off" aria-label="Valor do vale"></label>
+          <button class="cr-step" type="button" data-va-step="1" aria-label="Aumentar">+</button>
+        </div>
+        <input type="range" id="vaRange" class="cr-range" aria-label="Valor do vale">
+        <div class="cr-range-legenda"><span id="vaRangeMin"></span><span id="vaRangeMax"></span></div>
+        <div class="cr-rapidos" id="vaRapidos"></div>
+      </div>
+    </header>
+
+    <!-- EMPRÉSTIMO -->
+    <div id="crPaneEmprestimo" class="cr-pane">
+      <div id="crAviso"></div>
+      <div id="crSimulador">
+        <h2 class="cr-h">Como prefere pagar?</h2>
+        <div class="cr-mods" id="crMods" role="radiogroup"></div>
+
+        <h2 class="cr-h">Em quantas vezes? <span class="cr-h-hint" id="crNHint"></span></h2>
+        <div class="cr-parcelas" id="crParcelas" role="radiogroup"></div>
+
+        <div class="cr-recibo" id="crRecibo">
+          <div class="cr-rec-topo">
+            <div><span>Você recebe</span><strong id="crRecebe">R$ 0,00</strong><small>no PIX, na sua chave</small></div>
+            <div class="cr-rec-paga"><span id="crResN">—</span><strong id="crResParcela">R$ 0,00</strong><small id="crResQuando"></small></div>
+          </div>
+          <dl class="cr-linhas">
+            <div><dt>1º pagamento</dt><dd id="crRes1">—</dd></div>
+            <div><dt>Último pagamento</dt><dd id="crResUlt">—</dd></div>
+            <div><dt>Juros</dt><dd id="crResJuros">—</dd></div>
+            <div id="crResTarifaRow" class="hidden"><dt>Tarifa</dt><dd id="crResTarifa">—</dd></div>
+            <div class="cr-linha-total"><dt>Total a pagar</dt><dd id="crResTotal">—</dd></div>
+          </dl>
+          <p class="cr-cet" id="crCet"></p>
+          <button class="cr-ver-datas" id="crVerDatas" type="button" aria-expanded="false">Ver a data de cada parcela</button>
+          <ol class="cr-datas hidden" id="crDatas"></ol>
+        </div>
+
+        <div class="cr-cta-wrap">
+          <button class="btn btn-primary btn-lg btn-block cr-cta" id="crPedir" type="button">Pedir</button>
+        </div>
+        <ul class="cr-garantias" id="crGarantias"></ul>
+      </div>
+
+      <div class="bloco-head cr-lista-head hidden" id="crListaHead"><h2>Seus empréstimos</h2></div>
+      <div id="crLista" class="cr-lista"></div>
+    </div>
+
+    <!-- VENDER VA -->
+    <div id="crPaneVa" class="cr-pane hidden">
+      <div id="vaAviso"></div>
+      <div id="vaSimulador">
+        <h2 class="cr-h">Qual é o seu cartão?</h2>
+        <div class="cr-bandeiras" id="vaBandeiras" role="radiogroup"></div>
+
+        <div class="cr-recibo cr-recibo-va">
+          <dl class="cr-linhas">
+            <div><dt>Valor no cartão</dt><dd id="vaResValor">R$ 0,00</dd></div>
+            <div><dt id="vaResTaxaTxt">Taxa</dt><dd id="vaResTaxa" class="cr-menos">− R$ 0,00</dd></div>
+          </dl>
+          <div class="cr-va-recebe"><span>Você recebe no PIX</span><strong id="vaRecebe">R$ 0,00</strong><small id="vaPrazo"></small></div>
+          <div class="cr-va-limite" id="vaLimite"></div>
+        </div>
+
+        <ol class="cr-passos">
+          <li><b>Peça aqui</b> e confirme com o seu PIN</li>
+          <li><b>Passe o cartão</b> no caixa da marmitaria, no valor combinado</li>
+          <li><b>Receba no PIX</b> <span id="vaPassoPrazo"></span></li>
+        </ol>
+
+        <div class="cr-cta-wrap">
+          <button class="btn btn-primary btn-lg btn-block cr-cta" id="vaPedir" type="button">Vender</button>
+        </div>
+      </div>
+
+      <div class="bloco-head cr-lista-head hidden" id="vaListaHead"><h2>Suas vendas</h2></div>
+      <div id="vaLista" class="cr-lista"></div>
+    </div>
+    <div class="espaco-fundo"></div>
+  </section>
+
   <!-- ---------- CONTA ---------- -->
   <section id="tab-conta" class="tab hidden" aria-label="Minha conta">
     <header class="top top-simples"><h1 class="page-title">Minha conta</h1></header>
@@ -258,6 +369,10 @@
     <button class="nav-btn" data-tab="pedidos">
       <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6"/></svg>
       <span>Pedidos</span><i class="nav-dot hidden" id="navDot"></i>
+    </button>
+    <button class="nav-btn hidden" data-tab="credito" id="navCredito">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="2.5"/><circle cx="12" cy="12.5" r="2.6"/><path d="M6 9.5v.01M18 15.5v.01"/></svg>
+      <span>Crédito</span><i class="nav-dot hidden" id="navCreditoDot"></i>
     </button>
     <button class="nav-btn" data-tab="conta">
       <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
@@ -428,6 +543,33 @@
   </form>
 </section>
 
+<!-- crédito: confirmar pedido / ver empréstimo (conteúdo montado pelo portal-credito.js) -->
+<section class="sheet" id="sheetCred" aria-label="Crédito" aria-hidden="true">
+  <div class="sheet-grab"></div>
+  <div class="sheet-head">
+    <h2 id="credSheetTitulo">Confirmar</h2>
+    <button class="x" data-fechar aria-label="Fechar">✕</button>
+  </div>
+  <div class="sheet-body" id="credSheetCorpo"></div>
+  <div class="sheet-foot" id="credSheetPe"></div>
+</section>
+
+<section class="sucesso hidden" id="credSucesso" aria-live="polite">
+  <div class="sucesso-box">
+    <div class="check-anim">
+      <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>
+    </div>
+    <h2 id="credSucessoTitulo">Pedido enviado!</h2>
+    <p id="credSucessoTexto"></p>
+    <div class="sucesso-ticket" id="credSucessoTicket"></div>
+    <a class="btn btn-whats btn-lg btn-block hidden" id="credSucessoZap" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.7 14.9L2 22l5.2-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.3-.5 0-1 .3-3.3-.7a11.4 11.4 0 0 1-4.4-3.9c-.3-.5-1.1-1.6-1.1-3s.7-2.1 1-2.4c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.5.5c-.2.2-.3.3-.1.7.2.3.8 1.4 1.8 2.2 1.2 1.1 2.2 1.4 2.5 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.3.7-.2l2 1c.3.1.5.2.6.3.1.2.1.8-.1 1.5Z"/></svg>
+      Avisar a marmitaria no WhatsApp
+    </a>
+    <button class="btn btn-primary btn-lg btn-block" id="credSucessoOk" type="button">Acompanhar</button>
+  </div>
+</section>
+
 <!-- sucesso -->
 <section class="sucesso hidden" id="telaSucesso" aria-live="polite">
   <div class="confete" id="confete" aria-hidden="true"></div>
@@ -486,5 +628,6 @@
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="config.js"></script>
 <script src="portal.js"></script>
+<script src="portal-credito.js"></script>
 </body>
 </html>

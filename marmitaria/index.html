@@ -101,6 +101,7 @@
         <button class="nav-item" data-view="clientes"><span class="nav-ico"></span>Clientes</button>
         <button class="nav-item" data-view="produtos"><span class="nav-ico"></span>Produtos</button>
         <button class="nav-item" data-view="financeiro"><span class="nav-ico"></span>Financeiro</button>
+        <button class="nav-item" data-view="credito"><span class="nav-ico"></span>Crédito<span class="nav-badge hidden" id="navBadgeCredito"></span></button>
         <button class="nav-item" data-view="portal"><span class="nav-ico"></span>Portal<span class="nav-badge hidden" id="navBadgePortal"></span></button>
         <button class="nav-item" data-view="ajustes"><span class="nav-ico"></span>Ajustes</button>
       </nav>
@@ -542,6 +543,65 @@
           </div>
         </section>
 
+        <!-- ---------- CRÉDITO (empréstimo + VA) — app-credito.js ---------- -->
+        <section class="view" id="view-credito">
+          <div id="caSemSql" class="alerta hidden">Para usar esta tela, rode o arquivo <b>credito.sql</b> no SQL Editor do Supabase
+            (depois do portal-cliente.sql).</div>
+          <div class="ca-status" id="caStatus"></div>
+          <div class="kpi-grid" id="caKpis"></div>
+
+          <div class="chips pa-abas ca-abas" id="caAbas" role="tablist">
+            <button class="chip active" data-ca="pedidos">📥 Pedidos <span class="ca-n hidden" id="caNPedidos"></span></button>
+            <button class="chip" data-ca="carteira">📊 Carteira</button>
+            <button class="chip" data-ca="va">🍽️ Vale-alimentação</button>
+            <button class="chip" data-ca="clientes">👥 Clientes</button>
+            <button class="chip" data-ca="regras">⚙️ Regras e taxas</button>
+          </div>
+
+          <div class="ca-aba" id="ca-pedidos"></div>
+
+          <div class="ca-aba hidden" id="ca-carteira">
+            <div class="pa-acc-topo"><input type="search" id="caCartBusca" placeholder="Buscar por nome ou matrícula" autocomplete="off"></div>
+            <div class="chips chips-tight" id="caCartFiltros">
+              <button class="chip active" data-f="ativos">Ativos</button>
+              <button class="chip" data-f="atrasados">Atrasados</button>
+              <button class="chip" data-f="hoje">Vencem hoje</button>
+              <button class="chip" data-f="quitados">Quitados</button>
+              <button class="chip" data-f="outros">Recusados / cancelados</button>
+              <button class="chip" data-f="todos">Todos</button>
+            </div>
+            <div id="caCartLista"></div>
+            <div class="section-head"><h2>Próximos 14 dias</h2><span class="tag" id="caAgendaTotal"></span></div>
+            <div id="caAgenda" class="card ca-agenda"></div>
+          </div>
+
+          <div class="ca-aba hidden" id="ca-va">
+            <div class="chips chips-tight" id="caVaFiltros">
+              <button class="chip active" data-f="solicitado">Aguardando</button>
+              <button class="chip" data-f="concluido">Concluídas</button>
+              <button class="chip" data-f="outros">Recusadas / canceladas</button>
+              <button class="chip" data-f="todos">Todas</button>
+            </div>
+            <div id="caVaLista"></div>
+          </div>
+
+          <div class="ca-aba hidden" id="ca-clientes">
+            <div class="pa-acc-topo"><input type="search" id="caCliBusca" placeholder="Buscar por nome, matrícula ou cargo" autocomplete="off"></div>
+            <div class="chips chips-tight" id="caCliFiltros">
+              <button class="chip active" data-f="todos">Todos</button>
+              <button class="chip" data-f="usando">Com empréstimo</button>
+              <button class="chip" data-f="atraso">Já atrasaram</button>
+              <button class="chip" data-f="personalizado">Limite próprio</button>
+              <button class="chip" data-f="bloqueados">Pausados</button>
+            </div>
+            <p class="hint">Cada cliente usa o <b>limite padrão</b> das regras. Aqui você dá um limite próprio (maior para quem paga em dia,
+              menor ou zero para quem atrasa) ou pausa o empréstimo / a venda de VA de alguém.</p>
+            <div id="caCliLista"></div>
+          </div>
+
+          <form class="ca-aba hidden" id="ca-regras" novalidate></form>
+        </section>
+
         <section class="view" id="view-ajustes">
           <div class="card form-card">
             <h3 class="card-title">Mensagens de cobrança</h3>
@@ -629,6 +689,7 @@
           <button class="mais-item" data-view="clientes"><span class="bn-ico"></span>Clientes</button>
           <button class="mais-item" data-view="produtos"><span class="bn-ico"></span>Produtos</button>
           <button class="mais-item" data-view="financeiro"><span class="bn-ico"></span>Financeiro</button>
+          <button class="mais-item" data-view="credito"><span class="bn-ico"></span>Crédito<span class="nav-badge hidden" id="maisBadgeCredito"></span></button>
           <button class="mais-item" data-view="portal"><span class="bn-ico"></span>Portal do cliente</button>
           <button class="mais-item" data-view="ajustes"><span class="bn-ico"></span>Ajustes</button>
         </div>
@@ -741,6 +802,42 @@
       </form>
     </div>
 
+    <!-- Crédito: analisar / ver empréstimo -->
+    <div class="sheet-overlay hidden" id="caEmpOverlay">
+      <div class="sheet sheet-lg">
+        <div class="sheet-grabber"></div>
+        <div class="sheet-title" id="caEmpTitulo">Empréstimo</div>
+        <div id="caEmpCorpo"></div>
+        <button type="button" class="btn btn-ghost btn-block" data-close="caEmpOverlay" style="margin-top:12px">Fechar</button>
+      </div>
+    </div>
+
+    <!-- Crédito: regras de um cliente -->
+    <div class="sheet-overlay hidden" id="caCliOverlay">
+      <form class="sheet" id="caCliForm" novalidate>
+        <div class="sheet-grabber"></div>
+        <div class="sheet-title" id="caCliTitulo">Cliente</div>
+        <p class="hint" id="caCliResumo"></p>
+        <div class="two-cols">
+          <div class="field"><label for="caCliLimite">Limite de empréstimo (R$)</label>
+            <input type="number" id="caCliLimite" min="0" step="10" inputmode="decimal" placeholder="Padrão">
+            <small class="hint" id="caCliLimiteHint"></small></div>
+          <div class="field"><label for="caCliVaLimite">Limite de VA no mês (R$)</label>
+            <input type="number" id="caCliVaLimite" min="0" step="10" inputmode="decimal" placeholder="Padrão">
+            <small class="hint" id="caCliVaHint"></small></div>
+        </div>
+        <div class="pa-opt"><span><b>Pausar empréstimo</b><small>Não consegue pedir empréstimo novo</small></span>
+          <label class="switch"><input type="checkbox" id="caCliBloq"><span></span></label></div>
+        <div class="pa-opt"><span><b>Pausar venda de VA</b><small>Não consegue pedir venda de VA</small></span>
+          <label class="switch"><input type="checkbox" id="caCliVaBloq"><span></span></label></div>
+        <div class="field"><label for="caCliObs">Anotação (só você vê)</label><input type="text" id="caCliObs" maxlength="200"></div>
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-ghost btn-block" data-close="caCliOverlay">Cancelar</button>
+          <button type="submit" class="btn btn-primary btn-block" id="caCliSalvar">Salvar</button>
+        </div>
+      </form>
+    </div>
+
     <!-- Receber pagamento -->
     <div class="sheet-overlay hidden" id="receberOverlay">
       <form class="sheet sheet-lg" id="formReceber">
@@ -839,6 +936,7 @@
 
   <script src="app-mobile.js"></script>
   <script src="app-portal.js"></script>
+  <script src="app-credito.js"></script>
 </body>
 
 </html>

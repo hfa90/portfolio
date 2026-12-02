@@ -9,6 +9,51 @@ Os pedidos caem direto no seu painel, com a etiqueta **"Portal do cliente"**.
 Quando o cliente toca em **"Já paguei"** no PIX, o ticket mostra **"Cliente informou PIX dd/mm"** —
 confira no banco e dê baixa normalmente em **Receber**.
 
+## Atualização v8: Crédito — empréstimo e venda de vale-alimentação
+
+**1. SQL (obrigatório, nesta ordem):** SQL Editor → cole o `portal-cliente.sql` inteiro → **Run**.
+Depois **New query** → cole o `credito.sql` inteiro → **Run**. Os dois podem rodar de novo sem apagar nada.
+**2. Publicar:** `index.html`, `style.css`, `app.js`, `app-credito.js` (novo), `sw.js`, `portal.html`, `portal.js`,
+`portal-credito.js` (novo), `portal-credito.css` (novo), `portal-sw.js`, `portal.webmanifest`.
+**3. Push (só se você já usa as notificações):** Edge Functions → `enviar-push` → cole de novo o
+`supabase/functions/enviar-push/index.ts` → **Deploy**. Assim o pedido de empréstimo/VA chega no seu celular.
+
+**Tudo começa DESLIGADO.** Painel → **Crédito → Regras e taxas**: defina os valores e ligue o empréstimo e/ou a venda de VA.
+Só então a aba **Crédito** aparece no portal dos clientes.
+
+### O que você controla (Painel → Crédito)
+- **Regras e taxas:** valor mínimo e máximo, **limite padrão por cliente**, **seu caixa para emprestar** (teto do total
+  na rua ao mesmo tempo), de quanto em quanto o cliente escolhe, quantos empréstimos ao mesmo tempo, juros compostos
+  (parcelas iguais) ou simples, tarifa fixa, **aprovação automática até R$ X**, "só para quem está em dia".
+  Para cada forma de pagamento (**diária, quinzenal, mensal**): ligar/desligar, juros por período e mínimo/máximo de parcelas.
+  Diária pode pular domingo; quinzenal vence nos fechamentos de quinzena da loja. Multa e juros por dia de atraso.
+  **Vale-alimentação:** porcentagem **ou** valor fixo que fica com você, venda mínima/máxima, limite por cliente no mês,
+  cartões aceitos e o prazo do PIX. Do lado, uma prévia mostra parcela, total, seu ganho e o custo por mês que o cliente vê.
+- **Pedidos:** o que espera você. Empréstimo novo → **Analisar**: aprova como veio ou muda valor, forma, parcelas e juros
+  (o cliente vê as condições novas e o que ele tinha pedido). **Aprovar e já mandei o PIX** cria as parcelas na hora.
+  Também aparecem os clientes que tocaram "Já paguei" e as vendas de VA para concluir.
+- **Carteira:** cada empréstimo com parcelas, atraso, **Receber** (parte ou tudo, PIX/dinheiro/cartão/desconto em folha,
+  pode perdoar multa), **desfazer** recebimento, **mudar data** de parcela, **dar baixa** (acordo/perdão) e **Cobrar no WhatsApp**.
+  Embaixo, a agenda do que entra nos próximos 14 dias.
+- **Clientes:** limite próprio por pessoa (maior para quem paga em dia, zero para quem atrasa), pausar empréstimo ou VA
+  de alguém, e anotações. Mostra quantos já quitou e quantas parcelas já atrasou.
+- Pedido novo toca o sino do painel e acende o número no menu **Crédito**. O cliente recebe aviso no portal
+  (e push) quando você aprova, manda o PIX, recusa, ou quando ele quita.
+
+### O que o cliente vê (Portal → Crédito)
+- Simulador ao vivo: arrasta ou digita o valor, escolhe diária/quinzenal/mensal e o número de parcelas e vê na hora
+  quanto recebe, o valor de cada parcela, as datas, os juros, o total e o **custo efetivo ao mês**.
+- Confirma com a chave PIX, aceita as condições e digita o **PIN**. PIN errado conta tentativa igual ao login.
+- Acompanha cada empréstimo, paga a parcela no PIX (QR code com o valor certo, já com o atraso, se tiver) e toca em "Já paguei".
+- **Vender VA:** escolhe o cartão e o valor e vê "você recebe R$ X". Depois passa o cartão no caixa e você conclui.
+- No cardápio aparece um lembrete quando a parcela vence hoje ou atrasou.
+
+> ⚠️ **Antes de ligar, fale com seu contador ou advogado.** Emprestar dinheiro com juros como atividade, sem ser
+> instituição autorizada pelo Banco Central, pode ser enquadrado como crime, e a lei limita os juros entre particulares.
+> A troca de vale-alimentação por dinheiro é proibida pelas regras do PAT (Lei 14.442/2022) e pode gerar multa e
+> descredenciamento da sua maquininha pela bandeira. O sistema faz as contas e registra tudo, mas a decisão de usar
+> (e com quais taxas) é sua.
+
 ## Atualização v7: criar, editar e excluir acessos (com senha provisória)
 
 **SQL (obrigatório):** rode o `portal-cliente.sql` inteiro de novo no SQL Editor. Não apaga nada.

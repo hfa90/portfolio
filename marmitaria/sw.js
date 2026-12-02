@@ -5,10 +5,10 @@
 // - Dados do Supabase: NUNCA ficam guardados aqui (sempre ao vivo).
 // Ao publicar uma versão nova, mude VERSAO.
 // =========================================================
-const VERSAO = 'marmita-v2.9';
+const VERSAO = 'marmita-v3.0';
 const ARQUIVOS = [
   './', 'index.html', 'style.css', 'mobile.css', 'config.js', 'manifest.webmanifest',
-  'app.js', 'app-vendas.js', 'app-fiado.js', 'app-clientes.js', 'app-produtos.js', 'app-financeiro.js', 'app-mobile.js', 'app-portal.js',
+  'app.js', 'app-vendas.js', 'app-fiado.js', 'app-clientes.js', 'app-produtos.js', 'app-financeiro.js', 'app-mobile.js', 'app-portal.js', 'app-credito.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/icon-32.png',
 ];
 
