@@ -4196,8 +4196,15 @@
     }
 
     const ADMIN_NOTIF_URL = "/admin.html#pedidos";
-    const VAPID_PUBLIC_KEY = "BAuF3u4tWK84I2dHFN0fkKnZDBol3xK7WbGQrE7GntWxKNznJ10ZJ6VqCprvdutUqMYmNFrn6lgIW69sjg9aQTY";
+    const VAPID_PUBLIC_KEY = "BO37ST4rOLGO_6q_3ZcL3kk2FB6ESbiaNS_MmfBkEhJvF8fZEOEZXihYVtRO-S6U-HE_mE7Mh7i5xNUix1NfAjo";
     let adminNotifPermissao = typeof Notification !== "undefined" ? Notification.permission : "denied";
+
+    function mesmaChaveVapid(sub) {
+      const atual = sub?.options?.applicationServerKey;
+      if (!atual) return true;
+      const a = new Uint8Array(atual), b = urlBase64ToUint8Array(VAPID_PUBLIC_KEY);
+      return a.length === b.length && a.every((v, i) => v === b[i]);
+    }
 
     function urlBase64ToUint8Array(base64String) {
       const padding = "=".repeat((4 - base64String.length % 4) % 4);
@@ -4242,6 +4249,7 @@
       if (!reg?.pushManager) throw new Error("Service Worker indisponível para Push.");
 
       let sub = await reg.pushManager.getSubscription();
+      if (sub && !mesmaChaveVapid(sub)) { try { await sub.unsubscribe(); } catch { } sub = null; }
       if (!sub) {
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,

@@ -10,8 +10,8 @@
  *   supabase functions deploy push-notificacoes --no-verify-jwt
  *
  * Variáveis de ambiente (Supabase → Settings → Edge Functions → Secrets):
- *   VAPID_PUBLIC_KEY   = BAuF3u4tWK84I2dHFN0fkKnZDBol3xK7WbGQrE7GntWxKNznJ10ZJ6VqCprvdutUqMYmNFrn6lgIW69sjg9aQTY
- *   VAPID_PRIVATE_KEY  = cxAs7RZ4frPRL0glpHi8YFrv3d5cgMU6h-w94teY17Y
+ *   VAPID_PUBLIC_KEY   = (chave pública — mesma de admin.html e marmita.html)
+ *   VAPID_PRIVATE_KEY  = (chave privada — NUNCA versionar; só nos Secrets do Supabase)
  *   VAPID_SUBJECT      = mailto:haydenfernandes.dev@gmail.com
  *   SUPABASE_URL       = (auto-injetado pelo Supabase)
  *   SUPABASE_SERVICE_ROLE_KEY = (auto-injetado pelo Supabase)

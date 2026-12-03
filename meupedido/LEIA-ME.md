@@ -17,7 +17,7 @@ Sistema de pedidos de marmita com tela do colaborador, painel administrativo, co
 | `supabase/functions/infinitepay-webhook` | Edge Function publica que recebe webhook, chama `/payment_check` e marca o pedido como pago |
 | `marmita-sw.js` | Service worker para cache e notificacoes |
 | `push-notificacoes.ts` | Edge Function opcional para envio de Web Push |
-| `vapid.txt` | Chaves VAPID atuais |
+| (removido) | As chaves VAPID ficam só nos Secrets do Supabase; a pública também está em `admin.html` e `marmita.html` |
 
 ## Setup Supabase
 
