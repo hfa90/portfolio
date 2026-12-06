@@ -2295,8 +2295,8 @@ function viewSobre() {
       <li><b>Câmara dos Deputados</b> — API de Dados Abertos v2 (deputados, proposições, tramitações e cota parlamentar).</li>
       <li><b>TSE</b> — dados abertos das eleições: prefeitos, vices e vereadores (2024), governadores, senadores e deputados (2022 e 2026) e os motivos de cassação/indeferimento registrados.</li>
       <li><b>IBGE</b> — lista oficial de estados e municípios.</li>
-      <li><b>Querido Diário</b> (Open Knowledge Brasil) — diários oficiais das prefeituras, resumidos por inteligência artificial com link para o original.</li>
-      <li><b>Isso é verdade?</b> — checagens feitas por inteligência artificial que pesquisa só em sites oficiais (governo, Congresso, tribunais) e em agências de checagem, sempre com as fontes.</li>
+      <li><b>Querido Diário</b> (Open Knowledge Brasil) — diários oficiais das prefeituras, com os destaques separados automaticamente e link para o original.</li>
+      <li><b>Isso é verdade?</b> — detector automático de sinais de boato, situação oficial dos projetos citados (Câmara) e atalhos para as agências de checagem.</li>
       <li><b>Promessas e ocorrências na Justiça</b> — curadoria da plataforma, sempre com link para a fonte. Cidadãos sugerem promessas; a moderação confere antes de publicar.</li>
     </ul>
     <p>As informações são consultadas em tempo real; comentários e votos do termômetro aparecem ao vivo para todo mundo.</p>
@@ -3042,7 +3042,7 @@ const bar = (v, max, cls = '') => `<span class="hbar ${cls}"><i style="width:${m
 function toolsHtml() {
   return `<div class="tools">
     <a class="card tool t-gastos" href="#/gastos"><span class="tool-e">💸</span><b>Gastos dos políticos</b><small>Quem mais gasta a cota do gabinete</small></a>
-    <a class="card tool t-checa" href="#/checa"><span class="tool-e">🕵️</span><b>Isso é verdade?</b><small>Cole a mensagem do zap e a gente confere</small></a>
+    <a class="card tool t-checa" href="#/checa"><span class="tool-e">🕵️</span><b>Isso é verdade?</b><small>Cole a mensagem do zap e veja os sinais de boato</small></a>
     <a class="card tool t-diario" href="#/diario"><span class="tool-e">📰</span><b>Diário oficial</b><small>O que a prefeitura publicou, sem juridiquês</small></a>
     <a class="card tool t-novos" href="#/novos"><span class="tool-e">🆕</span><b>Novos eleitos</b><small>Quem assume em 2027 no seu estado</small></a>
   </div>`;
@@ -3171,6 +3171,60 @@ const minhasChecas = () => { try { return JSON.parse(localStorage.getItem('oqef:
 const guardaChecas = l => { try { localStorage.setItem('oqef:checas', JSON.stringify(l.slice(0, 30))); } catch {} };
 const veredBadge = v => { const x = VERED[v] || VERED.sem_provas; return `<span class="vbadge ${x.c}">${x.e} ${x.t}</span>`; };
 
+/* ---------- "Isso é verdade?" sem IA: boatômetro + leis citadas + checadores ---------- */
+const SINAIS_BOATO = [
+  { re: /compartilh|repasse|repassem|espalhe|divulgue|manda(?:r)? (?:pra|para) (?:todos|todo mundo)|encaminh|n[aã]o deixe (?:de|morrer)/i, p: 2, t: '📢 Pede pra compartilhar', d: 'Notícia de verdade não precisa implorar pra ser espalhada. Corrente de “repasse pra todos” é marca registrada de boato.' },
+  { re: /antes que (?:apaguem|derrubem|tirem|censurem)|a m[ií]dia n[aã]o (?:mostra|fala)|ningu[eé]m (?:est[aá] )?falando|n[aã]o vai passar na tv|v[aã]o esconder/i, p: 3, t: '🤫 “Ninguém está mostrando isso”', d: 'Se fosse verdade e importante, estaria nos jornais e no Diário Oficial. Esse papo serve pra você não ir conferir.' },
+  { re: /\burgente\b|\baten[cç][aã]o\b|\balerta\b|\bcuidado\b|\bbomba\b|\bgrave\b/i, p: 1, t: '🚨 Tom de alarme', d: 'Mensagem feita pra dar susto. Quem se assusta compartilha sem pensar.' },
+  { re: /absurdo|vergonha|acorda,? brasil|revoltante|inacredit[aá]vel|escândalo|escandalo|isso [eé] (?:um )?crime/i, p: 1, t: '😡 Apelo à raiva', d: 'Mexer com a emoção é o jeito mais fácil de fazer alguém repassar sem checar.' },
+  { re: /\bpix\b|receba|saque|sacar|benef[ií]cio liberado|dinheiro (?:esquecido|a receber)|valores a receber|aux[ií]lio de r\$|cadastr(?:e|o)-?se|resgat/i, p: 3, t: '💸 Promete dinheiro ou benefício', d: 'Cuidado com golpe! Benefício do governo é consultado só nos sites e apps oficiais (gov.br, Caixa, INSS). Nunca por link de mensagem.' },
+  { re: /\bsenha\b|\bcpf\b|clique (?:no|neste|aqui)|acesse o link|baixe o app|c[oó]digo (?:de|que) (?:verifica|chegou)/i, p: 3, t: '🔐 Pede dados ou clique em link', d: 'Golpistas usam “notícias” pra roubar dados. Nunca mande CPF, senha ou código por mensagem.' },
+  { re: /um amigo (?:meu )?que trabalha|minha (?:prima|tia|vizinha|cunhada)|fonte segura|me (?:passaram|contaram)|recebi de um|gente de dentro/i, p: 2, t: '🗣️ “Um amigo que trabalha lá disse…”', d: 'Fonte que ninguém consegue conferir não é fonte. Procure o documento oficial.' },
+  { re: /a partir de (?:amanh[aã]|segunda|semana que vem|hoje)|j[aá] (?:est[aá] )?valendo|come[cç]a a valer amanh[aã]/i, p: 1, t: '📅 Data vaga ou “a partir de amanhã”', d: 'Mensagem sem data concreta circula por anos. Uma lei nova sai no Diário Oficial com número e data.' },
+  { re: /(?:aprovaram|aprovada|sancionou|nova) (?:uma )?lei(?! n)|vai virar lei|o governo (?:vai|decidiu)|o stf (?:decidiu|vai)/i, p: 1, t: '📜 Fala de lei sem dizer qual', d: 'Toda lei e todo projeto têm número. Se a mensagem não diz qual é, desconfie e procure.' }
+];
+const RE_PROJ = /\b(PLP|PL|PEC|MPV?|PDL|PLV|PLN)\s*(?:n[º°o.]*\s*)?([\d.]{1,6})(?:\s*\/\s*|\s+de\s+)?((?:19|20)?\d{2})?\b/gi;
+const RE_LEI_CIT = /\blei(?: complementar)?\s*(?:federal\s*)?(?:n[º°o.]*\s*)?([\d]{1,2}\.?\d{3})(?:\s*\/\s*|\s*,?\s*de\s+[^,.;]{0,30}?)?((?:19|20)\d{2})?\b/gi;
+const STOP_CHECA = new Set('a o os as um uma de da do das dos e é que em no na nos nas para pra por com sem se sua seu suas seus ao aos à às mais muito isso esse essa este esta foi vai ser ter tem já não nao sim todo todos toda todas como quando onde quem qual eles elas ele ela gente agora hoje vocês você voce vcs vc pq porque também tambem mas ou só so até ate pelo pela pelos pelas lhe meu minha nosso nossa vao vão ter vai urgente atencao atenção alerta aprovaram aprovado aprovada repasse repassem compartilhe apaguem antes midia mídia mostra ninguem falando absurdo verdade mentira acorda brasil agora amanha amanhã'.split(' '));
+const chavesBusca = t => { const w = norm(t).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(x => x.length > 2 && !STOP_CHECA.has(x)); return [...new Set(w)].slice(0, 7).join(' '); };
+
+function boatometro(t) {
+  const achados = SINAIS_BOATO.filter(s => s.re.test(t));
+  const letras = t.replace(/[^A-Za-zÀ-ú]/g, '');
+  const caps = letras.length > 30 && letras.replace(/[^A-ZÀ-Ý]/g, '').length / letras.length > 0.45;
+  if (caps) achados.push({ p: 1, t: '🔠 MUITO TEXTO EM MAIÚSCULAS', d: 'Gritar no texto é truque pra parecer urgente. Jornal e órgão oficial não escrevem assim.' });
+  if ((t.match(/!/g) || []).length >= 4 || /[!?]{3,}/.test(t)) achados.push({ p: 1, t: '❗ Exclamação demais!!!', d: 'Muita exclamação é sinal de mensagem feita pra causar, não pra informar.' });
+  const links = t.match(/https?:\/\/[^\s)]+/g) || [];
+  const oficial = links.filter(l => /\.(gov|leg|jus|mp)\.br\b/i.test(l));
+  if (!links.length) achados.push({ p: 1, t: '🔗 Nenhum link pra fonte', d: 'Sem fonte não dá pra conferir. Notícia séria diz de onde veio.' });
+  else if (!oficial.length) achados.push({ p: 1, t: '🌐 Link que não é de site oficial', d: 'Confira se o site é conhecido. Sites oficiais terminam em .gov.br, .leg.br ou .jus.br.' });
+  const pontos = Math.min(10, achados.reduce((s, a) => s + a.p, 0) - (oficial.length ? 2 : 0));
+  return { pontos: Math.max(0, pontos), achados, oficial };
+}
+
+function citados(t) {
+  const proj = [], leis = [];
+  for (const m of t.matchAll(RE_PROJ)) {
+    let tipo = m[1].toUpperCase(); if (tipo === 'MP') tipo = 'MPV';
+    const numero = m[2].replace(/\./g, ''); let ano = m[3] || '';
+    if (ano.length === 2) ano = (Number(ano) > 50 ? '19' : '20') + ano;
+    if (!proj.some(p => p.tipo === tipo && p.numero === numero)) proj.push({ tipo, numero, ano });
+  }
+  for (const m of t.matchAll(RE_LEI_CIT)) {
+    const numero = m[1].replace(/\./g, '');
+    if (!leis.some(l => l.numero === numero)) leis.push({ numero, ano: m[2] || '' });
+  }
+  return { proj: proj.slice(0, 4), leis: leis.slice(0, 4) };
+}
+
+async function situacaoProjeto(p) {
+  const q = `${CAMARA}/proposicoes?siglaTipo=${p.tipo}&numero=${p.numero}${p.ano ? `&ano=${p.ano}` : ''}&ordem=DESC&ordenarPor=id&itens=5`;
+  const d = await getJSON(q, 3600);
+  const x = (d.dados || [])[0]; if (!x) return null;
+  const det = (await getJSON(`${CAMARA}/proposicoes/${x.id}`, 3600)).dados || {};
+  return { id: x.id, sigla: `${x.siglaTipo} ${x.numero}/${x.ano}`, ementa: x.ementa, situacao: det.statusProposicao?.descricaoSituacao || '', data: det.statusProposicao?.dataHora || '', virouLei: /transformad[ao] (?:em|na) (?:norma|lei)|norma jur[ií]dica/i.test(`${det.statusProposicao?.descricaoSituacao} ${det.statusProposicao?.despacho}`) };
+}
+
 async function viewChecaHome(seq) {
   setTitle('Isso é verdade?');
   const minhas = minhasChecas();
@@ -3179,52 +3233,87 @@ async function viewChecaHome(seq) {
     <div class="pagehero ph-checa">
       <span class="eyebrow">🕵️ Detector de lorota</span>
       <h1>Isso é verdade?</h1>
-      <p class="lead">Recebeu uma mensagem sobre política, lei ou governo e ficou na dúvida? Cola aqui. Nossa IA procura em <b>fontes oficiais</b> (Diário Oficial, Câmara, Senado, tribunais) e nas agências de checagem, e te responde em português claro.</p>
+      <p class="lead">Recebeu uma mensagem sobre política, lei ou governo e ficou na dúvida? Cola aqui. Na hora a gente mostra os <b>sinais de boato</b>, a <b>situação oficial</b> das leis e projetos citados e onde os <b>checadores profissionais</b> já investigaram.</p>
     </div>
     <div class="layout mt">
       <div>
         <form class="card pad checa-form" id="cForm">
           <label for="cTxt"><b>Cole a mensagem ou escreva a frase</b></label>
-          <textarea class="input" id="cTxt" maxlength="700" rows="5" placeholder="Ex.: “Aprovaram uma lei que acaba com o 13º salário”"></textarea>
+          <textarea class="input" id="cTxt" maxlength="3000" rows="6" placeholder="Ex.: “URGENTE!!! Aprovaram a PEC 45 que acaba com o 13º salário. Repasse antes que apaguem!”"></textarea>
           <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px">
-            <small class="muted"><span id="cCnt">0</span>/700 · não cole CPF, telefone ou endereço</small>
+            <small class="muted">Fica só no seu aparelho: nada é enviado pra gente.</small>
             <button class="btn btn-yellow" id="cBtn" type="submit">🔎 Checar</button>
           </div>
         </form>
-        ${minhas.length ? `<div class="sec-h mt"><div><h2>Minhas checagens</h2><p>Ficam só neste aparelho.</p></div></div>
-          <div class="card">${minhas.map(m => `<a class="trend" href="#/checa/${esc(m.id)}"><span>🕵️</span><span>${esc(m.texto.slice(0, 110))}${m.texto.length > 110 ? '…' : ''}<small class="muted" style="display:block">${esc(ago(m.t))}</small></span></a>`).join('')}</div>` : ''}
-        <div class="sec-h mt"><div><h2>Checadas recentemente</h2><p>O que o povo mais tem perguntado.</p></div></div>
-        <div id="cRec"><div class="sk" style="height:200px;border-radius:18px"></div></div>
+        <div id="cRes"></div>
+        <div class="sec-h mt"><div><h2>Checadas recentemente</h2><p>Checagens já publicadas aqui no site.</p></div></div>
+        <div id="cRec"><div class="sk" style="height:160px;border-radius:18px"></div></div>
+        ${minhas.length ? `<div class="sec-h mt"><div><h2>Minhas checagens antigas</h2></div></div>
+          <div class="card">${minhas.map(m => `<a class="trend" href="#/checa/${esc(m.id)}"><span>🕵️</span><span>${esc(m.texto.slice(0, 110))}${m.texto.length > 110 ? '…' : ''}</span></a>`).join('')}</div>` : ''}
       </div>
       <aside class="side">
-        <div class="card pad"><h3 style="font-size:18px;margin-bottom:8px">Como a gente checa</h3>
-          <ol class="passos"><li>📝 Você manda a frase.</li><li>🔎 A IA procura em sites oficiais e de checagem.</li><li>⚖️ Compara cada parte: números, datas, se é lei ou só projeto.</li><li>📌 Responde com o veredito e os links das fontes.</li></ol>
-          <p class="fine">Demora uns 5 a 15 minutos. É feito por inteligência artificial e pode errar: sempre confira as fontes.</p></div>
-        <div class="card pad"><h3 style="font-size:18px;margin-bottom:8px">Os vereditos</h3>
-          <div class="vlist">${Object.values(VERED).map(v => `<span class="vbadge ${v.c}">${v.e} ${v.t}</span>`).join('')}</div></div>
+        <div class="card pad"><h3 style="font-size:18px;margin-bottom:8px">Como funciona</h3>
+          <ol class="passos"><li>🚨 <b>Boatômetro:</b> procura os truques que boato usa.</li><li>📜 <b>Leis e projetos:</b> se a mensagem cita PL, PEC ou MP, buscamos a situação real na Câmara.</li><li>🔎 <b>Checadores:</b> um toque pesquisa no Aos Fatos, Lupa, Fato ou Fake, Comprova e outros.</li></ol>
+          <p class="fine">É automático e grátis. A gente não dá veredito sozinho: mostra as pistas e as fontes pra você decidir.</p></div>
+        <div class="card pad"><h3 style="font-size:18px;margin-bottom:8px">Dica de ouro 🥇</h3>
+          <p class="muted" style="margin:0;font-size:14px">Toda lei de verdade tem número e sai no <b>Diário Oficial</b>. Se a mensagem não diz qual lei é, nem de onde veio, desconfie.</p></div>
       </aside>
     </div>
   </div>`;
   const t = $('#cTxt');
-  t.oninput = () => $('#cCnt').textContent = t.value.length;
   $('#cForm').onsubmit = async e => {
     e.preventDefault();
     const texto = t.value.trim();
-    if (texto.length < 15) return toast('Escreva a frase completa 🙂');
-    if (/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/.test(texto)) return toast('Tire o CPF da mensagem antes de mandar.');
-    if (!sb) return toast('Sem conexão com o servidor.');
-    const b = $('#cBtn'); b.disabled = true; b.textContent = 'Mandando…';
-    const { data, error } = await withTimeout(sb.rpc('pedir_checagem', { p_texto: texto }), 10000).catch(e => ({ error: e }));
-    b.disabled = false; b.textContent = '🔎 Checar';
-    if (error || !data) return toast(semTabela(error) ? 'O checador está sendo ligado. Tente daqui a pouco.' : (error?.message || 'Não deu certo. Tente de novo.'));
-    const l = minhasChecas().filter(m => m.id !== data); l.unshift({ id: data, texto, t: new Date().toISOString() }); guardaChecas(l);
-    location.hash = `#/checa/${data}`;
+    if (texto.length < 15) return toast('Cole a mensagem completa 🙂');
+    const b = boatometro(texto), c = citados(texto), q = chavesBusca(texto);
+    const nivel = b.pontos >= 6 ? ['v-no', '🔴 Cheiro forte de boato', 'Essa mensagem usa vários truques de boato. Não repasse antes de conferir nas fontes abaixo.']
+      : b.pontos >= 3 ? ['v-meh', '🟡 Desconfie', 'Tem alguns sinais de alerta. Vale conferir antes de mandar pra frente.']
+      : ['v-ok', '🟢 Poucos sinais de boato', 'Não achamos muitos truques de boato, mas isso não prova que é verdade: confira nas fontes.'];
+    const busca = encodeURIComponent(q);
+    const checadores = [
+      ['Google Fact Check', `https://toolbox.google.com/factcheck/explorer/search/${busca};hl=pt`],
+      ['Aos Fatos', `https://www.aosfatos.org/noticias/?q=${busca}`],
+      ['Lupa', `https://lupa.news/?s=${busca}`],
+      ['Fato ou Fake (g1)', `https://g1.globo.com/busca/?q=${encodeURIComponent('fato ou fake ' + q)}`],
+      ['Comprova', `https://projetocomprova.com.br/?s=${busca}`],
+      ['Boatos.org', `https://www.boatos.org/?s=${busca}`],
+      ['E-farsas', `https://www.e-farsas.com/?s=${busca}`],
+      ['Sites do governo', `https://www.google.com/search?q=${encodeURIComponent(q + ' site:gov.br')}`]
+    ];
+    $('#cRes').innerHTML = `
+      <div class="card verdict ${nivel[0]} mt"><div class="stamp">${b.pontos}<span>de 10</span></div>
+        <small class="muted">🚨 Boatômetro</small><h2 class="mtitle" style="font-size:28px">${nivel[1]}</h2><p class="resp" style="font-size:16px">${nivel[2]}</p>
+        <div class="gauge"><i style="width:${b.pontos * 10}%"></i></div></div>
+      ${b.achados.length ? `<div class="card pad mt"><h3>Sinais de alerta encontrados</h3><div class="sinais">${b.achados.map(a => `<div class="sinal"><b>${a.t}</b><small>${a.d}</small></div>`).join('')}</div></div>` : ''}
+      ${b.oficial.length ? `<div class="okbox">✅ A mensagem tem link de site oficial: <a href="${esc(b.oficial[0])}" target="_blank" rel="noopener nofollow">${esc(b.oficial[0].slice(0, 60))}</a>. Abra e confira se diz mesmo o que a mensagem fala.</div>` : ''}
+      ${c.proj.length || c.leis.length ? `<div class="card pad mt"><h3>📜 O que diz o registro oficial</h3><div id="cOfic">${c.proj.map(() => '<div class="sk" style="height:70px;border-radius:12px;margin-top:8px"></div>').join('')}</div>
+        ${c.leis.map(l => `<div class="oficial-item"><b>Lei nº ${esc(Number(l.numero).toLocaleString('pt-BR'))}${l.ano ? `/${esc(l.ano)}` : ''}</b><small>Leis já aprovadas: confira o texto oficial.</small>
+          <a class="chip" target="_blank" rel="noopener" href="https://www.lexml.gov.br/busca/search?keyword=${encodeURIComponent(`lei ${l.numero}${l.ano ? ' ' + l.ano : ''}`)}">Ver no LexML ${ICON.ext}</a></div>`).join('')}</div>` : ''}
+      <div class="card pad mt"><h3>🔎 Já checaram isso?</h3><p class="muted" style="margin:4px 0 10px;font-size:14px">Um toque pesquisa “<b>${esc(q)}</b>” nos checadores profissionais:</p>
+        <div class="row">${checadores.map(([n, u]) => `<a class="chip" target="_blank" rel="noopener" href="${u}">${esc(n)} ${ICON.ext}</a>`).join('')}</div></div>
+      <div class="row mt"><button class="btn btn-ghost" id="cShare">${ICON.share} Ensinar alguém a checar</button></div>
+      <p class="fine">O boatômetro procura truques comuns de boato. Ele ajuda, mas não substitui conferir nas fontes oficiais.</p>`;
+    $('#cRes').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('#cShare').onclick = () => openShare('#/checa', 'Isso é verdade? Detector de lorota', '🕵️ Recebeu mensagem suspeita? Cola aqui antes de repassar',
+      { resumo: 'Mostra os sinais de boato, a situação oficial das leis citadas e onde os checadores já investigaram.', card: { kicker: 'Detector de lorota', title: 'Isso é verdade?', body: 'Cole a mensagem suspeita e veja os sinais de boato na hora.', foot: '🕵️ Antes de repassar, confere' } });
+    if (c.proj.length) {
+      const res = await Promise.all(c.proj.map(p => situacaoProjeto(p).catch(() => null)));
+      if (!$('#cOfic')) return;
+      $('#cOfic').innerHTML = c.proj.map((p, i) => {
+        const r = res[i];
+        if (!r) return `<div class="oficial-item"><b>${esc(p.tipo)} ${esc(p.numero)}${p.ano ? '/' + esc(p.ano) : ''}</b><small>Não achamos esse número na Câmara. Pode ser do Senado, ter o número errado… ou não existir.</small>
+          <a class="chip" target="_blank" rel="noopener" href="https://www25.senado.leg.br/web/atividade/materias">Procurar no Senado ${ICON.ext}</a></div>`;
+        return `<div class="oficial-item ${r.virouLei ? 'ok' : ''}"><b>${esc(r.sigla)} ${r.virouLei ? '<span class="badge camara">✅ Virou lei</span>' : '<span class="badge yellow">⏳ Ainda NÃO é lei</span>'}</b>
+          <small>${esc((r.ementa || '').slice(0, 220))}</small><small><b>Situação oficial:</b> ${esc(r.situacao || 'sem informação')}${r.data ? ` · ${esc(fmtDate(r.data))}` : ''}</small>
+          <div class="row">${r.ementa ? xpBtn({ c: `m:camara:${r.id}`, s: r.sigla, e: r.ementa, t: `m:camara:${r.id}`, l: `#/m/camara/${r.id}` }) : ''}<a class="chip" href="#/m/camara/${r.id}">Ver o projeto →</a></div></div>`;
+      }).join('');
+    }
   };
   if (!sb) return;
-  const { data, error } = await withTimeout(sb.from('checagens').select('id,titulo,veredito,resposta,respondida_em').eq('publica', true).eq('status', 'pronta').order('respondida_em', { ascending: false }).limit(20), 8000).catch(e => ({ error: e }));
+  const { data } = await withTimeout(sb.from('checagens').select('id,titulo,veredito,resposta,respondida_em').eq('publica', true).eq('status', 'pronta').order('respondida_em', { ascending: false }).limit(10), 8000).catch(e => ({ error: e }));
   if (stale(seq)) return;
   $('#cRec').innerHTML = data?.length ? `<div class="grid">${data.map(c => `<a class="card checa-item" href="#/checa/${c.id}">${veredBadge(c.veredito)}<b>${esc(c.titulo || '')}</b><small>${esc(c.resposta || '')}</small></a>`).join('')}</div>`
-    : `<div class="card empty"><div class="big">🕵️</div><h3>Nenhuma checagem pública ainda</h3><p>Seja o primeiro: cole ali em cima aquela mensagem suspeita.</p></div>`;
+    : `<p class="muted">Nenhuma ainda.</p>`;
 }
 
 async function viewChecagem(seq, id) {
@@ -3247,7 +3336,7 @@ async function viewChecagem(seq, id) {
         <h1>Investigando…</h1>
         <blockquote class="frase">“${esc(c.texto)}”</blockquote>
         <ol class="passos anim"><li>📚 Procurando no Diário Oficial, Câmara, Senado e tribunais</li><li>🧾 Conferindo números e datas</li><li>📰 Vendo o que as agências de checagem já disseram</li><li>⚖️ Montando o veredito</li></ol>
-        <p class="muted">Costuma levar de <b>5 a 15 minutos</b>. Pode fechar a página: o link fica salvo em <a href="#/checa">Minhas checagens</a>. Esta tela se atualiza sozinha.</p>
+        <p class="muted">Essa checagem foi pedida quando o site ainda usava inteligência artificial e não será mais processada. Use o <a href="#/checa">detector de lorota</a>: ele responde na hora.</p>
       </div></div>`;
     const iv = setInterval(async () => {
       try { const n = await carregar(); if (n && n.status !== 'fila' && !stale(seq)) { clearInterval(iv); router(); } } catch {}
@@ -3336,7 +3425,7 @@ async function viewDiario(seq, uf, ibge) {
       <div class="row" style="margin-top:12px"><a class="chip" href="#/uf/${uf}/cidade/${ibge}">🏛️ Prefeito e vereadores</a><a class="chip" href="#/cobre/${uf}/${ibge}">📣 Cobranças da cidade</a><button class="chip" id="dShare">${ICON.share} Compartilhar</button></div></div>`;
   let corpo;
   if (erro) corpo = semTabela(erro) ? emBreve('📰', 'Essa função está sendo ligada. Volte daqui a pouco.') : errorBox();
-  else if (!d) corpo = `<div class="card empty"><div class="big">⏳</div><h3>Nosso robô está lendo o diário oficial de ${esc(cn)}</h3><p>Isso leva uns 10 minutos. Esta página se atualiza sozinha.</p></div>`;
+  else if (!d) corpo = `<div class="card empty"><div class="big">⏳</div><h3>Nosso robô está lendo o diário oficial de ${esc(cn)}</h3><p>Isso leva uns 5 a 10 minutos. Esta página se atualiza sozinha.</p></div>`;
   else if (!d.coberto) corpo = `<div class="card empty"><div class="big">😕</div><h3>O diário de ${esc(cn)} ainda não está no Querido Diário</h3>
       <p>O Querido Diário é um projeto aberto que junta os diários oficiais das cidades. ${esc(cn)} ainda não entrou na lista.</p>
       <div class="row" style="justify-content:center"><a class="btn btn-dark" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(`diário oficial prefeitura de ${cn} ${uf}`)}">Achar o diário da cidade ${ICON.ext}</a>
@@ -3345,7 +3434,7 @@ async function viewDiario(seq, uf, ibge) {
     const antigo = d.ultima && (Date.now() - new Date(d.ultima + 'T12:00:00').getTime()) > 30 * 864e5;
     const cats = [...new Set((d.itens || []).map(i => i.categoria))];
     corpo = `${antigo ? `<div class="alert" style="margin-bottom:14px">⚠️ O Querido Diário ainda não tem edições recentes de ${esc(cn)}. A mais nova que temos é de <b>${esc(fmtDate(d.ultima))}</b>.</div>` : ''}
-      ${d.resumo ? `<div class="card pad diario-resumo"><small class="muted">Resumão ${d.periodo ? `· edições de ${esc(d.periodo.split(' a ').map(fmtDate).join(' a '))}` : ''}</small><p>${esc(d.resumo)}</p><span class="badge">🤖 Explicado por IA</span></div>` : ''}
+      ${d.resumo ? `<div class="card pad diario-resumo"><small class="muted">Resumão ${d.periodo ? `· edições de ${esc(d.periodo.split(' a ').map(fmtDate).join(' a '))}` : ''}</small><p>${esc(d.resumo)}</p><span class="badge">🤖 Resumo automático</span></div>` : ''}
       ${(d.itens || []).length ? `${cats.length > 1 ? `<div class="row mt" id="dCats"><button class="chip on" data-k="">Tudo</button>${cats.map(k => `<button class="chip" data-k="${esc(k)}">${CAT_DIARIO[k] || '📌'} ${esc(k)}</button>`).join('')}</div>` : ''}
         <div class="grid g2 mt" id="dItens">${d.itens.map(i => `<div class="card pad dia-item" data-k="${esc(i.categoria)}">
           <div class="row" style="justify-content:space-between"><span class="badge">${CAT_DIARIO[i.categoria] || '📌'} ${esc(i.categoria)}</span><small class="muted">${esc(fmtDate(i.data))}</small></div>
@@ -3354,7 +3443,7 @@ async function viewDiario(seq, uf, ibge) {
         : `<div class="card empty"><div class="big">📰</div><h3>Ainda sem destaques explicados</h3><p>Enquanto isso, veja as edições originais logo abaixo.</p></div>`}
       ${(d.edicoes || []).length ? `<div class="sec-h mt"><div><h2>Edições recentes</h2><p>Os arquivos originais, do jeitinho que a prefeitura publicou.</p></div></div>
         <div class="card">${d.edicoes.map(e => `<a class="trend" href="${esc(e.url)}" target="_blank" rel="noopener"><span>📄</span><span>Diário de ${esc(fmtDate(e.data))}${e.extra ? ' <span class="badge yellow">edição extra</span>' : ''}</span><span class="badge">PDF ${ICON.ext}</span></a>`).join('')}</div>` : ''}
-      <p class="fine">Dados: <a href="https://queridodiario.ok.org.br" target="_blank" rel="noopener">Querido Diário</a> (Open Knowledge Brasil). Os destaques são feitos por inteligência artificial a partir do texto do diário e podem ter erros: confira no original. Atualizado ${esc(ago(d.gerado_em))}.</p>`;
+      <p class="fine">Dados: <a href="https://queridodiario.ok.org.br" target="_blank" rel="noopener">Querido Diário</a> (Open Knowledge Brasil). Os destaques são separados automaticamente por um robô (sem inteligência artificial) a partir do texto do diário e podem ter erros: confira no original. Atualizado ${esc(ago(d.gerado_em))}.</p>`;
   }
   app.innerHTML = `<div class="wrap section">${topo}<div class="mt">${corpo}</div></div>`;
   $('#dShare').onclick = () => openShare(`#/diario/${uf}/${ibge}`, `O que a prefeitura de ${cn} publicou no Diário Oficial`, `📰 Você sabe o que a prefeitura de ${cn} anda comprando e decidindo?`,
