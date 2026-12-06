@@ -91,8 +91,11 @@ def camara(key, hoje):
                     "com_maioria": (l == maioria) if valido else None,
                 })
         print(f"  {a:%m/%Y}: {len(lista)} votações, {len(vots)} nominais", flush=True)
-        sb_upsert(key, "votacoes", vots, "id", log=False)
-        sb_upsert(key, "votos", votos, "votacao_id,parlamentar_id", log=False)
+        try:
+            sb_upsert(key, "votacoes", vots, "id", log=False)
+            sb_upsert(key, "votos", votos, "votacao_id,parlamentar_id", lote=500, log=False)
+        except Exception as e:  # um mês com problema não pode impedir os seguintes
+            print(f"  ERRO ao salvar {a:%m/%Y}: {str(e)[:400]}", flush=True)
 
 
 def senado(key, hoje):
@@ -130,8 +133,11 @@ def senado(key, hoje):
                     "com_maioria": (l == maioria) if valido else None,
                 })
         print(f"  {a:%m/%Y}: {len(lista)} votações, {len(vots)} nominais abertas", flush=True)
-        sb_upsert(key, "votacoes", vots, "id", log=False)
-        sb_upsert(key, "votos", votos, "votacao_id,parlamentar_id", log=False)
+        try:
+            sb_upsert(key, "votacoes", vots, "id", log=False)
+            sb_upsert(key, "votos", votos, "votacao_id,parlamentar_id", lote=500, log=False)
+        except Exception as e:
+            print(f"  ERRO ao salvar {a:%m/%Y}: {str(e)[:400]}", flush=True)
 
 
 if __name__ == "__main__":
@@ -141,5 +147,5 @@ if __name__ == "__main__":
         try:
             casa(key, hoje)
         except Exception as e:
-            print(f"ERRO em {casa.__name__}: {e}")
+            print(f"ERRO em {casa.__name__}: {type(e).__name__}: {e}")
     print("Pronto!")
