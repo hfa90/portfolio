@@ -2521,10 +2521,14 @@ async function viewPautas(seq) {
   if (stale(seq)) return;
   draw();
   try {
-    const { data } = await withTimeout(sb.from('votacoes').select('id,casa,data,proposicao_sigla,ementa,resultado,aprovada,sim,nao')
-      .or('proposicao_sigla.ilike.PEC*,proposicao_sigla.ilike.PL*,proposicao_sigla.ilike.MPV*').order('data', { ascending: false }).limit(40), 8000);
+    const { data } = await withTimeout(sb.from('votacoes').select('id,casa,data,proposicao_sigla,ementa,descricao,resultado,aprovada,sim,nao')
+      .or('proposicao_sigla.ilike.PEC*,proposicao_sigla.ilike.PL*,proposicao_sigla.ilike.MPV*').order('data', { ascending: false }).limit(80), 8000);
     if (stale(seq) || !data?.length) return;
-    const vistos = new Set(), l = data.filter(v => !vistos.has(v.proposicao_sigla) && vistos.add(v.proposicao_sigla)).slice(0, 10);
+    // por projeto, mostra a votação principal (não os requerimentos de procedimento)
+    const req = v => /requerimento|adiamento|retirada de pauta/i.test(v.descricao || '');
+    const por = {};
+    data.forEach(v => { const a = por[v.proposicao_sigla]; if (!a || (req(a) && !req(v))) por[v.proposicao_sigla] = v; });
+    const l = Object.values(por).sort((a, b) => String(b.data).localeCompare(String(a.data))).slice(0, 10);
     $('#pVotos').innerHTML = `<div class="card"><div class="pad" style="padding-bottom:6px"><h3 style="font-size:18px">🗳️ Acabou de ser votado</h3><p class="muted" style="font-size:13px;margin:4px 0 0">Automático, direto do plenário</p></div>
       ${l.map(v => `<a class="trend" href="${votLink(v.id, myUf())}"><span class="badge ${v.aprovada ? 'camara' : 'red'}">${v.aprovada ? '✔' : '✖'}</span><span>${esc(v.proposicao_sigla)} <small class="muted" style="display:block;font-weight:500">${esc((v.ementa || '').slice(0, 80))}…</small></span><span class="badge">${v.sim}×${v.nao}</span></a>`).join('')}</div>`;
   } catch {}
