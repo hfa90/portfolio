@@ -46,19 +46,26 @@ def camara(key, hoje):
     for a, b in meses(ini, hoje):
         url = f"{CAMARA}/votacoes?idOrgao=180&dataInicio={a}&dataFim={b}&itens=200&ordem=ASC&ordenarPor=dataHoraRegistro"
         lista = []
-        while url:
-            d = http_json(url)
-            lista += d.get("dados", [])
-            url = next((l["href"] for l in d.get("links", []) if l["rel"] == "next"), None)
+        try:
+            while url:
+                d = http_json(url)
+                lista += d.get("dados", [])
+                url = next((l["href"] for l in d.get("links", []) if l["rel"] == "next"), None)
+        except RuntimeError as e:
+            print(f"  {a:%m/%Y}: falha ao listar ({str(e)[:60]}), seguindo"); continue
         vots, votos = [], []
         for v in lista:
             vid = v["id"]
-            vv = (http_json(f"{CAMARA}/votacoes/{vid}/votos") or {}).get("dados", [])
-            if not vv:
-                continue  # votação simbólica: sem voto nominal
-            ori = (http_json(f"{CAMARA}/votacoes/{vid}/orientacoes") or {}).get("dados", [])
+            try:
+                vv = (http_json(f"{CAMARA}/votacoes/{vid}/votos") or {}).get("dados", [])
+                if not vv:
+                    continue  # votação simbólica: sem voto nominal
+                ori = (http_json(f"{CAMARA}/votacoes/{vid}/orientacoes") or {}).get("dados", [])
+                det = (http_json(f"{CAMARA}/votacoes/{vid}") or {}).get("dados", {})
+            except RuntimeError as e:  # a API às vezes lista votações que não existem mais: pula só essa
+                print(f"    pulando {vid}: {str(e)[:60]}")
+                continue
             gov = next((o.get("orientacaoVoto") for o in ori if (o.get("siglaPartidoBloco") or "").lower() == "governo"), None)
-            det = (http_json(f"{CAMARA}/votacoes/{vid}") or {}).get("dados", {})
             props = det.get("proposicoesAfetadas") or []
             p = props[0] if props else None
             sim = sum(1 for x in vv if lado(x["tipoVoto"]) == "sim")
@@ -92,7 +99,10 @@ def senado(key, hoje):
     ini = inicio(key, "senado")
     print(f"Senado: desde {ini}")
     for a, b in meses(ini, hoje):
-        lista = http_json(f"{SENADO}/votacao?dataInicio={a}&dataFim={b}") or []
+        try:
+            lista = http_json(f"{SENADO}/votacao?dataInicio={a}&dataFim={b}") or []
+        except RuntimeError as e:
+            print(f"  {a:%m/%Y}: falha ao listar ({str(e)[:60]}), seguindo"); continue
         vots, votos = [], []
         for v in lista:
             vv = v.get("votos") or []
@@ -127,6 +137,9 @@ def senado(key, hoje):
 if __name__ == "__main__":
     key = chave()
     hoje = dt.date.today()
-    camara(key, hoje)
-    senado(key, hoje)
+    for casa in (camara, senado):  # um erro na Câmara não pode impedir o Senado
+        try:
+            casa(key, hoje)
+        except Exception as e:
+            print(f"ERRO em {casa.__name__}: {e}")
     print("Pronto!")
