@@ -6,6 +6,7 @@ já importada (ou em fev/2023, início da legislatura, na primeira vez).
   $env:SUPABASE_SERVICE_ROLE_KEY = "<service_role>"
   python scripts/importar_votacoes.py               # incremental
   python scripts/importar_votacoes.py --desde 2025-01-01
+  python scripts/importar_votacoes.py --meses 2025-10,2026-09   # refaz só esses meses
 """
 import datetime as dt, sys
 from oqef_comum import chave, http_json, sb_select, sb_upsert
@@ -22,6 +23,19 @@ def meses(ini, fim):
         prox = dt.date(a.year + (a.month == 12), a.month % 12 + 1, 1)
         yield max(a, ini), min(prox - dt.timedelta(days=1), fim)
         a = prox
+
+
+def periodos(key, casa, hoje):
+    """Meses a importar: os pedidos em --meses AAAA-MM,AAAA-MM ou, senão, do início incremental até hoje."""
+    arg = sys.argv[sys.argv.index("--meses") + 1] if "--meses" in sys.argv else ""
+    if arg.strip():
+        for m in arg.split(","):
+            a = dt.date.fromisoformat(m.strip() + "-01")
+            yield from meses(a, min(dt.date(a.year + (a.month == 12), a.month % 12 + 1, 1) - dt.timedelta(days=1), hoje))
+        return
+    ini = inicio(key, casa)
+    print(f"{casa.capitalize()}: desde {ini}")
+    yield from meses(ini, hoje)
 
 
 def lado(v):
@@ -41,9 +55,7 @@ def inicio(key, casa):
 
 
 def camara(key, hoje):
-    ini = inicio(key, "camara")
-    print(f"Câmara: desde {ini}")
-    for a, b in meses(ini, hoje):
+    for a, b in periodos(key, "camara", hoje):
         url = f"{CAMARA}/votacoes?idOrgao=180&dataInicio={a}&dataFim={b}&itens=200&ordem=ASC&ordenarPor=dataHoraRegistro"
         lista = []
         try:
@@ -68,8 +80,8 @@ def camara(key, hoje):
             gov = next((o.get("orientacaoVoto") for o in ori if (o.get("siglaPartidoBloco") or "").lower() == "governo"), None)
             props = det.get("proposicoesAfetadas") or []
             p = props[0] if props else None
-            sim = sum(1 for x in vv if lado(x["tipoVoto"]) == "sim")
-            nao = sum(1 for x in vv if lado(x["tipoVoto"]) == "nao")
+            sim = sum(1 for x in vv if lado(x.get("tipoVoto")) == "sim")
+            nao = sum(1 for x in vv if lado(x.get("tipoVoto")) == "nao")
             maioria = "sim" if sim > nao else "nao"
             gl = lado(gov) if gov and gov.lower() not in ("liberado", "") else None
             vots.append({
@@ -82,11 +94,11 @@ def camara(key, hoje):
             })
             for x in vv:
                 dep = x.get("deputado_") or {}
-                l = lado(x["tipoVoto"]); valido = (x["tipoVoto"] or "").strip().lower() in VALIDOS
+                l = lado(x.get("tipoVoto")); valido = (x.get("tipoVoto") or "").strip().lower() in VALIDOS
                 votos.append({
                     "votacao_id": f"camara:{vid}", "casa": "camara", "parlamentar_id": str(dep.get("id")),
                     "nome": dep.get("nome"), "partido": dep.get("siglaPartido"), "uf": dep.get("siglaUf"),
-                    "voto": x["tipoVoto"], "data": v["data"],
+                    "voto": (x.get("tipoVoto") or "").strip() or "—", "data": v["data"],  # a API às vezes manda o voto vazio
                     "com_governo": (l == gl) if (gl and valido) else None,
                     "com_maioria": (l == maioria) if valido else None,
                 })
@@ -99,9 +111,7 @@ def camara(key, hoje):
 
 
 def senado(key, hoje):
-    ini = inicio(key, "senado")
-    print(f"Senado: desde {ini}")
-    for a, b in meses(ini, hoje):
+    for a, b in periodos(key, "senado", hoje):
         try:
             lista = http_json(f"{SENADO}/votacao?dataInicio={a}&dataFim={b}") or []
         except RuntimeError as e:
