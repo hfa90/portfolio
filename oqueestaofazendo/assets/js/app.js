@@ -6,8 +6,16 @@
    Config & constantes
    ========================================================= */
 const CFG = window.OQEF_CONFIG || {};
+// Captura o retorno dos links de e-mail (#access_token=...&type=signup | #error_code=otp_expired)
+// ANTES do Supabase limpar a URL, para mostrar uma página temática.
+const AUTH_RETURN = (() => {
+  const h = location.hash || '';
+  if (!/access_token=|error_code=|error_description=/.test(h)) return null;
+  const q = new URLSearchParams(h.replace(/^#\/?/, ''));
+  return { type: q.get('type') || '', error: q.get('error_code') || q.get('error') || '', desc: q.get('error_description') || '' };
+})();
 const sb = (window.supabase && CFG.SUPABASE_URL)
-  ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true } })
+  ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true, flowType: 'implicit' } })
   : null;
 
 const SENADO = 'https://legis.senado.leg.br/dadosabertos';
@@ -150,18 +158,33 @@ async function municipios(uf) {
   const d = await getJSON(`${IBGE}/estados/${uf}/municipios?orderBy=nome`, 86400);
   return d.map(m => ({ id: m.id, nome: m.nome }));
 }
-async function locais(filter) {
+const CARGO_LABEL = {
+  'PREFEITO': 'Prefeito(a)', 'VICE-PREFEITO': 'Vice-prefeito(a)', 'VEREADOR': 'Vereador(a)',
+  'DEPUTADO ESTADUAL': 'Deputado(a) Estadual', 'DEPUTADO DISTRITAL': 'Deputado(a) Distrital',
+  'GOVERNADOR': 'Governador(a)', 'VICE-GOVERNADOR': 'Vice-governador(a)', 'SENADOR': 'Senador(a)', 'DEPUTADO FEDERAL': 'Deputado(a) Federal'
+};
+async function eleitos(filter, cargos) {
   if (!sb) return [];
-  let q = sb.from('parlamentares_locais').select('*').eq('ativo', true).order('nome');
+  let q = sb.from('eleitos').select('*').order('nome').limit(3000);
   for (const [k, v] of Object.entries(filter)) q = q.eq(k, v);
+  if (cargos) q = q.in('cargo', cargos);
   const { data, error } = await withTimeout(q);
+  if (error && error.code === 'PGRST205') return []; // tabela ainda não criada/importada
   if (error) throw error;
   return (data || []).map(localParl);
 }
 function localParl(x) {
-  return { casa: 'local', id: x.id, nome: x.nome, partido: x.partido, uf: x.uf, foto: x.foto_url, email: x.email, url: x.url_oficial,
-    municipio: x.municipio_nome, municipioId: x.municipio_ibge, tipo: x.casa,
-    cargo: x.casa === 'assembleia' ? (x.uf === 'DF' ? 'Deputado(a) Distrital' : 'Deputado(a) Estadual') : 'Vereador(a)' };
+  return { casa: 'local', id: x.id, nome: x.nome, nomeCompleto: x.nome_completo, partido: x.partido, uf: x.uf, foto: null,
+    municipio: x.municipio_nome, municipioId: x.municipio_ibge, cargoTSE: x.cargo, cargo: CARGO_LABEL[x.cargo] || x.cargo,
+    ano: x.ano, eleicao: x.situacao, numero: x.numero, ocupacao: x.ocupacao, instrucao: x.grau_instrucao, tse: x };
+}
+// liga senador/deputado federal ao registro dele no TSE (mesmo nome de urna + UF)
+async function tseDe(p) {
+  if (p.tse) return p.tse;
+  if (!sb) return null;
+  const cargo = p.casa === 'senado' ? 'SENADOR' : 'DEPUTADO FEDERAL';
+  const { data } = await withTimeout(sb.from('eleitos').select('*').eq('uf', p.uf).eq('cargo', cargo).eq('nome_norm', norm(p.nome)).order('ano', { ascending: false }).limit(1), 6000);
+  return data?.[0] || null;
 }
 
 async function getParl(casa, id) {
@@ -190,8 +213,8 @@ async function getParl(casa, id) {
       cargo: 'Deputado(a) Federal', situacao: s.situacao };
   }
   if (!sb) throw new Error('Supabase indisponível');
-  const { data, error } = await withTimeout(sb.from('parlamentares_locais').select('*').eq('id', id).single());
-  if (error) throw error;
+  const { data, error } = await withTimeout(sb.from('eleitos').select('*').eq('id', id).single());
+  if (error) throw new Error('Não encontramos esse político na base do TSE.');
   return localParl(data);
 }
 
@@ -212,7 +235,7 @@ async function materiasDe(p) {
     return [...all.dados, ...leis.dados].filter(x => !seen.has(x.id) && seen.add(x.id)).sort((a, b) => b.id - a.id).map(camProp);
   }
   if (!sb) return [];
-  const { data } = await withTimeout(sb.from('proposicoes_locais').select('*').eq('parlamentar_id', p.id).order('data_apresentacao', { ascending: false }).limit(60));
+  const { data } = await withTimeout(sb.from('proposicoes_locais').select('*').eq('eleito_id', p.id).order('data_apresentacao', { ascending: false }).limit(60));
   return (data || []).map(locProp);
 }
 
@@ -252,9 +275,9 @@ async function getMateria(casa, id) {
     };
   }
   if (!sb) throw new Error('Supabase indisponível');
-  const { data, error } = await withTimeout(sb.from('proposicoes_locais').select('*, parlamentares_locais(id,nome,partido,uf)').eq('id', id).single());
+  const { data, error } = await withTimeout(sb.from('proposicoes_locais').select('*, eleitos(id,nome,partido,uf)').eq('id', id).single());
   if (error) throw error;
-  const p = data.parlamentares_locais;
+  const p = data.eleitos;
   return { ...locProp(data), autores: p ? [{ nome: `${p.nome}${p.partido ? ` (${p.partido}/${p.uf})` : ''}`, link: `#/p/local/${p.id}` }] : [], tramitacoes: [] };
 }
 
@@ -285,13 +308,41 @@ function renderAuthSlot() {
   const slot = $('#authSlot');
   if (session) {
     const n = profile?.display_name || session.user.email;
-    slot.innerHTML = `<button class="btn btn-ghost btn-sm" id="meBtn" title="Sair da conta"><span class="avatar" style="width:24px;height:24px;font-size:11px">${esc(initials(n))}</span>${esc(n.split(' ')[0])}</button>`;
-    $('#meBtn').onclick = async () => { if (confirm('Sair da sua conta?')) { await sb.auth.signOut(); toast('Até logo! Continue de olho 👀'); } };
+    slot.innerHTML = `<button class="btn btn-ghost btn-sm" id="meBtn" aria-haspopup="menu" aria-expanded="false"><span class="avatar" style="width:24px;height:24px;font-size:11px">${esc(initials(n))}</span>${esc(n.split(' ')[0])} <span aria-hidden="true">▾</span></button>`;
+    $('#meBtn').onclick = e => { e.stopPropagation(); toggleUserMenu(); };
   } else {
     slot.innerHTML = `<button class="btn btn-dark btn-sm" id="loginBtn">Entrar</button>`;
     $('#loginBtn').onclick = () => openAuth();
   }
 }
+function toggleUserMenu() {
+  const old = $('#userMenu'); if (old) { old.remove(); $('#meBtn')?.setAttribute('aria-expanded', 'false'); return; }
+  const n = profile?.display_name || session.user.email;
+  const r = $('#meBtn').getBoundingClientRect();
+  const m = document.createElement('div');
+  m.id = 'userMenu'; m.className = 'menu'; m.setAttribute('role', 'menu');
+  m.style.top = (r.bottom + 8 + window.scrollY) + 'px';
+  m.style.right = Math.max(12, document.documentElement.clientWidth - r.right) + 'px';
+  m.innerHTML = `<div class="menu-h"><span class="avatar">${esc(initials(n))}</span><span><b>${esc(n)}</b><small>${esc(session.user.email)}</small></span></div>
+    <a role="menuitem" href="#/perfil">👤 Meu perfil</a>
+    <a role="menuitem" href="#/perfil/favoritos">⭐ Meus favoritos</a>
+    <a role="menuitem" href="#/perfil/comentarios">💬 Meus comentários</a>
+    <button role="menuitem" id="mLogout">🚪 Sair</button>`;
+  document.body.appendChild(m);
+  $('#meBtn').setAttribute('aria-expanded', 'true');
+  m.querySelector('a').focus();
+  m.addEventListener('click', e => { if (e.target.closest('a')) m.remove(); });
+  $('#mLogout', m).onclick = async () => {
+    m.remove();
+    if (await uiConfirm({ icon: '🚪', title: 'Vai sair?', text: 'Você continua podendo ver tudo, só não vai poder comentar até entrar de novo.', ok: 'Sair', cancel: 'Ficar de olho' })) {
+      await sb.auth.signOut(); toast('Até logo! Continue de olho 👀');
+      if (location.hash.startsWith('#/perfil')) location.hash = '#/';
+    }
+  };
+}
+document.addEventListener('click', e => { const m = $('#userMenu'); if (m && !m.contains(e.target)) m.remove(); });
+window.addEventListener('hashchange', () => $('#userMenu')?.remove());
+
 const authListeners = new Set();
 if (sb) {
   sb.auth.onAuthStateChange(async (_e, s) => {
@@ -323,6 +374,23 @@ function closeModal() {
   lastFocus && lastFocus.focus && lastFocus.focus();
 }
 modal.addEventListener('mousedown', e => { if (e.target === modal) closeModal(); });
+
+// Substitui confirm()/alert() nativos por diálogos com a cara do site
+function uiConfirm({ icon = '🤔', title, text = '', ok = 'Confirmar', cancel = 'Cancelar', danger = true } = {}) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = v => { if (done) return; done = true; obs.disconnect(); closeModal(); resolve(v); };
+    const sheet = openModal(`<div class="dialog">
+      <div class="dialog-ico">${icon}</div><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}
+      <div class="dialog-b">${cancel ? `<button class="btn btn-ghost" data-v="0">${esc(cancel)}</button>` : ''}<button class="btn ${danger ? 'btn-red' : 'btn-dark'}" data-v="1">${esc(ok)}</button></div>
+    </div>`, 'sheet-sm');
+    $$('[data-v]', sheet).forEach(b => b.onclick = () => finish(b.dataset.v === '1'));
+    setTimeout(() => sheet.querySelector('[data-v="1"]').focus(), 40);
+    const obs = new MutationObserver(() => { if (modal.hidden && !done) { done = true; obs.disconnect(); resolve(false); } });
+    obs.observe(modal, { attributes: true, attributeFilter: ['hidden'] });
+  });
+}
+const uiAlert = (o) => uiConfirm({ cancel: null, danger: false, ok: 'Beleza', ...o });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !modal.hidden) closeModal();
   if ((e.key === '/' || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) && modal.hidden && !/input|textarea/i.test(document.activeElement.tagName)) {
@@ -345,7 +413,8 @@ function openAuth(reason) {
         <div class="field"><label for="fPass">Senha</label><input class="input" id="fPass" type="password" minlength="6" required placeholder="mínimo 6 caracteres" autocomplete="new-password"></div>
         <div class="err" id="authErr"></div>
         <button class="btn btn-dark" style="width:100%" id="authGo">Criar conta e comentar</button>
-        <p class="fine center"><button type="button" class="linkbtn" id="magic">Prefiro receber um link mágico por e-mail</button></p>
+        <p class="fine center"><button type="button" class="linkbtn" id="magic">Prefiro receber um link mágico por e-mail</button>
+          <span data-only="login" hidden> · <button type="button" class="linkbtn" id="forgot">Esqueci minha senha</button></span></p>
         <p class="fine">Ao continuar você concorda em comentar com respeito. Ataques pessoais, discurso de ódio e fake news são removidos.</p>
       </form>
     </div>`);
@@ -353,6 +422,7 @@ function openAuth(reason) {
     mode = m;
     $$('.seg button', sheet).forEach(b => b.classList.toggle('on', b.dataset.m === m));
     $$('[data-only="signup"]', sheet).forEach(el => el.hidden = m !== 'signup');
+    $$('[data-only="login"]', sheet).forEach(el => el.hidden = m !== 'login');
     $('#authGo').textContent = m === 'signup' ? 'Criar conta e comentar' : 'Entrar';
     $('#fPass').autocomplete = m === 'signup' ? 'new-password' : 'current-password';
     $('#authErr').textContent = '';
@@ -366,9 +436,16 @@ function openAuth(reason) {
   $('#magic').onclick = async () => {
     const email = $('#fEmail').value.trim();
     if (!/^\S+@\S+\.\S+$/.test(email)) return err('Digite seu e-mail acima primeiro.');
-    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: BASE + location.hash, data: { display_name: $('#fName').value.trim() || undefined } } });
+    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: BASE, data: { display_name: $('#fName').value.trim() || undefined } } });
     if (error) return err(translate(error.message));
-    closeModal(); toast('Link enviado! Abra seu e-mail 📬', 4000);
+    closeModal(); uiAlert({ icon: '✨', title: 'Link mágico enviado', text: `Abra o e-mail que mandamos para ${email} e clique no link para entrar.` });
+  };
+  $('#forgot').onclick = async () => {
+    const email = $('#fEmail').value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return err('Digite seu e-mail acima primeiro.');
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: BASE });
+    if (error) return err(translate(error.message));
+    closeModal(); uiAlert({ icon: '📬', title: 'Confira seu e-mail', text: `Mandamos um link para ${email} criar uma senha nova.` });
   };
   $('#authForm').onsubmit = async e => {
     e.preventDefault();
@@ -379,10 +456,11 @@ function openAuth(reason) {
     const btn = $('#authGo'); btn.disabled = true; err('');
     try {
       if (mode === 'signup') {
-        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { display_name: name, uf: localStorage.getItem('oqef:uf') || '' }, emailRedirectTo: BASE + location.hash } });
+        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { display_name: name, uf: localStorage.getItem('oqef:uf') || '' }, emailRedirectTo: BASE } });
         if (error) throw error;
         closeModal();
-        toast(data.session ? `Bem-vindo(a), ${name.split(' ')[0]}! Agora pode soltar o verbo.` : 'Quase lá! Confirme pelo link que enviamos ao seu e-mail 📬', 4500);
+        if (data.session) toast(`Bem-vindo(a), ${name.split(' ')[0]}! Agora pode soltar o verbo.`, 4500);
+        else uiAlert({ icon: '📬', title: 'Falta só um clique!', text: `Mandamos um link de confirmação para ${email}. Abra o e-mail (olhe o spam também) e clique em "Confirmar".` });
       } else {
         const { error } = await sb.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -408,7 +486,7 @@ function openSearch() {
   const sheet = openModal(`
     <div class="palette-in">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M10 2a8 8 0 0 1 6.32 12.9l5.39 5.4-1.42 1.4-5.39-5.38A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z"/></svg>
-      <input id="q" placeholder="Digite um estado, sigla, partido ou nome…" autocomplete="off" aria-label="Buscar">
+      <input id="q" placeholder="Estado, cidade, partido ou nome de político…" autocomplete="off" aria-label="Buscar">
       <button class="x" aria-label="Fechar">×</button>
     </div>
     <button class="btn btn-ghost geo" id="geoBtn">${ICON.pin} Usar minha localização</button>
@@ -426,11 +504,34 @@ function openSearch() {
     if (ppl.length) html += `<div class="res-g">Políticos</div>` + ppl.map(p =>
       `<a class="res" href="#/p/${p.casa}/${p.id}"><img src="${esc(p.foto)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span><b>${esc(p.nome)}</b><small>${esc(p.cargo)} · ${esc(p.partido)}-${esc(p.uf)}</small></span></a>`).join('');
     if (q.length >= 2 && !searchIndex) html += `<div class="res-g">Carregando políticos…</div>`;
+    html += `<div id="resLocal"></div>`;
     if (!html) html = `<div class="empty"><div class="big">🤷</div>Nada encontrado. Tente o nome do estado ou do político.</div>`;
     box.innerHTML = html; active = 0; mark();
   };
   const mark = () => $$('.res', box).forEach((r, i) => r.classList.toggle('act', i === active));
+  let lt;
+  const drawLocal = () => {
+    clearTimeout(lt);
+    const q = norm(input.value);
+    if (!sb || q.length < 3) return;
+    lt = setTimeout(async () => {
+      const like = `%${q.replace(/[%_,()]/g, ' ')}%`;
+      const [c, p] = await Promise.allSettled([
+        withTimeout(sb.from('eleitos').select('municipio_ibge,municipio_nome,uf,nome,partido').eq('cargo', 'PREFEITO').ilike('municipio_norm', like).limit(6), 6000),
+        withTimeout(sb.from('eleitos').select('id,nome,partido,uf,cargo,municipio_nome').in('cargo', ['PREFEITO', 'VEREADOR', 'DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL', 'GOVERNADOR']).ilike('nome_norm', like).limit(8), 6000)
+      ]);
+      const box2 = $('#resLocal', box); if (!box2 || norm(input.value) !== q) return;
+      const cs = c.value?.data || [], ps = p.value?.data || [];
+      let h = '';
+      if (cs.length) h += `<div class="res-g">Cidades</div>` + cs.map(x => `<a class="res" href="#/uf/${x.uf}/cidade/${x.municipio_ibge}"><span class="ufb r-${UF[x.uf]?.regiao}">🏙️</span><span><b>${esc(x.municipio_nome)} - ${x.uf}</b><small>Prefeito(a): ${esc(x.nome)} (${esc(x.partido)})</small></span></a>`).join('');
+      if (ps.length) h += `<div class="res-g">Prefeitos, vereadores e deputados estaduais</div>` + ps.map(x => `<a class="res" href="#/p/local/${x.id}"><span class="ufb">${esc(initials(x.nome))}</span><span><b>${esc(x.nome)}</b><small>${esc(CARGO_LABEL[x.cargo] || x.cargo)} · ${esc(x.partido)}-${x.uf}${x.municipio_nome ? ' · ' + esc(x.municipio_nome) : ''}</small></span></a>`).join('');
+      box2.innerHTML = h;
+      const empty = $('.empty', box); if (h && empty) empty.remove();
+      mark();
+    }, 250);
+  };
   input.addEventListener('input', draw);
+  input.addEventListener('input', drawLocal);
   input.addEventListener('keydown', e => {
     const items = $$('.res', box);
     if (e.key === 'ArrowDown') { active = Math.min(items.length - 1, active + 1); mark(); items[active]?.scrollIntoView({ block: 'nearest' }); e.preventDefault(); }
@@ -574,6 +675,136 @@ function errorBox(msg, retry) {
   return `<div class="card empty"><div class="big">🙈</div><h3>Ops, a fonte oficial não respondeu</h3><p>${esc(msg || 'Os servidores do governo às vezes dão uma cochilada. Tente de novo em instantes.')}</p>${retry ? '<button class="btn btn-dark" data-retry>Tentar de novo</button>' : ''}</div>`;
 }
 
+/* ---------- Favoritos ---------- */
+let favCache = null;
+async function myFavs() {
+  if (!sb || !session) return new Set();
+  if (favCache) return favCache;
+  const { data } = await sb.from('favoritos').select('target');
+  favCache = new Set((data || []).map(f => f.target));
+  return favCache;
+}
+async function mountFav(btn, target, label) {
+  if (!btn) return;
+  const draw = async () => {
+    const on = (await myFavs()).has(target);
+    btn.classList.toggle('on', on);
+    btn.innerHTML = on ? '★ Seguindo' : '☆ Seguir';
+    btn.title = on ? 'Remover dos favoritos' : 'Adicionar aos favoritos';
+  };
+  btn.onclick = async () => {
+    if (!requireAuth('Crie sua conta para seguir políticos e projetos e ter tudo no seu perfil.')) return;
+    const favs = await myFavs();
+    if (favs.has(target)) {
+      const { error } = await sb.from('favoritos').delete().eq('target', target).eq('user_id', session.user.id);
+      if (error) return toast('Não deu certo, tente de novo.');
+      favs.delete(target); toast('Removido dos favoritos.');
+    } else {
+      const { error } = await sb.from('favoritos').insert({ target, label: String(label).slice(0, 160), user_id: session.user.id });
+      if (error) return toast('Não deu certo, tente de novo.');
+      favs.add(target); toast('Seguindo! Está no seu perfil ⭐');
+    }
+    draw();
+  };
+  const redraw = () => { favCache = null; draw(); };
+  authListeners.add(redraw); onLeave(() => authListeners.delete(redraw));
+  draw();
+}
+
+/* ---------- Ficha na Justiça ---------- */
+const OCORR = { investigacao: 'Investigação', inquerito: 'Inquérito', denuncia: 'Denúncia', reu: 'Réu', condenacao: 'Condenação',
+  absolvicao: 'Absolvição', arquivamento: 'Arquivamento', inelegibilidade: 'Inelegibilidade', outro: 'Outro' };
+async function mountFicha(el, p, target) {
+  const nomeBusca = encodeURIComponent((p.nomeCompleto || p.nome).toUpperCase());
+  const links = `<div class="row" style="margin-top:10px">
+      <a class="chip" target="_blank" rel="noopener" href="https://portal.stf.jus.br/processos/listarPartes.asp?termo=${nomeBusca}">STF ${ICON.ext}</a>
+      <a class="chip" target="_blank" rel="noopener" href="https://www.cnj.jus.br/improbidade_adm/consultar_requerido.php">CNJ improbidade ${ICON.ext}</a>
+      <a class="chip" target="_blank" rel="noopener" href="https://consultaunificadapje.tse.jus.br/">Justiça Eleitoral ${ICON.ext}</a>
+      <a class="chip" target="_blank" rel="noopener" href="https://divulgacandcontas.tse.jus.br/divulga/">Candidatura no TSE ${ICON.ext}</a></div>`;
+  el.innerHTML = `<div class="sk" style="height:160px;border-radius:18px"></div>`;
+  let tse = null, oc = [];
+  if (sb) {
+    const [a, b] = await Promise.allSettled([tseDe(p), withTimeout(sb.from('ocorrencias').select('*').eq('target', target).order('data', { ascending: false }), 6000)]);
+    tse = a.value || null; oc = b.value?.data || [];
+  }
+  const motivos = tse?.motivos || [];
+  const alerta = motivos.length || oc.some(o => ['condenacao', 'reu', 'inelegibilidade', 'denuncia'].includes(o.tipo));
+  el.innerHTML = `<div class="card pad ficha ${alerta ? 'warn' : ''}">
+    <h3>⚖️ Ficha na Justiça</h3>
+    ${tse ? `<p class="muted" style="margin:2px 0 10px;font-size:13px">Eleito(a) em ${tse.ano} para ${esc(CARGO_LABEL[tse.cargo] || tse.cargo)} · ${esc(String(tse.situacao || '').toLowerCase())}</p>` : ''}
+    ${motivos.length ? `<div class="alert"><b>🚩 O TSE registra ${motivos.length > 1 ? 'motivos' : 'motivo'} de cassação/indeferimento nesta candidatura</b>
+        <ul>${motivos.map(m => `<li>${esc(m.motivo || m.tipo)}${m.processo ? ` <small>· processo ${esc(m.processo)}</small>` : ''}</li>`).join('')}</ul>
+        <small>Fonte: dados abertos do TSE (motivos de cassação). Pode haver recurso — confira o processo na Justiça Eleitoral.</small></div>`
+      : tse ? `<div class="okbox">✅ Nenhum motivo de cassação ou indeferimento nos dados abertos do TSE para a eleição de ${tse.ano}.</div>`
+      : `<div class="okbox neutral">ℹ️ Ainda não ligamos este nome aos registros do TSE.</div>`}
+    ${oc.length ? `<div class="oc-list">${oc.map(o => `<div class="oc"><div class="row"><span class="badge ${['condenacao', 'reu', 'inelegibilidade'].includes(o.tipo) ? 'red' : 'yellow'}">${esc(OCORR[o.tipo] || o.tipo)}</span>${o.orgao ? `<span class="badge">${esc(o.orgao)}</span>` : ''}${o.data ? `<small class="muted">${esc(fmtDate(o.data))}</small>` : ''}</div>
+        <b>${esc(o.titulo)}</b>${o.descricao ? `<p>${esc(o.descricao)}</p>` : ''}
+        <small class="muted">${o.numero_processo ? `Processo ${esc(o.numero_processo)} · ` : ''}${o.situacao ? esc(o.situacao) + ' · ' : ''}<a href="${esc(o.fonte_url)}" target="_blank" rel="noopener">fonte oficial</a></small></div>`).join('')}</div>`
+      : `<p class="muted" style="font-size:13px;margin:10px 0 0">Nenhuma investigação ou processo cadastrado pela nossa curadoria até agora.</p>`}
+    <p class="fine" style="margin-top:12px"><b>Investigação não é condenação.</b> Só publicamos o que tem fonte oficial. Consulte você mesmo:</p>
+    ${links}
+  </div>`;
+}
+
+/* ---------- Promessas ---------- */
+const PROM = {
+  cumprida: ['Cumprida', 'green', '✅'], parcial: ['Parcialmente', 'blue', '🌓'], em_andamento: ['Em andamento', 'yellow', '🚧'],
+  nao_iniciada: ['Não iniciada', 'gray', '⏳'], parada: ['Parada', 'orange', '🧊'], quebrada: ['Quebrada', 'red', '💔'], nao_avaliada: ['Em avaliação', 'gray', '🔎']
+};
+async function mountPromessas(el, p, target) {
+  if (!sb) { el.remove(); return; }
+  const draw = async () => {
+    let rows = [];
+    try {
+      const { data, error } = await withTimeout(sb.from('promessas').select('*').eq('target', target).order('created_at', { ascending: false }), 6000);
+      if (error) throw error; rows = data || [];
+    } catch { el.innerHTML = ''; return; }
+    const ok = rows.filter(r => r.aprovada);
+    const cnt = k => ok.filter(r => r.status === k).length;
+    const aval = ok.filter(r => r.status !== 'nao_avaliada').length;
+    const pct = aval ? Math.round((cnt('cumprida') + cnt('parcial') * 0.5) / aval * 100) : 0;
+    const executivo = ['PREFEITO', 'GOVERNADOR'].includes(p.cargoTSE);
+    el.innerHTML = `<div class="card pad promessas">
+      <div class="sec-h" style="margin:0 0 6px"><h3>📜 Promessas de campanha</h3>${ok.length ? `<span class="badge">${ok.length} acompanhada${ok.length > 1 ? 's' : ''}</span>` : ''}</div>
+      ${aval ? `<div class="prom-sum"><div class="bigmoney">${pct}%</div><span class="muted">de cumprimento entre as promessas já avaliadas</span></div>
+        <div class="prom-bar">${['cumprida', 'parcial', 'em_andamento', 'nao_iniciada', 'parada', 'quebrada'].map(k => cnt(k) ? `<span class="pb-${PROM[k][1]}" style="flex:${cnt(k)}" title="${PROM[k][0]}: ${cnt(k)}"></span>` : '').join('')}</div>
+        <div class="row" style="margin:8px 0 4px">${['cumprida', 'parcial', 'em_andamento', 'nao_iniciada', 'parada', 'quebrada'].filter(cnt).map(k => `<span class="badge st-${PROM[k][1]}">${PROM[k][2]} ${PROM[k][0]} · ${cnt(k)}</span>`).join('')}</div>` : ''}
+      ${rows.length ? `<div class="prom-list">${rows.map(r => { const s = PROM[r.status] || PROM.nao_avaliada; return `<div class="prom">
+          <div class="row"><span class="badge st-${s[1]}">${s[2]} ${s[0]}</span>${r.aprovada ? '' : '<span class="badge">⏳ aguardando moderação</span>'}</div>
+          <b>${esc(r.titulo)}</b>${r.descricao ? `<p>${esc(r.descricao)}</p>` : ''}
+          ${r.status_nota ? `<p class="muted"><i>${esc(r.status_nota)}</i></p>` : ''}
+          <small><a href="${esc(r.fonte_url)}" target="_blank" rel="noopener">onde prometeu</a>${r.status_fonte ? ` · <a href="${esc(r.status_fonte)}" target="_blank" rel="noopener">prova do status</a>` : ''}</small></div>`; }).join('')}</div>`
+        : `<div class="empty" style="padding:18px"><div class="big">🤐</div><p style="margin-bottom:0">Ninguém cadastrou promessas de ${esc(p.nome)} ainda. Lembra de alguma? Mande com o link de onde foi dita (vídeo, post, entrevista${executivo ? ', plano de governo no TSE' : ''}).</p></div>`}
+      ${executivo ? `<p class="fine">O plano de governo registrado na candidatura fica no <a href="https://divulgacandcontas.tse.jus.br/divulga/" target="_blank" rel="noopener">DivulgaCandContas do TSE</a>.</p>` : ''}
+      <button class="btn btn-ghost" style="width:100%;margin-top:12px" id="promAdd">➕ Cobrar uma promessa</button>
+    </div>`;
+    $('#promAdd', el).onclick = () => {
+      if (!requireAuth('Cadastre-se para registrar promessas de campanha.')) return;
+      const sheet = openModal(`<div class="sheet-h"><h3>Cobrar uma promessa 📜</h3><button class="x" aria-label="Fechar">×</button></div>
+        <form class="sheet-b" id="promForm">
+          <p class="muted" style="margin:0 0 12px">O que ${esc(p.nome)} prometeu? Nossa moderação confere a fonte antes de publicar e acompanha o andamento.</p>
+          <div class="field"><label for="pT">A promessa</label><input class="input" id="pT" maxlength="160" required placeholder="Ex.: Construir 10 creches até 2026"></div>
+          <div class="field"><label for="pU">Link de onde foi prometido</label><input class="input" id="pU" type="url" required placeholder="https://…"></div>
+          <div class="field"><label for="pD">Detalhes (opcional)</label><textarea class="input" id="pD" maxlength="1000" rows="3"></textarea></div>
+          <div class="err" id="pErr"></div>
+          <button class="btn btn-dark" style="width:100%">Enviar para moderação</button>
+        </form>`);
+      $('#promForm', sheet).onsubmit = async e => {
+        e.preventDefault();
+        const titulo = $('#pT').value.trim(), fonte_url = $('#pU').value.trim(), descricao = $('#pD').value.trim() || null;
+        if (titulo.length < 5) return $('#pErr').textContent = 'Descreva a promessa (mín. 5 letras).';
+        if (!/^https?:\/\/\S+\.\S+/.test(fonte_url)) return $('#pErr').textContent = 'Cole o link completo da fonte (https://…).';
+        const { error } = await sb.from('promessas').insert({ target, titulo, fonte_url, descricao, sugerido_por: session.user.id });
+        if (error) return $('#pErr').textContent = 'Não foi possível enviar agora.';
+        closeModal(); uiAlert({ icon: '📜', title: 'Promessa enviada!', text: 'Ela aparece pra você agora e pra todo mundo assim que a moderação conferir a fonte.' });
+        draw();
+      };
+    };
+  };
+  await draw();
+  authListeners.add(draw); onLeave(() => authListeners.delete(draw));
+}
+
 /* ---------- Termômetro ---------- */
 async function mountThermo(el, target, label, question) {
   if (!sb) { el.remove(); return; }
@@ -692,7 +923,7 @@ async function mountComments(el, target, label) {
         replyTo = id; draw(); $(`.cmt[data-id="${id}"] textarea`, el)?.focus();
       });
       b('data-del') && (b('data-del').onclick = async () => {
-        if (!confirm('Apagar este comentário?')) return;
+        if (!await uiConfirm({ icon: '🗑️', title: 'Apagar comentário?', text: 'Ele some pra todo mundo e não dá pra desfazer.', ok: 'Apagar', cancel: 'Manter' })) return;
         const { error } = await sb.from('comments').delete().eq('id', id);
         if (error) return toast('Não foi possível apagar.');
         load();
@@ -728,7 +959,9 @@ function leave() { leaveFns.forEach(f => { try { f(); } catch {} }); leaveFns = 
 
 const routes = [
   [/^#?\/?$/, viewHome],
-  [/^#\/uf\/([A-Z]{2})(?:\/(senado|camara|estadual|vereadores))?(?:\/(\d+))?$/, viewState],
+  [/^#\/uf\/([A-Z]{2})(?:\/(senado|camara|governo|estadual|cidade|vereadores))?(?:\/(\d+))?$/, viewState],
+  [/^#\/perfil(?:\/(favoritos|comentarios|editar))?$/, viewPerfil],
+  [/^#\/bem-vindo$/, viewBemVindo],
   [/^#\/p\/(senado|camara|local)\/([\w-]+)$/, viewParl],
   [/^#\/m\/(senado|camara|local)\/([\w-]+)$/, viewMateria],
   [/^#\/sobre$/, viewSobre]
@@ -827,10 +1060,12 @@ async function loadTrending(seq) {
 /* ---------- Estado ---------- */
 async function viewState(seq, uf, tab = 'senado', munId) {
   const u = UF[uf]; if (!u) { location.hash = '#/'; return; }
+  if (tab === 'vereadores') tab = 'cidade';
   localStorage.setItem('oqef:uf', uf);
   setTitle(u.nome);
   const isDF = uf === 'DF';
-  const tabs = [['senado', 'Senadores'], ['camara', 'Deputados federais'], ['estadual', isDF ? 'Deputados distritais' : 'Deputados estaduais'], ...(isDF ? [] : [['vereadores', 'Vereadores']])];
+  const tabs = [['senado', 'Senadores'], ['camara', 'Deputados federais'], ['governo', isDF ? 'Governo do DF' : 'Governo do estado'],
+    ['estadual', isDF ? 'Deputados distritais' : 'Deputados estaduais'], ...(isDF ? [] : [['cidade', '🏙️ Minha cidade']])];
   app.innerHTML = `<div class="wrap">
     <nav class="crumbs"><a href="#/">Início</a> / <span>${esc(u.nome)}</span></nav>
     <div class="statehero" data-uf="${uf}">
@@ -843,66 +1078,71 @@ async function viewState(seq, uf, tab = 'senado', munId) {
   $('#swapUf').onclick = openSearch;
   $('#shareUf').onclick = () => openShare(`#/uf/${uf}/${tab}`, `Quem representa ${u.nome} e o que estão fazendo`, `👀 Você sabe o que os políticos de ${u.nome} estão fazendo?`);
   const pane = $('#pane');
-  const people = async (loader, label) => {
-    pane.innerHTML = `<div class="grid gcards">${skPeople(9)}</div>`;
+  const noData = (what) => `<div class="card empty"><div class="big">🗳️</div><h3>Ainda carregando os dados do TSE</h3>
+    <p>${esc(what)} vêm dos dados abertos do Tribunal Superior Eleitoral e ainda não foram importados para a plataforma.</p></div>`;
+  const people = async (loader, label, target = pane, emptyMsg) => {
+    target.innerHTML = `<div class="grid gcards">${skPeople(9)}</div>`;
     let list;
-    try { list = await loader(); } catch (e) { if (!stale(seq)) { pane.innerHTML = errorBox(null, true); $('[data-retry]', pane).onclick = () => people(loader, label); } return; }
+    try { list = await loader(); } catch (e) { if (!stale(seq)) { target.innerHTML = errorBox(null, true); $('[data-retry]', target).onclick = () => people(loader, label, target, emptyMsg); } return; }
     if (stale(seq)) return;
-    $(`[data-n="${tab}"]`).textContent = list.length;
+    if (target === pane) $(`[data-n="${tab}"]`).textContent = list.length;
+    if (!list.length) { target.innerHTML = emptyMsg || noData(label); return; }
     const parties = [...new Set(list.map(p => p.partido).filter(Boolean))].sort();
-    pane.innerHTML = `<div class="toolbar"><input class="input" id="flt" placeholder="Filtrar ${esc(label)} por nome…" aria-label="Filtrar">
-      <div class="row">${parties.length > 1 ? `<button class="chip on" data-p="">Todos</button>` + parties.map(p => `<button class="chip" data-p="${esc(p)}">${esc(p)}</button>`).join('') : ''}</div></div>
-      <div class="grid gcards" id="plist"></div>`;
+    const many = list.length > 6;
+    target.innerHTML = `${many ? `<div class="toolbar"><input class="input" data-flt placeholder="Filtrar ${esc(label)} por nome…" aria-label="Filtrar">
+      <div class="row">${parties.length > 1 ? `<button class="chip on" data-p="">Todos</button>` + parties.map(p => `<button class="chip" data-p="${esc(p)}">${esc(p)}</button>`).join('') : ''}</div></div>` : ''}
+      <div class="grid gcards" data-plist></div>`;
     let party = '';
     const draw = () => {
-      const q = norm($('#flt').value);
+      const q = norm($('[data-flt]', target)?.value);
       const f = list.filter(p => (!party || p.partido === party) && (!q || norm(p.nome).includes(q)));
-      $('#plist').innerHTML = f.length ? f.map(parlCard).join('') : `<div class="muted">Ninguém com esse filtro.</div>`;
+      $('[data-plist]', target).innerHTML = f.length ? f.map(parlCard).join('') : `<div class="muted">Ninguém com esse filtro.</div>`;
     };
-    $('#flt').oninput = draw;
-    $$('[data-p]', pane).forEach(b => b.onclick = () => { party = b.dataset.p; $$('[data-p]', pane).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+    const flt = $('[data-flt]', target); if (flt) flt.oninput = draw;
+    $$('[data-p]', target).forEach(b => b.onclick = () => { party = b.dataset.p; $$('[data-p]', target).forEach(x => x.classList.toggle('on', x === b)); draw(); });
     draw();
   };
   if (tab === 'senado') return people(async () => (await senadores()).filter(p => p.uf === uf), 'senadores');
   if (tab === 'camara') return people(() => deputadosFederais(uf), 'deputados');
+  if (tab === 'governo') return people(() => eleitos({ uf }, ['GOVERNADOR', 'VICE-GOVERNADOR']), 'Governador(a) e vice');
   if (tab === 'estadual') {
-    let list = [];
-    try { list = await locais({ uf, casa: 'assembleia' }); } catch {}
-    if (stale(seq)) return;
-    if (list.length) return people(async () => list, 'deputados');
-    pane.innerHTML = `<div class="card empty"><div class="big">🏛️</div>
-      <h3>A Assembleia de ${esc(u.nome)} ainda não abriu os dados pra gente</h3>
-      <p>Cada Assembleia Legislativa publica seus dados de um jeito diferente (quando publica). Estamos integrando uma a uma. Enquanto isso, fiscalize direto na fonte:</p>
-      <div class="row" style="justify-content:center"><a class="btn btn-dark" target="_blank" rel="noopener" href="${ASSEMBLEIAS[uf]}">Site oficial da Assembleia ${ICON.ext}</a>
-      <button class="btn btn-ghost" id="cobra">${ICON.share} Cobrar transparência</button></div></div>`;
-    $('#cobra').onclick = () => openShare(`#/uf/${uf}/estadual`, `Assembleia de ${u.nome}: cadê os dados abertos?`, `📢 Por que é tão difícil saber o que os deputados estaduais de ${u.nome} fazem?`);
+    await people(() => eleitos({ uf }, ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL']), 'deputados');
+    if (!stale(seq)) pane.insertAdjacentHTML('beforeend', `<p class="fine mt">Eleitos em 2022 (fonte: TSE). Projetos e votações ficam no site da Assembleia:
+      <a target="_blank" rel="noopener" href="${ASSEMBLEIAS[uf]}">${esc(ASSEMBLEIAS[uf].replace('https://', ''))}</a>.</p>`);
     return;
   }
-  // vereadores
+  // Minha cidade: prefeitura + câmara de vereadores
   pane.innerHTML = `<div class="card pad"><div class="field" style="margin:0"><label for="cityQ">Qual é a sua cidade?</label>
-    <input class="input" id="cityQ" placeholder="Digite o nome da cidade…" autocomplete="off" list="cities"><datalist id="cities"></datalist></div><div id="cityRes" class="mt"></div></div>`;
+    <input class="input" id="cityQ" placeholder="Digite o nome da cidade…" autocomplete="off" list="cities"><datalist id="cities"></datalist></div></div>
+    <div id="cityRes" class="mt"></div>`;
   let cities = [];
   try { cities = await municipios(uf); } catch {}
   if (stale(seq)) return;
   $('#cities').innerHTML = cities.map(c => `<option value="${esc(c.nome)}">`).join('');
-  const go = () => { const c = cities.find(c => norm(c.nome) === norm($('#cityQ').value)); if (c) location.hash = `#/uf/${uf}/vereadores/${c.id}`; };
+  const go = () => { const c = cities.find(c => norm(c.nome) === norm($('#cityQ').value)); if (c) { localStorage.setItem('oqef:city:' + uf, c.id); location.hash = `#/uf/${uf}/cidade/${c.id}`; } };
   $('#cityQ').addEventListener('change', go);
   $('#cityQ').addEventListener('keydown', e => e.key === 'Enter' && go());
   if (!munId) {
-    $('#cityRes').innerHTML = `<p class="muted" style="margin:0">${cities.length} municípios em ${esc(u.nome)}. Escolha o seu pra ver os vereadores.</p>`;
+    const last = localStorage.getItem('oqef:city:' + uf);
+    if (last && cities.some(c => String(c.id) === last)) { location.replace(`#/uf/${uf}/cidade/${last}`); return; }
+    $('#cityRes').innerHTML = `<p class="muted" style="margin:0">${cities.length} municípios em ${esc(u.nome)}. Escolha o seu pra ver prefeito(a), vice e vereadores.</p>`;
     return;
   }
+  localStorage.setItem('oqef:city:' + uf, munId);
   const city = cities.find(c => String(c.id) === String(munId));
-  if (city) $('#cityQ').value = city.nome;
-  $('#cityRes').innerHTML = `<div class="grid gcards">${skPeople(6)}</div>`;
-  let vers = [];
-  try { vers = await locais({ municipio_ibge: Number(munId) }); } catch {}
-  if (stale(seq)) return;
-  if (vers.length) { $('#cityRes').innerHTML = `<div class="grid gcards">${vers.map(parlCard).join('')}</div>`; return; }
   const cn = city ? city.nome : 'sua cidade';
-  $('#cityRes').innerHTML = `<div class="empty"><div class="big">🏘️</div><h3>Ainda não temos os vereadores de ${esc(cn)}</h3>
-    <p>Não existe uma base nacional de Câmaras Municipais — cada cidade publica do seu jeito. Enquanto integramos, procure direto no portal da Câmara Municipal:</p>
-    <a class="btn btn-dark" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(`Câmara Municipal de ${cn} ${uf} vereadores`)}">Encontrar a Câmara de ${esc(cn)} ${ICON.ext}</a></div>`;
+  if (city) $('#cityQ').value = city.nome;
+  setTitle(`${cn} - ${uf}`);
+  const res = $('#cityRes');
+  res.innerHTML = `<div class="sec-h"><div><h2>🏛️ Prefeitura de ${esc(cn)}</h2><p>Eleitos em 2024 · mandato 2025–2028</p></div>
+      <button class="chip" id="shareCity">${ICON.share} Compartilhar</button></div>
+    <div id="pref"></div>
+    <div class="sec-h mt"><div><h2>🪑 Câmara Municipal</h2><p>Vereadores eleitos em 2024</p></div></div>
+    <div id="vers"></div>
+    <p class="fine mt">Projetos e votações dos vereadores ficam no portal da Câmara: <a target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(`Câmara Municipal de ${cn} ${uf}`)}">encontrar a Câmara de ${esc(cn)} ${ICON.ext}</a></p>`;
+  $('#shareCity').onclick = () => openShare(`#/uf/${uf}/cidade/${munId}`, `Prefeitura e vereadores de ${cn} - ${uf}`, `👀 Você sabe o que a prefeitura e os vereadores de ${cn} estão fazendo?`);
+  people(() => eleitos({ municipio_ibge: Number(munId) }, ['PREFEITO', 'VICE-PREFEITO']).then(l => l.sort((a, b) => a.cargoTSE.localeCompare(b.cargoTSE))), 'prefeitura', $('#pref'));
+  people(() => eleitos({ municipio_ibge: Number(munId) }, ['VEREADOR']), 'vereadores', $('#vers'));
 }
 
 /* ---------- Político ---------- */
@@ -912,19 +1152,23 @@ async function viewParl(seq, casa, id) {
   if (stale(seq)) return;
   setTitle(p.nome);
   const target = `p:${casa}:${id}`;
-  const label = `${p.nome} (${p.partido || 's/ partido'}-${p.uf})`;
+  const label = `${p.nome} (${p.partido || 's/ partido'}-${p.uf})${p.municipio ? ' · ' + p.municipio : ''}`;
   const u = UF[p.uf];
-  const tabs = [['props', 'Projetos e propostas'], ...(casa === 'camara' ? [['gastos', 'Gastos (cota)']] : [])];
+  const backTab = casa === 'senado' ? 'senado' : casa === 'camara' ? 'camara'
+    : ['GOVERNADOR', 'VICE-GOVERNADOR'].includes(p.cargoTSE) ? 'governo'
+    : ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL'].includes(p.cargoTSE) ? 'estadual' : 'cidade';
+  const tabs = [['props', casa === 'local' ? 'Atuação' : 'Projetos e propostas'], ...(casa === 'camara' ? [['gastos', 'Gastos (cota)']] : [])];
   app.innerHTML = `<div class="wrap">
-    <nav class="crumbs"><a href="#/">Início</a> / ${u ? `<a href="#/uf/${p.uf}/${casa === 'senado' ? 'senado' : casa === 'camara' ? 'camara' : (p.tipo === 'assembleia' ? 'estadual' : 'vereadores')}">${esc(u.nome)}</a> / ` : ''}<span>${esc(p.nome)}</span></nav>
+    <nav class="crumbs"><a href="#/">Início</a> / ${u ? `<a href="#/uf/${p.uf}/${backTab}">${esc(u.nome)}</a> / ` : ''}${p.municipio && p.municipioId ? `<a href="#/uf/${p.uf}/cidade/${p.municipioId}">${esc(p.municipio)}</a> / ` : ''}<span>${esc(p.nome)}</span></nav>
     <div class="card profile">
       ${photo(p)}
       <div><span class="badge">${esc(p.cargo)}</span>
         <h1 style="margin-top:8px">${esc(p.nome)}</h1>
         ${p.nomeCompleto && p.nomeCompleto !== p.nome ? `<div class="muted">${esc(p.nomeCompleto)}</div>` : ''}
-        <div class="meta">${casaBadge(casa)}<span class="badge">${esc(p.partido || 'Sem partido')}</span>${u ? `<span class="badge">${esc(u.nome)}</span>` : ''}${p.municipio ? `<span class="badge">${esc(p.municipio)}</span>` : ''}${p.situacao && p.situacao !== 'Exercício' ? `<span class="badge yellow">${esc(p.situacao)}</span>` : ''}</div>
+        <div class="meta">${casaBadge(casa)}<span class="badge">${esc(p.partido || 'Sem partido')}</span>${u ? `<span class="badge">${esc(u.nome)}</span>` : ''}${p.municipio ? `<span class="badge">${esc(p.municipio)}</span>` : ''}${p.situacao && p.situacao !== 'Exercício' ? `<span class="badge yellow">${esc(p.situacao)}</span>` : ''}${p.ano ? `<span class="badge">Eleito(a) em ${p.ano}${p.numero ? ` · nº ${esc(p.numero)}` : ''}</span>` : ''}</div>
       </div>
       <div class="acts">
+        <button class="btn btn-ghost fav" id="favP">☆ Seguir</button>
         <button class="btn btn-yellow" id="shareP">${ICON.share} Compartilhar</button>
         ${p.email ? `<a class="btn btn-ghost" href="mailto:${esc(p.email)}">✉️ Cobrar por e-mail</a>` : ''}
         ${p.url ? `<a class="btn btn-ghost" target="_blank" rel="noopener" href="${esc(p.url)}">Perfil oficial ${ICON.ext}</a>` : ''}
@@ -934,41 +1178,56 @@ async function viewParl(seq, casa, id) {
       <div>
         <div class="tabs" style="margin-top:0">${tabs.map(([k, v], i) => `<button class="tab ${i ? '' : 'on'}" data-t="${k}">${v}</button>`).join('')}</div>
         <div id="ptab"></div>
+        <div id="prom" class="mt"></div>
         <div id="cmts" class="mt"></div>
       </div>
-      <aside class="side"><div id="thermo"></div><div id="stats"></div></aside>
+      <aside class="side"><div id="thermo"></div><div id="ficha"></div><div id="stats"></div></aside>
     </div></div>`;
   $('#shareP').onclick = () => openShare(`#/p/${casa}/${id}`, label, `👀 Você sabe o que ${p.nome} está fazendo com o seu voto?`);
+  mountFav($('#favP'), target, label);
   mountThermo($('#thermo'), target, label, `Você aprova a atuação de ${p.nome}?`);
+  mountFicha($('#ficha'), p, target);
+  mountPromessas($('#prom'), p, target);
   mountComments($('#cmts'), target, label);
 
   let props = null;
   const showProps = async () => {
     const el = $('#ptab');
-    el.innerHTML = `<div class="feed">${skItems(4)}</div>`;
+    el.innerHTML = `<div class="feed">${skItems(3)}</div>`;
     try { props = props || await materiasDe(p); } catch { if (!stale(seq)) { el.innerHTML = errorBox(null, true); $('[data-retry]', el).onclick = () => { props = null; showProps(); }; } return; }
     if (stale(seq)) return;
+    if (casa === 'local' && !props.length) {
+      const t = p.tse || {};
+      el.innerHTML = `<div class="card pad">
+        <div class="facts" style="margin-top:0">
+          <div class="fact"><small>Cargo</small><b>${esc(p.cargo)}</b></div>
+          <div class="fact"><small>Eleição</small><b>${p.ano || '—'} · ${esc(String(p.eleicao || '').toLowerCase())}</b></div>
+          ${t.ocupacao ? `<div class="fact"><small>Profissão declarada</small><b>${esc(t.ocupacao)}</b></div>` : ''}
+          ${t.grau_instrucao ? `<div class="fact"><small>Escolaridade</small><b>${esc(t.grau_instrucao)}</b></div>` : ''}
+        </div>
+        <p class="muted" style="margin:14px 0 0;font-size:14px">${['PREFEITO', 'VICE-PREFEITO', 'GOVERNADOR', 'VICE-GOVERNADOR'].includes(p.cargoTSE)
+          ? 'Cargos do Executivo não apresentam projetos como parlamentares: o que conta são as <b>promessas</b> abaixo e as ações do governo. Cobre e acompanhe aqui.'
+          : 'A Casa legislativa ainda não publica dados abertos que a gente consiga ler automaticamente. Projetos e votações aparecem aqui assim que integrarmos.'}</p></div>`;
+      return;
+    }
     const tipos = {}; props.forEach(m => tipos[m.tipo] = (tipos[m.tipo] || 0) + 1);
     $('#stats').innerHTML = `<div class="card pad"><h3 style="font-size:18px">📊 Na legislatura atual</h3>
       <div class="bigmoney">${props.length}${props.length >= 60 ? '+' : ''}</div><p class="muted" style="margin:0 0 10px;font-size:13px">propostas de autoria apresentadas desde fev/2023</p>
       <div class="row">${Object.entries(tipos).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t, n]) => `<span class="badge">${esc(t)} · ${n}</span>`).join('')}</div></div>`;
-    const LEIS = /^(PL|PLP|PEC|PDL|MPV|PRS|PLS|PLC)|Projeto de Lei|Emenda|Decreto Legislativo|Medida Provis/i;
+    const LEIS = /^(PL|PLP|PEC|PDL|MPV|PRS|PLS|PLC)\b|Projeto de Lei|Emenda|Decreto Legislativo|Medida Provis/i;
     const nLeis = props.filter(m => LEIS.test(m.tipo || m.sigla)).length;
     const drawList = only => {
       const list = only ? props.filter(m => LEIS.test(m.tipo || m.sigla)) : props;
       $('#plist2').innerHTML = list.length ? list.map(m => itemCard(m, { noAuthor: true })).join('') : '<div class="card empty">Nenhum projeto de lei nesse período.</div>';
       fillCommentCounts($('#plist2'));
     };
-    if (props.length) {
-      el.innerHTML = `<div class="row" style="margin-bottom:12px"><button class="chip on" data-k="1">Só projetos de lei e PECs (${nLeis})</button><button class="chip" data-k="">Tudo, até requerimento (${props.length})</button></div><div class="feed" id="plist2"></div>`;
-      $$('[data-k]', el).forEach(b => b.onclick = () => { $$('[data-k]', el).forEach(x => x.classList.toggle('on', x === b)); drawList(!!b.dataset.k); });
-      if (!nLeis) $$('[data-k]', el)[1].click(); else drawList(true);
+    if (!props.length) {
+      el.innerHTML = `<div class="card empty"><div class="big">😴</div><h3>Nenhuma proposta encontrada</h3><p>Pelo menos não com a autoria de ${esc(p.nome)} desde fevereiro de 2023. Que tal perguntar o motivo?</p></div>`;
       return;
     }
-    el.innerHTML = props.length
-      ? ''
-      : `<div class="card empty"><div class="big">😴</div><h3>Nenhuma proposta encontrada</h3><p>Pelo menos não com a autoria de ${esc(p.nome)} desde fevereiro de 2023. Que tal perguntar o motivo?</p></div>`;
-    fillCommentCounts(el);
+    el.innerHTML = `<div class="row" style="margin-bottom:12px"><button class="chip on" data-k="1">Só projetos de lei e PECs (${nLeis})</button><button class="chip" data-k="">Tudo, até requerimento (${props.length})</button></div><div class="feed" id="plist2"></div>`;
+    $$('[data-k]', el).forEach(b => b.onclick = () => { $$('[data-k]', el).forEach(x => x.classList.toggle('on', x === b)); drawList(!!b.dataset.k); });
+    if (!nLeis) $$('[data-k]', el)[1].click(); else drawList(true);
   };
   const showGastos = async () => {
     const el = $('#ptab');
@@ -979,7 +1238,7 @@ async function viewParl(seq, casa, id) {
       let yr = year;
       if (!d.dados.length) { yr = year - 1; d = await getJSON(`${CAMARA}/deputados/${id}/despesas?ano=${yr}&ordem=DESC&ordenarPor=dataDocumento&itens=100`, 1800); }
       if (stale(seq)) return;
-      const val = x => Math.abs(x.valorLiquido || x.valorDocumento || 0); // a API às vezes devolve o líquido com sinal negativo
+      const val = x => Math.abs(x.valorLiquido || x.valorDocumento || 0);
       const tot = d.dados.reduce((s, x) => s + val(x), 0);
       const byType = {}; d.dados.forEach(x => byType[x.tipoDespesa] = (byType[x.tipoDespesa] || 0) + val(x));
       el.innerHTML = `<div class="card pad">
@@ -1020,6 +1279,7 @@ async function viewMateria(seq, casa, id) {
           </div>
           ${m.autores?.length ? `<div class="mt"><small class="muted" style="font-weight:700">AUTORIA</small><div class="row" style="margin-top:6px">${m.autores.slice(0, 12).map(a => a.link ? `<a class="chip" href="${a.link}">${esc(a.nome)}</a>` : `<span class="chip">${esc(a.nome)}</span>`).join('')}${m.autores.length > 12 ? `<span class="chip">+${m.autores.length - 12}</span>` : ''}</div></div>` : ''}
           <div class="row mt">
+            <button class="btn btn-ghost fav" id="favM">☆ Seguir</button>
             <button class="btn btn-yellow" id="shareM">${ICON.share} Compartilhar</button>
             ${m.url ? `<a class="btn btn-dark" target="_blank" rel="noopener" href="${esc(m.url)}">Ler o texto completo ${ICON.ext}</a>` : ''}
             ${m.pagina ? `<a class="btn btn-ghost" target="_blank" rel="noopener" href="${esc(m.pagina)}">Ver no site oficial ${ICON.ext}</a>` : ''}
@@ -1036,8 +1296,156 @@ async function viewMateria(seq, casa, id) {
     </div></div>`;
   const sh = () => openShare(`#/m/${casa}/${id}`, label, `👀 Olha o que estão fazendo: ${m.sigla}`);
   $('#shareM').onclick = sh; $('#shareM2').onclick = sh;
+  mountFav($('#favM'), target, label);
   mountThermo($('#thermo'), target, label, 'Você apoia esta proposta?');
   mountComments($('#cmts'), target, label);
+}
+
+/* ---------- Perfil ---------- */
+async function viewPerfil(seq, tab = 'favoritos') {
+  setTitle('Meu perfil');
+  if (!session) {
+    app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🕵️</div><h3>Seu perfil de fiscal</h3>
+      <p>Entre para ver seus favoritos, seus comentários e acompanhar quem você segue.</p><button class="btn btn-dark" id="pLogin">Entrar ou criar conta</button></div></div>`;
+    $('#pLogin').onclick = () => openAuth();
+    const again = () => { if (session && location.hash.startsWith('#/perfil')) router(); };
+    authListeners.add(again); onLeave(() => authListeners.delete(again));
+    return;
+  }
+  const n = profile?.display_name || session.user.email;
+  const since = new Date(session.user.created_at).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  app.innerHTML = `<div class="wrap">
+    <nav class="crumbs"><a href="#/">Início</a> / <span>Meu perfil</span></nav>
+    <div class="card profile me">
+      <div class="avatar avatar-xl">${esc(initials(n))}</div>
+      <div><span class="badge yellow">Fiscal do povo desde ${esc(since)}</span>
+        <h1 style="margin-top:8px">${esc(n)}</h1>
+        <div class="muted">${esc(session.user.email)}${profile?.uf ? ` · ${esc(UF[profile.uf]?.nome || profile.uf)}` : ''}</div>
+        <div class="meta" id="pStats"><span class="badge">⭐ … favoritos</span><span class="badge">💬 … comentários</span><span class="badge">🌡️ … votos</span></div>
+      </div>
+      <div class="acts"><a class="btn btn-ghost" href="#/perfil/editar">✏️ Editar perfil</a>${profile?.uf ? `<a class="btn btn-yellow" href="#/uf/${profile.uf}">Ver ${esc(profile.uf)} →</a>` : ''}</div>
+    </div>
+    <div class="tabs">
+      <a class="tab ${tab === 'favoritos' ? 'on' : ''}" href="#/perfil/favoritos">⭐ Favoritos</a>
+      <a class="tab ${tab === 'comentarios' ? 'on' : ''}" href="#/perfil/comentarios">💬 Meus comentários</a>
+      <a class="tab ${tab === 'editar' ? 'on' : ''}" href="#/perfil/editar">✏️ Editar perfil</a>
+    </div>
+    <div id="pPane"></div></div>`;
+  const uid = session.user.id;
+  Promise.all([
+    sb.from('favoritos').select('target', { count: 'exact', head: true }).eq('user_id', uid),
+    sb.from('comments').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+    sb.from('reactions').select('target', { count: 'exact', head: true }).eq('user_id', uid)
+  ]).then(([f, c, r]) => { if (!stale(seq)) $('#pStats').innerHTML = `<span class="badge">⭐ ${f.count || 0} favoritos</span><span class="badge">💬 ${c.count || 0} comentários</span><span class="badge">🌡️ ${r.count || 0} votos</span>`; }).catch(() => {});
+  const pane = $('#pPane');
+  const route = t => { const [k, casa, id] = t.split(':'); return `#/${k}/${casa}/${id}`; };
+  if (tab === 'favoritos') {
+    pane.innerHTML = `<div class="feed">${skItems(3)}</div>`;
+    const { data, error } = await sb.from('favoritos').select('*').order('created_at', { ascending: false });
+    if (stale(seq)) return;
+    if (error) { pane.innerHTML = errorBox('Não foi possível carregar seus favoritos.'); return; }
+    if (!data.length) {
+      pane.innerHTML = `<div class="card empty"><div class="big">⭐</div><h3>Nenhum favorito ainda</h3><p>Toque em <b>☆ Seguir</b> na página de um político ou de um projeto para acompanhar tudo daqui.</p><button class="btn btn-dark" id="fGo">Achar meus políticos</button></div>`;
+      $('#fGo').onclick = openSearch; return;
+    }
+    const pol = data.filter(f => f.target.startsWith('p:')), mat = data.filter(f => f.target.startsWith('m:'));
+    const card = f => `<div class="card favrow"><a href="${route(f.target)}"><span class="fav-ico">${f.target.startsWith('p:') ? '👤' : '📄'}</span><span><b>${esc(f.label || f.target)}</b><small>seguindo desde ${esc(fmtDate(f.created_at))}</small></span></a>
+      <button class="btn btn-ghost btn-sm" data-unfav="${esc(f.target)}">Deixar de seguir</button></div>`;
+    pane.innerHTML = `${pol.length ? `<h3 class="sub">Políticos (${pol.length})</h3><div class="feed">${pol.map(card).join('')}</div>` : ''}
+      ${mat.length ? `<h3 class="sub">Projetos e propostas (${mat.length})</h3><div class="feed">${mat.map(card).join('')}</div>` : ''}`;
+    $$('[data-unfav]', pane).forEach(b => b.onclick = async () => {
+      const t = b.dataset.unfav;
+      if (!await uiConfirm({ icon: '⭐', title: 'Deixar de seguir?', text: 'Você pode seguir de novo quando quiser.', ok: 'Deixar de seguir', cancel: 'Continuar seguindo' })) return;
+      await sb.from('favoritos').delete().eq('target', t).eq('user_id', uid);
+      favCache = null; b.closest('.favrow').remove(); toast('Removido dos favoritos.');
+    });
+    return;
+  }
+  if (tab === 'comentarios') {
+    pane.innerHTML = `<div class="feed">${skItems(3)}</div>`;
+    const { data, error } = await sb.from('comments').select('id,body,created_at,target,target_label,parent_id').eq('user_id', uid).order('created_at', { ascending: false }).limit(100);
+    if (stale(seq)) return;
+    if (error) { pane.innerHTML = errorBox('Não foi possível carregar seus comentários.'); return; }
+    pane.innerHTML = data.length ? `<div class="feed">${data.map(c => `<a class="card item" href="${route(c.target)}">
+        <div class="item-top"><span class="badge">${c.parent_id ? '↩ resposta' : '💬 comentário'}</span><span class="when">${esc(ago(c.created_at))}</span></div>
+        <h4>${esc(c.target_label || 'Ver discussão')}</h4><p>${esc(c.body)}</p></a>`).join('')}</div>`
+      : `<div class="card empty"><div class="big">🦗</div><h3>Você ainda não comentou</h3><p>Sua opinião conta. Escolha um projeto e solte o verbo.</p><a class="btn btn-dark" href="#/">Ver o que chegou no Congresso</a></div>`;
+    return;
+  }
+  // editar
+  pane.innerHTML = `<form class="card pad" id="editP" style="max-width:520px">
+    <div class="field"><label for="eName">Como você aparece nos comentários</label><input class="input" id="eName" maxlength="40" value="${esc(profile?.display_name || '')}" required></div>
+    <div class="field"><label for="eUf">Seu estado</label><select class="input" id="eUf"><option value="">Prefiro não dizer</option>${UFS.map(u => `<option value="${u.sigla}" ${profile?.uf === u.sigla ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>
+    <div class="err" id="eErr"></div>
+    <div class="row"><button class="btn btn-dark">Salvar</button><button type="button" class="btn btn-ghost" id="ePass">Trocar senha</button></div>
+  </form>`;
+  $('#ePass').onclick = () => openNewPassword(false);
+  $('#editP').onsubmit = async e => {
+    e.preventDefault();
+    const display_name = $('#eName').value.trim(), uf = $('#eUf').value || null;
+    if (display_name.length < 2) return $('#eErr').textContent = 'Nome precisa de pelo menos 2 letras.';
+    const { error } = await sb.from('profiles').update({ display_name, uf }).eq('id', uid);
+    if (error) return $('#eErr').textContent = 'Não foi possível salvar.';
+    profile = { ...profile, display_name, uf }; if (uf) localStorage.setItem('oqef:uf', uf);
+    renderAuthSlot(); toast('Perfil atualizado ✅'); location.hash = '#/perfil/favoritos';
+  };
+}
+
+function openNewPassword(fromEmail) {
+  const sheet = openModal(`<div class="sheet-h"><h3>${fromEmail ? 'Crie sua senha nova 🔑' : 'Trocar senha 🔑'}</h3><button class="x" aria-label="Fechar">×</button></div>
+    <form class="sheet-b" id="npForm">
+      <div class="field"><label for="np1">Nova senha</label><input class="input" id="np1" type="password" minlength="6" required autocomplete="new-password" placeholder="mínimo 6 caracteres"></div>
+      <div class="field"><label for="np2">Repita a senha</label><input class="input" id="np2" type="password" minlength="6" required autocomplete="new-password"></div>
+      <div class="err" id="npErr"></div><button class="btn btn-dark" style="width:100%">Salvar senha</button></form>`);
+  $('#npForm', sheet).onsubmit = async e => {
+    e.preventDefault();
+    const a = $('#np1').value, b = $('#np2').value;
+    if (a.length < 6) return $('#npErr').textContent = 'Mínimo 6 caracteres.';
+    if (a !== b) return $('#npErr').textContent = 'As senhas não são iguais.';
+    const { error } = await sb.auth.updateUser({ password: a });
+    if (error) return $('#npErr').textContent = 'Não foi possível trocar a senha. O link pode ter expirado.';
+    closeModal(); uiAlert({ icon: '🔐', title: 'Senha trocada!', text: 'Pronto. Da próxima vez é só entrar com a senha nova.' });
+  };
+}
+
+let authLanding = null;
+function viewBemVindo() {
+  const r = authLanding || {};
+  setTitle('Bem-vindo(a)');
+  const n = profile?.display_name ? profile.display_name.split(' ')[0] : '';
+  let icon = '🎉', title = `E-mail confirmado${n ? `, ${n}` : ''}!`, text = 'Agora você é oficialmente fiscal do povo. Pode comentar, votar no termômetro e seguir políticos.';
+  let extra = '';
+  if (r.error) {
+    icon = '⌛'; title = 'Esse link já era';
+    text = /expired|otp_expired/i.test(r.error + r.desc) ? 'O link de confirmação expirou ou já foi usado. Peça outro abaixo — é rapidinho.' : 'Não conseguimos validar esse link. Tente pedir um novo.';
+    extra = `<form id="resend" class="row" style="justify-content:center;margin-top:14px"><input class="input" id="rsEmail" type="email" required placeholder="seu e-mail" style="max-width:280px"><button class="btn btn-dark">Reenviar link</button></form>`;
+  } else if (r.type === 'magiclink') { icon = '✨'; title = `Você entrou${n ? `, ${n}` : ''}!`; text = 'Link mágico funcionou. Bora fiscalizar?'; }
+  else if (r.type === 'recovery') { icon = '🔑'; title = 'Quase lá!'; text = 'Crie sua senha nova na janela que abriu.'; }
+  else if (!session) { icon = '✅'; title = 'E-mail confirmado!'; text = 'Sua conta está ativa. Entre com seu e-mail e senha para começar.'; extra = `<button class="btn btn-dark" id="bvLogin" style="margin-top:14px">Entrar agora</button>`; }
+  const my = profile?.uf || localStorage.getItem('oqef:uf');
+  app.innerHTML = `<div class="wrap section"><div class="welcome card">
+      <img src="assets/img/icon.svg" alt="" width="96" height="96" class="welcome-ico">
+      <div class="big">${icon}</div>
+      <h1>${esc(title)}</h1><p class="lead">${esc(text)}</p>${extra}
+      ${r.error ? '' : `<div class="steps">
+        <a class="step" href="${my ? `#/uf/${my}` : '#/'}"><b>1</b><span>${my ? `Veja quem manda em ${esc(UF[my]?.nome || my)}` : 'Escolha seu estado'}</span></a>
+        <a class="step" href="${my ? `#/uf/${my}/cidade` : '#/'}"><b>2</b><span>Ache sua prefeitura e seus vereadores</span></a>
+        <a class="step" href="#/perfil/favoritos"><b>3</b><span>Siga políticos e projetos ⭐</span></a>
+      </div>`}
+    </div></div>`;
+  const bl = $('#bvLogin'); if (bl) bl.onclick = () => openAuth('Entre com o e-mail e a senha que você cadastrou.');
+  const rs = $('#resend');
+  if (rs) rs.onsubmit = async e => {
+    e.preventDefault();
+    const email = $('#rsEmail').value.trim();
+    const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: BASE } });
+    if (error) {
+      const { error: e2 } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: BASE, shouldCreateUser: false } });
+      if (e2) return toast('Não foi possível reenviar agora. Tente em 1 minuto.');
+    }
+    uiAlert({ icon: '📬', title: 'Link novo a caminho', text: `Confira a caixa de entrada (e o spam) de ${email}.` });
+  };
+  if (r.type === 'recovery' && session) setTimeout(() => openNewPassword(true), 400);
 }
 
 /* ---------- Sobre ---------- */
@@ -1051,8 +1459,9 @@ function viewSobre() {
     <ul>
       <li><b>Senado Federal</b> — API de Dados Abertos (senadores em exercício e processos legislativos).</li>
       <li><b>Câmara dos Deputados</b> — API de Dados Abertos v2 (deputados, proposições, tramitações e cota parlamentar).</li>
+      <li><b>TSE</b> — dados abertos das eleições: prefeitos, vices e vereadores (2024), governadores e deputados estaduais (2022) e os motivos de cassação/indeferimento registrados.</li>
       <li><b>IBGE</b> — lista oficial de estados e municípios.</li>
-      <li><b>Assembleias e Câmaras Municipais</b> — integradas aos poucos, porque não existe uma base nacional. Enquanto isso, mostramos o caminho para o site oficial.</li>
+      <li><b>Promessas e ocorrências na Justiça</b> — curadoria da plataforma, sempre com link para a fonte. Cidadãos sugerem promessas; a moderação confere antes de publicar.</li>
     </ul>
     <p>As informações são consultadas em tempo real; comentários e votos do termômetro aparecem ao vivo para todo mundo.</p>
     <h2>Regras da casa</h2>
@@ -1067,8 +1476,12 @@ function viewSobre() {
   renderAuthSlot();
   await resolveShortLink();
   if (sb) {
-    try { const { data } = await withTimeout(sb.auth.getSession(), 5000); session = data.session; await loadProfile(); } catch {}
+    try { const { data } = await withTimeout(sb.auth.getSession(), 8000); session = data.session; await loadProfile(); } catch {}
     renderAuthSlot();
+  }
+  if (AUTH_RETURN) {
+    authLanding = AUTH_RETURN;
+    history.replaceState(null, '', BASE + '#/bem-vindo');
   }
   window.addEventListener('hashchange', router);
   router();
