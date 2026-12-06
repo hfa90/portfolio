@@ -683,7 +683,7 @@ const photo = (p, cls = '') => p.foto
 function itemCard(m, opts = {}) {
   const target = `m:${m.casa}:${m.id}`;
   return `<a class="card item" href="#/m/${m.casa}/${m.id}">
-    <div class="item-top">${casaBadge(m.casa)}<span class="badge">${esc(m.sigla)}</span>${m.situacao ? `<span class="badge yellow">${esc(m.situacao)}</span>` : ''}<span class="when">${esc(fmtDate(m.data))}</span></div>
+    <div class="item-top">${casaBadge(m.casa)}<span class="badge">${esc(m.sigla)}</span>${m.situacao ? `<span class="badge yellow">${esc(m.situacao)}</span>` : ''}<span class="when">${esc(fmtDate(m.data))}</span>${m.ementa ? xpBtn({ c: target, s: m.sigla, e: m.ementa, t: target, l: `#/m/${m.casa}/${m.id}` }) : ''}</div>
     <p>${esc(m.ementa || 'Sem ementa informada.')}</p>
     <div class="item-foot">${m.autoria && !opts.noAuthor ? `<span class="auth">${esc(m.autoria.length > 90 ? m.autoria.slice(0, 90) + '…' : m.autoria)}</span>` : ''}<span class="ccount" data-cc="${esc(target)}">${ICON.chat}<span>–</span></span></div>
   </a>`;
@@ -1491,6 +1491,7 @@ async function viewMateria(seq, casa, id) {
         <div class="card mhead">
           <div class="row">${casaBadge(casa)}<span class="badge">${esc(m.tipo || '')}</span>${m.tramitando === 'Sim' ? '<span class="badge yellow">Em tramitação</span>' : ''}</div>
           <h1>${esc(m.sigla)}</h1>
+          ${m.ementa ? xpBtn({ c: target, s: m.sigla, e: m.ementa + (m.detalhe ? ' ' + m.detalhe : ''), t: target, l: `#/m/${casa}/${id}` }, true) : ''}
           <p class="ementa">${esc(m.ementa || 'Sem ementa informada.')}</p>
           ${m.detalhe ? `<p class="muted" style="font-size:14px">${esc(m.detalhe)}</p>` : ''}
           <div class="facts">
@@ -1903,7 +1904,7 @@ async function viewVotacoes(seq, ufArg) {
       return `<a class="card item vcard" href="${votLink(v.id, uf)}">
         <div class="item-top"><span class="badge ${v.casa}">${esc(v.casa === 'assembleia' ? 'Assembleia ' + (v.uf || '') : v.casa === 'camara' ? 'Câmara' : 'Senado')}</span>
           ${v.titulo || v.proposicao_sigla ? `<span class="badge">${esc(v.titulo || v.proposicao_sigla)}</span>` : ''}
-          <span class="badge ${v.aprovada ? 'camara' : v.aprovada === false ? 'red' : ''}">${esc(v.resultado || '—')}</span><span class="when">${esc(fmtDate(v.data))}</span></div>
+          <span class="badge ${v.aprovada ? 'camara' : v.aprovada === false ? 'red' : ''}">${esc(v.resultado || '—')}</span><span class="when">${esc(fmtDate(v.data))}</span>${v.ementa || v.descricao ? xpBtn({ c: chaveVot(v), s: v.proposicao_sigla || v.titulo || '', e: v.ementa || v.descricao, t: chaveVot(v).startsWith('m:') ? chaveVot(v) : `v:${v.id}`, l: votLink(v.id, uf) }) : ''}</div>
         <p>${esc((v.ementa || v.descricao || '').slice(0, 260))}</p>
         ${b ? `<div class="vbanc"><b>${uf === 'DF' ? 'Bancada do DF' : `Bancada de ${esc(UF[uf].nome)}`}:</b> <span class="v-sim-t">${b.sim} sim</span> · <span class="v-nao-t">${b.nao} não</span>${out ? ` · <span class="muted">${out} outros</span>` : ''}${placarBar(b.sim, b.nao, out)}</div>`
           : uf && v.casa !== 'assembleia' ? `<div class="vbanc muted">Ninguém de ${esc(UF[uf].nome)} votou nesta.</div>` : ''}
@@ -1951,6 +1952,7 @@ async function viewVotacao(seq, casa, idPart, ufArg) {
         <div class="card pad">
           <div class="item-top"><span class="badge ${casa}">${esc(CASA_V[casa])}${v.uf ? ' · ' + esc(v.uf) : ''}</span><span class="badge ${v.aprovada ? 'camara' : v.aprovada === false ? 'red' : ''}">${esc(v.resultado || '—')}</span><span class="when">${esc(fmtDate(v.data))}</span></div>
           <h1 class="mtitle">${esc(titulo)}</h1>
+          ${v.ementa || v.descricao ? xpBtn({ c: chaveVot(v), s: v.proposicao_sigla || titulo, e: [v.ementa, v.descricao].filter(Boolean).join(' — '), t: chaveVot(v).startsWith('m:') ? chaveVot(v) : target, l: chaveVot(v).startsWith('m:') ? `#/m/${casa}/${v.proposicao_id}` : '' }, true) : ''}
           ${v.titulo && v.proposicao_sigla ? `<p class="muted" style="margin:0 0 6px;font-weight:700">${esc(v.proposicao_sigla)}</p>` : ''}
           <p style="font-size:17px">${esc(v.ementa || v.descricao || '')}</p>
           ${v.ementa && v.descricao ? `<p class="muted" style="font-size:14px">${esc(v.descricao)}</p>` : ''}
@@ -2483,7 +2485,7 @@ const stPauta = s => ST_PAUTA[s] || [s, '', '•', 0];
 function pautaCard(p) {
   const [lab, cls, ico] = stPauta(p.status);
   return `<a class="card pauta" href="#/pauta/${p.id}">
-    <div class="pauta-top"><span class="pauta-emoji">${esc(p.emoji)}</span><span class="badge">${esc(TIPO_PAUTA[p.tipo] || p.tipo)}</span><span class="badge ${cls}">${ico} ${esc(lab)}</span></div>
+    <div class="pauta-top"><span class="pauta-emoji">${esc(p.emoji)}</span><span class="badge">${esc(TIPO_PAUTA[p.tipo] || p.tipo)}</span><span class="badge ${cls}">${ico} ${esc(lab)}</span>${xpBtn({ c: `a:pauta:${p.id}`, s: p.titulo.slice(0, 60), k: TIPO_PAUTA_XP[p.tipo] || 'LOCAL', e: [p.resumo, p.o_que_muda].filter(Boolean).join(' '), t: `a:pauta:${p.id}`, l: `#/pauta/${p.id}` })}</div>
     <h3>${esc(p.titulo)}</h3><p>${esc(p.resumo)}</p>
     <div class="item-foot"><span class="when">Atualizado ${esc(ago(p.atualizado_em))}</span><span class="ccount" data-cc="a:pauta:${p.id}">${ICON.chat}<span>–</span></span></div>
   </a>`;
@@ -2546,7 +2548,7 @@ async function viewPauta(seq, id) {
     <nav class="crumbs"><a href="#/">Início</a> / <a href="#/pautas">Em pauta</a> / <span>${esc(p.titulo.slice(0, 50))}</span></nav>
     <div class="card pauta-hero">
       <div class="pauta-top"><span class="pauta-emoji big">${esc(p.emoji)}</span><span class="badge">${esc(TIPO_PAUTA[p.tipo] || p.tipo)}</span><span class="badge ${cls}">${ico} ${esc(lab)}</span>${CASA_PAUTA[p.casa] ? `<span class="badge">${esc(CASA_PAUTA[p.casa])}${p.uf ? ' · ' + esc(p.uf) : ''}</span>` : ''}</div>
-      <h1>${esc(p.titulo)}</h1><p class="lead">${esc(p.resumo)}</p>
+      <h1>${esc(p.titulo)}</h1>${xpBtn({ c: target, s: p.titulo.slice(0, 60), k: TIPO_PAUTA_XP[p.tipo] || 'LOCAL', e: [p.resumo, p.o_que_muda].filter(Boolean).join(' '), t: target, l: `#/pauta/${p.id}` }, true)}<p class="lead">${esc(p.resumo)}</p>
       ${pautaTrilha(p)}
       <div class="row" style="margin-top:14px"><button class="btn btn-ghost fav" id="favA">☆ Seguir</button><button class="btn btn-yellow" id="shareA">${ICON.share} Compartilhar</button>
         ${p.proposicao ? `<a class="btn btn-ghost" href="${esc(p.proposicao)}">Ver o projeto</a>` : ''}${isAdmin ? `<a class="btn btn-ghost btn-sm" href="#/admin/pautas">✏️ Editar</a>` : ''}</div>
@@ -3006,6 +3008,244 @@ async function homeExtras(seq) {
     ${cs?.length ? `<div class="sec-h"><div><h2>Cobranças recentes</h2></div><a class="chip" href="#/cobre">Ver todas →</a></div><div class="hscroll">${cs.map(cobCard).join('')}</div>` : ''}`;
   fillCommentCounts(el);
 }
+
+/* =========================================================
+   Explica pra mim: resumo lúdico de PL, PEC, MP, votações e pautas
+   1) tradutor de juridiquês instantâneo (regras, sem custo)
+   2) explicação caprichada por IA (tabela resumos, feita pelo GitHub Actions)
+   ========================================================= */
+const APELIDO_LEI = {
+  '8069/1990': 'o ECA (Estatuto da Criança e do Adolescente)', '9394/1996': 'a LDB (a lei que organiza a educação do país)',
+  '8078/1990': 'o Código de Defesa do Consumidor', '9503/1997': 'o Código de Trânsito', '10406/2002': 'o Código Civil',
+  '2848/1940': 'o Código Penal', '3689/1941': 'o Código de Processo Penal', '5452/1943': 'a CLT (as leis do trabalho)',
+  '8213/1991': 'a lei dos benefícios do INSS', '8212/1991': 'a lei que banca a Previdência', '11340/2006': 'a Lei Maria da Penha',
+  '10741/2003': 'o Estatuto da Pessoa Idosa', '13146/2015': 'o Estatuto da Pessoa com Deficiência', '8080/1990': 'a lei do SUS',
+  '12965/2014': 'o Marco Civil da Internet', '13709/2018': 'a LGPD (lei de proteção de dados)', '9504/1997': 'a Lei das Eleições',
+  '4737/1965': 'o Código Eleitoral', '9096/1995': 'a Lei dos Partidos', '11343/2006': 'a Lei de Drogas', '10826/2003': 'o Estatuto do Desarmamento',
+  '8112/1990': 'o estatuto dos servidores federais', '14133/2021': 'a Lei de Licitações', '8666/1993': 'a antiga Lei de Licitações',
+  '101/2000': 'a Lei de Responsabilidade Fiscal', '9605/1998': 'a Lei de Crimes Ambientais', '12651/2012': 'o Código Florestal',
+  '7210/1984': 'a Lei de Execução Penal', '13105/2015': 'o Código de Processo Civil', '5172/1966': 'o Código Tributário',
+  '8429/1992': 'a Lei de Improbidade', '12527/2011': 'a Lei de Acesso à Informação', '11101/2005': 'a Lei de Falências',
+  '12846/2013': 'a Lei Anticorrupção', '9099/1995': 'a lei dos Juizados Especiais', '12305/2010': 'a lei do lixo (resíduos sólidos)',
+  '14026/2020': 'o Marco do Saneamento', '11445/2007': 'a lei do saneamento', '9610/1998': 'a Lei de Direitos Autorais',
+  '12850/2013': 'a lei contra o crime organizado', '8072/1990': 'a Lei de Crimes Hediondos', '7716/1989': 'a lei contra o racismo',
+  '6938/1981': 'a lei do meio ambiente', '9433/1997': 'a lei das águas', '7565/1986': 'o código da aviação', '8742/1993': 'a LOAS (assistência social)',
+  '11124/2005': 'a lei da moradia popular', '13460/2017': 'o código do usuário de serviço público', '14597/2023': 'a Lei Geral do Esporte', '12529/2011': 'a lei da concorrência (a do CADE)', '13303/2016': 'a Lei das Estatais', '9472/1997': 'a Lei Geral de Telecomunicações', '14300/2022': 'a lei da energia solar em casa', '10257/2001': 'o Estatuto da Cidade', '9532/1997': 'uma lei de impostos federais', '7998/1990': 'a lei do seguro-desemprego'
+};
+const TIPO_XP = {
+  PL:  { n: 'Projeto de Lei', e: '💡', t: 'É uma ideia de lei. Pra valer, precisa passar na Câmara, no Senado e ganhar a assinatura (sanção) do Presidente.',
+         c: ['💡 Alguém propõe', '🏛️ Câmara vota', '🔁 Senado vota', '✍️ Presidente assina', '✅ Vira lei'],
+         q: { afirmacao: 'Se a Câmara aprovar, o projeto já vira lei.', verdade: false, explica: 'Ainda falta o Senado aprovar e o Presidente sancionar. É tipo passar de fase num jogo: são várias.' } },
+  PLP: { n: 'Projeto de Lei Complementar', e: '🧩', t: 'Lei que detalha algo que a Constituição mandou regulamentar. Precisa de mais votos: metade +1 de TODOS os deputados (257) e senadores (41).',
+         c: ['💡 Alguém propõe', '🏛️ Câmara (257 votos)', '🔁 Senado (41 votos)', '✍️ Presidente assina', '✅ Vira lei'],
+         q: { afirmacao: 'Um projeto de lei complementar precisa de mais votos do que um projeto de lei comum.', verdade: true, explica: 'Ele precisa da maioria de todos os parlamentares, não só de quem está presente na sessão.' } },
+  PEC: { n: 'Proposta de Emenda à Constituição', e: '📜', t: 'Muda a Constituição, a lei mais importante do país. É difícil: precisa de 3/5 dos votos (308 deputados e 49 senadores), duas vezes em cada Casa.',
+         c: ['💡 Alguém propõe', '🏛️ Câmara: 2 turnos', '🔁 Senado: 2 turnos', '📜 Congresso promulga', '✅ Vale'],
+         q: { afirmacao: 'Pra valer, uma PEC precisa da assinatura do Presidente.', verdade: false, explica: 'Quem promulga a PEC é o próprio Congresso. O Presidente nem pode vetar!' } },
+  MPV: { n: 'Medida Provisória', e: '⚡', t: 'O Presidente cria e ela já vale na hora. Mas é "provisória": o Congresso tem até 120 dias pra aprovar, senão ela perde a validade.',
+         c: ['⚡ Presidente publica', '⏱️ Já vale', '🏛️ Câmara vota', '🔁 Senado vota', '✅ Vira lei (ou cai)'],
+         q: { afirmacao: 'Medida provisória já vale antes de o Congresso votar.', verdade: true, explica: 'Vale desde que é publicada. Se o Congresso não aprovar em até 120 dias, ela cai.' } },
+  PDL: { n: 'Projeto de Decreto Legislativo', e: '✋', t: 'Decisão só do Congresso, sem passar pelo Presidente. Serve pra aprovar acordos com outros países ou derrubar decretos do governo que passaram do limite.',
+         c: ['💡 Alguém propõe', '🏛️ Câmara vota', '🔁 Senado vota', '📜 Congresso promulga', '✅ Vale'],
+         q: { afirmacao: 'O Congresso pode derrubar um decreto do Presidente.', verdade: true, explica: 'Se o decreto passar dos limites da lei, o Congresso pode sustar (cancelar) com um PDL.' } },
+  PRC: { n: 'Projeto de Resolução', e: '🏠', t: 'Mexe nas regras internas da própria Casa (como funciona a Câmara ou o Senado). Não passa pelo Presidente.', c: null,
+         q: { afirmacao: 'Projeto de resolução muda a vida de todo mundo, como uma lei.', verdade: false, explica: 'Ele vale pra dentro da Casa: regras, cargos, funcionamento. É o "regimento do condomínio".' } },
+  PLN: { n: 'Projeto de Lei do Orçamento', e: '💸', t: 'Mexe no Orçamento: a planilha de gastos do governo. É votado pelo Congresso Nacional (deputados e senadores juntos).', c: null,
+         q: { afirmacao: 'O governo pode gastar dinheiro que não está no Orçamento quando quiser.', verdade: false, explica: 'Gasto fora do previsto precisa de autorização do Congresso, muitas vezes por um PLN.' } },
+  REQ: { n: 'Requerimento', e: '🙋', t: 'É um pedido formal: votar algo com urgência, convidar um ministro, pedir informações… Não cria lei.', c: null,
+         q: { afirmacao: 'Requerimento aprovado vira lei.', verdade: false, explica: 'É só um pedido sobre o andamento dos trabalhos. Lei mesmo, não.' } },
+  GASTO: { n: 'Gasto público', e: '💸', t: 'Não é um projeto: é dinheiro público sendo gasto. Quem fiscaliza são os Tribunais de Contas, o Ministério Público e… você!', c: null,
+         q: { afirmacao: 'Qualquer pessoa pode pedir informações sobre um gasto público.', verdade: true, explica: 'É a Lei de Acesso à Informação: dinheiro público, informação pública. Dá pra pedir pela internet.' } },
+  LEI: { n: 'Lei', e: '✅', t: 'Já é lei: foi aprovada e sancionada (ou promulgada). Agora vale pra todo mundo.', c: null,
+         q: { afirmacao: 'Uma lei que já está valendo não pode mais ser mudada.', verdade: false, explica: 'Pode sim! Outra lei pode mudar ou revogar. E o STF pode derrubar se ela for contra a Constituição.' } },
+  DECRETO: { n: 'Decreto', e: '🖊️', t: 'Uma ordem assinada pelo Presidente (ou governador/prefeito) pra pôr uma lei em prática. Não passa pelo Congresso.', c: null,
+         q: { afirmacao: 'O Congresso pode derrubar um decreto do Presidente.', verdade: true, explica: 'Se o decreto passar dos limites da lei, o Congresso pode sustar (cancelar) com um decreto legislativo.' } },
+  LOCAL: { n: 'Proposta legislativa', e: '🏛️', t: 'Uma proposta apresentada numa casa legislativa. Pra valer, precisa ser aprovada em plenário e, se for lei, sancionada pelo Executivo.', c: null,
+         q: { afirmacao: 'Toda proposta apresentada acaba virando lei.', verdade: false, explica: 'A maioria nunca chega a ser votada! Por isso vale acompanhar e fazer barulho.' } }
+};
+const ALIAS_TIPO = { PLS: 'PL', PLC: 'PL', PLV: 'PL', MP: 'MPV', PDS: 'PDL', PDC: 'PDL', PRS: 'PRC', RIC: 'REQ', INC: 'REQ' };
+function tipoXp(sigla) {
+  const m = /^\s*(PLP|PLN|PLV|PLS|PLC|PL|PEC|MPV|MP|PDL|PDS|PDC|PRC|PRS|REQ|RIC|INC)\b/i.exec(sigla || '');
+  if (!m) return TIPO_XP.LOCAL;
+  const k = m[1].toUpperCase();
+  return TIPO_XP[ALIAS_TIPO[k] || k] || TIPO_XP.LOCAL;
+}
+const TEMA_XP = [
+  [/homenag|denomina|t[íi]tulo de|her[óo]is|cidad[ãa]o honor/i, '🏅'], [/dia nacional|semana nacional|m[êe]s nacional|calend[áa]rio/i, '📅'],
+  [/crian[çc]a|adolescen|infan/i, '🧒'], [/escola|educa[çc]|ensino|professor|universid|estudant/i, '🏫'], [/sa[úu]de|sus\b|m[ée]dic|hospital|vacina|doen[çc]/i, '🏥'],
+  [/imposto|tribut|al[íi]quota|isen[çc]|icms|ipi\b|irpf|renda/i, '💰'], [/cr[ée]dito|or[çc]ament|dota[çc]/i, '💸'], [/tr[âa]nsito|ve[íi]culo|motoris|cnh|rodovi/i, '🚗'],
+  [/mulher|viol[êe]ncia dom[ée]stica|feminic/i, '👩'], [/idos/i, '👵'], [/defici[êe]n|autis/i, '♿'], [/arma|muni[çc]/i, '🔫'],
+  [/ambient|florest|clima|polui|desmat/i, '🌳'], [/internet|digit|plataforma|big tech|rede social|dados pessoais|intelig[êe]ncia artificial/i, '📱'],
+  [/pol[íi]cia|crime|pena\b|penal|pris[ãa]o|reclus/i, '🚔'], [/sal[áa]rio|trabalh|emprego|clt/i, '👷'], [/aposentad|previd|inss/i, '👴'],
+  [/animal|animais|pet\b|c[ãa]es|gatos/i, '🐶'], [/elei[çc]|partido|voto|candidat/i, '🗳️'], [/agro|rural|agricult|pecu[áa]r/i, '🌾'],
+  [/energia|el[ée]tric|combust/i, '💡'], [/[áa]gua|saneamento|esgoto/i, '🚰'], [/transporte|[ôo]nibus|metr[ôo]/i, '🚌'], [/esport|futebol/i, '⚽'],
+  [/cultura|arte|m[úu]sica|cinema/i, '🎭'], [/acordo|tratado|conven[çc][ãa]o|rep[úu]blica d/i, '🌍'], [/consumid|compra|banco|juros|cr[ée]dito consign/i, '🛒'],
+  [/moradia|habita[çc]|aluguel/i, '🏠'], [/celular|iphone|smartphone/i, '📱']
+];
+const temaXp = t => (TEMA_XP.find(([r]) => r.test(t || '')) || [, '📜'])[1];
+const GLOSS_XP = [
+  [/e d[áa] outras provid[êe]ncias/i, '"E dá outras providências"', 'É o "etc." dos políticos 😄: avisa que o texto mexe em mais umas coisinhas.'],
+  [/\bart(igo)?s?\.?\s*\d/i, 'Artigo', 'Cada regra numerada de uma lei. Mexer num artigo é trocar uma regra específica.'],
+  [/\bincis/i, 'Inciso', 'Um subitem dentro de um artigo (aqueles I, II, III…).'],
+  [/§|par[áa]grafo/i, 'Parágrafo (§)', 'Um complemento ou exceção dentro de um artigo.'],
+  [/\bcaput\b/i, 'Caput', 'A "cabeça" do artigo: o texto principal, antes dos itens.'],
+  [/Poder Executivo/i, 'Poder Executivo', 'O governo: presidente, governador ou prefeito, com seus ministérios e secretarias.'],
+  [/lei complementar/i, 'Lei complementar', 'Lei que detalha a Constituição. Precisa de mais votos pra passar.'],
+  [/cr[ée]dito (extraordin|especial|suplement)/i, 'Crédito extra', 'Dinheiro a mais no Orçamento, fora do que estava planejado.'],
+  [/tribut/i, 'Tributo', 'Qualquer imposto, taxa ou contribuição que a gente paga ao governo.'],
+  [/al[íi]quota/i, 'Alíquota', 'A porcentagem do imposto. Alíquota de 10% = R$ 10 a cada R$ 100.'],
+  [/isen[çc]/i, 'Isenção', 'Quando alguém fica dispensado de pagar um imposto.'],
+  [/tipific/i, 'Tipificar', 'Escrever na lei que uma conduta é crime.'],
+  [/reclus[ãa]o|deten[çc][ãa]o/i, 'Reclusão / detenção', 'Tipos de prisão. Reclusão é a mais dura (pode começar no regime fechado).'],
+  [/\bUni[ãa]o\b/, 'União', 'O governo federal, lá de Brasília.'],
+  [/urg[êe]ncia/i, 'Urgência', 'Fura-fila: o projeto pula etapas e vai direto pro plenário.'],
+  [/substitutivo/i, 'Substitutivo', 'Uma versão nova do texto, reescrita pelo relator.'],
+  [/emenda(?! constitucional| à constitui)/i, 'Emenda', 'Uma mudança proposta no texto do projeto.'],
+  [/requerimento/i, 'Requerimento', 'Um pedido formal: "vamos votar isso antes", "queremos explicações do ministro"…'],
+  [/destaque/i, 'Destaque', 'Pedido pra votar um pedaço do texto separado do resto.'],
+  [/reda[çc][ãa]o final/i, 'Redação final', 'A revisão do texto aprovado, pra acertar a escrita.'],
+  [/san[çc][ãa]o|sancion/i, 'Sanção', 'Quando o Presidente assina e o projeto vira lei.'],
+  [/\bveto|vetad/i, 'Veto', 'Quando o Presidente diz "não" a tudo ou a um pedaço. O Congresso pode derrubar o veto.'],
+  [/promulg/i, 'Promulgação', 'O "carimbo final" que faz a lei ou a emenda começar a valer.'],
+  [/\bdecreto\b(?!-)/i, 'Decreto', 'Uma ordem assinada pelo presidente (ou governador/prefeito) pra pôr uma lei em prática.'],
+  [/vig[êe]ncia|em vigor/i, 'Entrar em vigor', 'Começar a valer de verdade.'],
+  [/\bFundeb\b/i, 'Fundeb', 'O fundo que paga boa parte das escolas públicas.'],
+  [/mun[íi]cípio/i, 'Município', 'A cidade (e a prefeitura dela).']
+];
+function glossXp(t) { return GLOSS_XP.filter(([r]) => r.test(t || '')).slice(0, 5).map(([, termo, significa]) => ({ termo, significa })); }
+
+// "de/em/por/a" + "o/a ..." do jeito que a gente fala
+function contrai(prep, frase) {
+  const art = /^(o|a|os|as)\s/i.exec(frase); if (!art) return `${prep} ${frase}`.trim();
+  const a = art[1].toLowerCase(), resto = frase.slice(art[0].length);
+  const map = { de: { o: 'do', a: 'da', os: 'dos', as: 'das' }, em: { o: 'no', a: 'na', os: 'nos', as: 'nas' }, por: { o: 'pelo', a: 'pela', os: 'pelos', as: 'pelas' }, a: { o: 'ao', a: 'à', os: 'aos', as: 'às' }, '': { o: 'o', a: 'a', os: 'os', as: 'as' } };
+  return `${(map[prep] || map[''])[a]} ${resto}`;
+}
+const PREP_DE = { a: '', 'à': 'a', da: 'de', do: 'de', na: 'em', no: 'em', pela: 'por', pelo: 'por', 'ao': 'a' };
+
+function traduzEmenta(ementa, sigla) {
+  let e = String(ementa || '').replace(/\s+/g, ' ').trim();
+  const leis = [];
+  // "a Lei nº 9.394, de 20 de dezembro de 1996, que estabelece ..." -> "a LDB (...)"
+  e = e.replace(/\b(?:(a|à|da|na|pela|do|no|pelo|ao)\s+)?(Decreto-Lei|Lei Complementar|Lei)\s+n[º°o.]*\s*([\d.]+)\s*,?\s*de\s+\d{1,2}[º°o]?\s+de\s+[a-zç]+\s+de\s+(\d{4})(\s*\([^)]{2,60}\))?(,\s+que\s+[^,;]{3,160},?)?/gi,
+    (all, prep, tipo, num, ano, paren, que) => {
+      const k = `${num.replace(/\./g, '')}/${ano}`, ap = APELIDO_LEI[k];
+      const nome = ap || `${/^decreto/i.test(tipo) ? 'o' : 'a'} ${tipo} ${num}/${ano}`;
+      leis.push(nome);
+      const p = prep ? PREP_DE[prep.toLowerCase()] : null;
+      const txt = p == null ? nome.replace(/^(o|a)\s/, '') : contrai(p, nome);
+      return txt + (ap ? (que && /,$/.test(que) ? ', ' : '') : (que || ''));
+    });
+  e = e.replace(/,?\s*e d[áa] outras provid[êe]ncias\.?/i, '.')
+    .replace(/o Poder Executivo/gi, 'o governo').replace(/Poder P[úu]blico/gi, 'governo')
+    .replace(/no [âa]mbito d([oa]s?)/gi, 'dentro d$1').replace(/para dispor sobre/gi, 'para tratar de')
+    .replace(/,\s*disp[õo]e sobre/gi, ', tratando de').replace(/a fim de/gi, 'para').replace(/mediante/gi, 'por meio de').replace(/nos termos d([oa]s?)/gi, 'conforme $1')
+    .replace(/\barts?\.\s*/gi, m => /s\./i.test(m) ? 'artigos ' : 'artigo ').replace(/§\s*/g, 'parágrafo ')
+    .replace(/Constitui[çc][ãa]o Federal/gi, 'Constituição').replace(/\.\.+$/, '.').trim();
+  if (e && !/[.!?]$/.test(e)) e += '.';
+  const tx = norm(ementa), lei = leis[0];
+  const para = (/\bpara\s+(.{8,150}?)(?:[.;]|,\s*e\s|$)/i.exec(e) || [])[1];
+  let frase;
+  if (/^(altera|acrescenta|inclui|modifica|da nova redacao|insere|revoga)\b/.test(tx) && (/constitui/.test(tx) || /^\s*PEC\b/i.test(sigla || ''))) frase = 'Quer mudar um pedaço da Constituição, a lei mais importante do país' + (para ? `, para ${para}` : '') + '.';
+  else if (/^(altera|acrescenta|inclui|modifica)\b/.test(tx)) frase = `Quer mexer ${lei ? contrai('em', lei) : 'numa lei que já existe'}${para ? `, para ${para}` : ''}.`;
+  else if (/^(denomina|da a denominacao)/.test(tx)) frase = 'É uma homenagem: dá nome a uma estrada, ponte, prédio ou obra pública. 🏷️';
+  else if (/^(confere|concede|declara|inscreve)\b/.test(tx) && /(titulo|heroi|patrono|patrimonio|capital nacional|honor)/.test(tx)) frase = 'É uma homenagem oficial: um título, um patrono ou um reconhecimento.';
+  else if (/^institui\b/.test(tx) && /(dia|semana|mes) (nacional|estadual|municipal)/.test(tx)) frase = 'Cria uma data comemorativa no calendário. 📅';
+  else if (/^abre\b.*credito/.test(tx)) frase = 'Libera dinheiro extra do Orçamento pro governo gastar. 💸';
+  else if (/^aprova o texto/.test(tx)) frase = 'Aprova um acordo do Brasil com outro(s) país(es). 🌍';
+  else if (/^susta\b/.test(tx)) frase = 'Quer derrubar uma decisão do governo (um decreto ou portaria). ✋';
+  else if (/^revoga\b/.test(tx)) frase = 'Quer apagar uma regra que existe hoje. 🧽';
+  else if (/^autoriza\b/.test(tx)) frase = 'Dá sinal verde pra alguém (geralmente o governo) fazer algo. 🟢';
+  else if (/^(veda|proibe)\b/.test(tx)) frase = 'Quer proibir uma coisa. 🚫';
+  else if (/(tipifica|aumenta a pena|agrava a pena|novo crime|torna crime)/.test(tx)) frase = 'Mexe nas punições: cria crime ou aumenta pena. ⚖️';
+  else if (/^(dispoe|dispõe) sobre\b/.test(tx)) frase = `Cria regras sobre ${e.replace(/^disp[õo]e sobre\s+/i, '').split(/[;,.]/)[0]}.`;
+  else if (/^(institui|cria)\b/.test(tx)) frase = `Cria ${e.replace(/^(institui|cria)\s+/i, '').split(/[;,.]/)[0]}.`;
+  else frase = e.split(/(?<=[.;])\s/)[0];
+  if (frase.length > 190) frase = frase.slice(0, 185).replace(/\s\S*$/, '') + '…';
+  // troca verbos difíceis no começo do texto completo
+  e = e.replace(/^Disp[õo]e sobre/i, 'Trata de').replace(/^Institui/i, 'Cria').replace(/^Altera/i, 'Muda').replace(/^Acrescenta/i, 'Acrescenta')
+    .replace(/^Estabelece/i, 'Define').replace(/^Revoga/i, 'Cancela').replace(/^Veda/i, 'Proíbe').replace(/^Susta/i, 'Derruba');
+  const fala = t => t.replace(/\b(de|em|por) (o|a|os|as) /gi, (m, p, a) => contrai(p.toLowerCase(), a.toLowerCase() + ' ').trim() + ' ').replace(/\s+([,.;])/g, '$1').replace(/\s{2,}/g, ' ');
+  return { emoji: temaXp(ementa), frase: fala(frase), o_que_muda: fala(e), palavras: glossXp(ementa) };
+}
+
+function xpData(o) { return esc(JSON.stringify({ c: o.c, s: o.s || '', k: o.k || '', e: String(o.e || '').slice(0, 1800), t: o.t || '', l: o.l || '' })); }
+const TIPO_PAUTA_XP = { pec: 'PEC', pl: 'PL', plp: 'PLP', mp: 'MPV', lei: 'LEI', decreto: 'DECRETO', gasto: 'GASTO' };
+const xpBtn = (o, big) => big
+  ? `<button type="button" class="xp-btn big" data-explica="${xpData(o)}"><span class="xp-ico">🧠</span> Explica pra mim <small>sem juridiquês</small></button>`
+  : `<span role="button" tabindex="0" class="xp-btn" data-explica="${xpData(o)}" title="Explica pra mim, sem juridiquês">🧠 Explica</span>`;
+const chaveVot = v => (v.proposicao_id && (v.casa === 'camara' || v.casa === 'senado')) ? `m:${v.casa}:${v.proposicao_id}` : `v:${v.id}`;
+
+const xpCache = {};
+async function openExplica(o) {
+  const tipo = TIPO_XP[o.k] || tipoXp(o.s);
+  const inst = traduzEmenta(o.e, o.s);
+  let r = xpCache[o.c] || null;
+  const sheet = openModal(`<div class="xp"><div class="xp-hero"><button class="x" aria-label="Fechar">×</button><div class="xp-in"></div></div><div class="xp-body"></div></div>`, 'sheet-xp');
+  const draw = (ai, pedido) => {
+    const d = ai || inst;
+    const cards = [
+      ['🤔', 'O que muda?', d.o_que_muda],
+      ai && ['😃', 'Quem ganha?', ai.quem_ganha],
+      ai && ['😬', 'Quem perde ou paga?', ai.quem_perde],
+      ai && ['🏠', 'Na sua vida', ai.na_sua_vida],
+      [tipo.e, `Que bicho é esse? ${tipo.n}`, tipo.t, tipo.c],
+      d.palavras?.length && ['📖', 'Palavras difíceis', null, null, d.palavras]
+    ].filter(Boolean);
+    const quiz = ai?.quiz || tipo.q;
+    $('.xp-in', sheet).innerHTML = `<div class="xp-emoji">${esc(d.emoji || '📜')}</div>
+      <small class="pop-kick">🧠 Explica pra mim${o.s ? ' · ' + esc(o.s) : ''}</small>
+      <p class="xp-na">Na real:</p><h3 class="xp-frase" aria-live="polite"></h3>
+      <span class="xp-tag">${ai ? '🤖 Explicado por IA' : '⚡ Tradução automática'}</span>`;
+    const h = $('.xp-frase', sheet), txt = d.frase || '';
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) h.textContent = txt;
+    else { let k = 0; const tick = () => { if (!h.isConnected) return; h.textContent = txt.slice(0, k += 2); if (k < txt.length) setTimeout(tick, 16); }; tick(); }
+    $('.xp-body', sheet).innerHTML = `
+      ${pedido ? `<div class="xp-note">⏳ Pedimos uma explicação caprichada pra nossa IA (quem ganha, quem perde, exemplo do dia a dia). Fica pronta em alguns minutos: volte depois!</div>` : ''}
+      <p class="xp-hint">Toque nas cartas pra descobrir 👇</p>
+      <div class="xp-cards">${cards.map(([e, t, body, trilha, pal], i) => `<button type="button" class="xp-card${i === 0 ? ' open' : ''}" aria-expanded="${i === 0}">
+          <span class="xp-ch"><b>${esc(e)}</b>${esc(t)}<i>＋</i></span>
+          <span class="xp-cb">${body ? `<span>${esc(body)}</span>` : ''}
+            ${trilha ? `<span class="xp-trilha">${trilha.map(s => `<em>${esc(s)}</em>`).join('<s>→</s>')}</span>` : ''}
+            ${pal ? `<span class="xp-pal">${pal.map(p => `<span><b>${esc(p.termo)}</b> ${esc(p.significa)}</span>`).join('')}</span>` : ''}</span>
+        </button>`).join('')}</div>
+      <div class="xp-quiz"><small class="pop-kick">🎯 Verdade ou mito?</small><p>${esc(quiz.afirmacao)}</p>
+        <div class="row"><button class="btn btn-ghost" data-q="1">✅ Verdade</button><button class="btn btn-ghost" data-q="0">❌ Mito</button></div><div class="xp-qr" aria-live="polite"></div></div>
+      ${o.t ? '<div id="xpThermo"></div>' : ''}
+      <details class="xp-orig"><summary>📄 Ver o texto oficial (com juridiquês)</summary><p>${esc(o.e || 'Sem texto oficial.')}</p></details>
+      <div class="row xp-acts"><button class="btn btn-yellow" id="xpShare">${ICON.share} Mandar essa explicação</button>${o.l && !location.hash.startsWith(o.l) ? `<a class="btn btn-ghost" href="${esc(o.l)}">Ver o projeto →</a>` : ''}</div>
+      <p class="xp-aviso">${ai ? 'Resumo simplificado feito por inteligência artificial a partir do texto oficial. Pode ter erros: na dúvida, confira o texto oficial.' : 'Tradução automática do texto oficial, feita por regras simples. Na dúvida, confira o texto oficial.'}</p>`;
+    $$('.xp-card', sheet).forEach(c => c.onclick = () => { const on = c.classList.toggle('open'); c.setAttribute('aria-expanded', on); });
+    $$('[data-q]', sheet).forEach(b => b.onclick = () => {
+      const ok = (b.dataset.q === '1') === !!quiz.verdade;
+      $$('[data-q]', sheet).forEach(x => { x.disabled = true; x.classList.toggle('btn-dark', x === b); });
+      $('.xp-qr', sheet).innerHTML = `<div class="xp-res ${ok ? 'ok' : 'no'}"><b>${ok ? '🎉 Acertou!' : '😅 Quase!'} É ${quiz.verdade ? 'VERDADE' : 'MITO'}.</b> ${esc(quiz.explica)}</div>`;
+      if (ok) { const f = document.createElement('div'); f.className = 'xp-confete'; f.innerHTML = '🎉✨🎊⭐🎉'.split('').filter(c => c.trim()).map((c, i) => `<i style="--i:${i}">${c}</i>`).join(''); $('.xp-quiz', sheet).appendChild(f); setTimeout(() => f.remove(), 1400); }
+    });
+    if (o.t) mountThermo($('#xpThermo', sheet), o.t, `${o.s} — ${String(o.e || '').slice(0, 100)}`, 'E aí, você apoia essa ideia?');
+    $('#xpShare', sheet).onclick = () => openShare(o.l || location.hash, `${o.s}: ${d.frase}`, `🧠 Entenda em 10 segundos${o.s ? ': ' + o.s : ''}`,
+      { resumo: `${d.frase} ${d.o_que_muda || ''}`.slice(0, 400), card: { kicker: `🧠 Explica pra mim${o.s ? ' · ' + o.s : ''}`, title: d.frase, body: d.o_que_muda || '', foot: '😎 Política sem juridiquês' } });
+    $$('a[href^="#/"]', sheet).forEach(a => a.addEventListener('click', () => closeModal()));
+  };
+  draw(r, false);
+  if (r || !sb || !o.c) return;
+  try {
+    const { data } = await withTimeout(sb.from('resumos').select('*').eq('chave', o.c).maybeSingle(), 6000);
+    if (!sheet.isConnected) return;
+    if (data) { xpCache[o.c] = data; draw(data, false); return; }
+    const { error } = await withTimeout(sb.from('resumo_pedidos').insert({ chave: o.c }), 6000);
+    if (sheet.isConnected && (!error || error.code === '23505')) $('.xp-body', sheet).insertAdjacentHTML('afterbegin', `<div class="xp-note">⏳ Pedimos uma explicação caprichada pra nossa IA (quem ganha, quem perde, exemplo do dia a dia). Fica pronta em alguns minutos: volte depois!</div>`);
+  } catch {}
+}
+// funciona até dentro dos cartões-link (não abre o link, abre a explicação)
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-explica]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  try { openExplica(JSON.parse(b.dataset.explica)); } catch {}
+}, true);
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('span[data-explica]')) { e.preventDefault(); e.stopPropagation(); e.target.click(); }
+}, true);
 
 /* =========================================================
    Tutorial: como funciona a política (botão amarelo na borda)
