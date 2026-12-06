@@ -311,7 +311,8 @@ let isAdmin = false;
 async function loadProfile() {
   profile = null; isAdmin = false;
   if (sb && session) sb.rpc('is_admin').then(({ data }) => { isAdmin = !!data; }).catch(() => {});
-  if (!sb || !session) return;
+  if (!sb || !session) { meuOficial = null; return; }
+  loadMeuOficial();
   const { data } = await sb.from('profiles').select('display_name,uf,resumo_semanal').eq('id', session.user.id).maybeSingle();
   profile = data || { display_name: session.user.user_metadata?.display_name || session.user.email.split('@')[0] };
 }
@@ -623,17 +624,27 @@ const SVG = {
   tg: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M21.5 3.5 2.8 10.7c-1.3.5-1.3 1.2-.2 1.5l4.8 1.5 1.8 5.6c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8l3.3-15.4c.3-1.3-.5-1.9-1.4-1.5Zm-4 3.6-8.6 7.8-.3 3.6-1.6-5 10.2-6.4c.5-.3.9 0 .3 0Z"/></svg>',
   more: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm6 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"/></svg>'
 };
-async function openShare(path, title, hook) {
+async function openShare(path, title, hook, extra = {}) {
   const sheet = openModal(`
     <div class="sheet-h"><h3>Espalha isso! 📣</h3><button class="x" aria-label="Fechar">×</button></div>
     <div class="sheet-b">
       <p class="muted" style="margin:0 0 12px">${esc(title)}</p>
       <div class="share-url"><input id="sUrl" readonly value="gerando link curto…" aria-label="Link curto"><button class="btn btn-dark btn-sm" id="sCopy" disabled>Copiar</button></div>
+      <button class="btn btn-yellow share-card" id="sCard">📸 Compartilhar com imagem <small>WhatsApp, Instagram, Facebook</small></button>
       <div class="share-grid" id="sGrid"></div>
     </div>`);
+  const card = extra.card || { kicker: '👀 Fiscalize', title, body: extra.resumo || '', foot: hook ? hook.replace(title, '').replace(/[:\s—-]+$/, '') : '' };
   const url = await shortUrl(path);
   if (modal.hidden || !sheet.isConnected) return;
-  const text = `${hook || '👀 O que estão fazendo?'}\n${title}\n`;
+  const resumo = extra.resumo ? String(extra.resumo).replace(/\s+/g, ' ').trim() : '';
+  const text = `${hook || '👀 O que estão fazendo?'}\n${hook && hook.includes(title) ? '' : title + '\n'}${resumo ? (resumo.length > 220 ? resumo.slice(0, 220) + '…' : resumo) + '\n' : ''}`;
+  $('#sCard', sheet).onclick = async () => {
+    const b = $('#sCard', sheet); b.disabled = true;
+    const r = await shareCardFile(card, text.trim(), url).catch(() => 'erro');
+    b.disabled = false;
+    if (r === 'download') { navigator.clipboard?.writeText(url).catch(() => {}); toast('Imagem baixada e link copiado! Poste no Story/Status e cole o link 📸', 5000); }
+    if (r === 'erro') toast('Não consegui criar a imagem agora.');
+  };
   const enc = encodeURIComponent;
   $('#sUrl', sheet).value = url;
   const copy = async (msg = 'Link copiado! ✂️') => {
@@ -650,10 +661,10 @@ async function openShare(path, title, hook) {
     <a class="sbtn s-tg hide-m" target="_blank" rel="noopener" href="https://t.me/share/url?url=${enc(url)}&text=${enc(text)}">${SVG.tg}Telegram</a>
     ${navigator.share ? `<button class="sbtn s-more" id="sMore">${SVG.more}Mais</button>` : ''}`;
   $('#sIg', sheet).onclick = async () => {
-    if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
-      try { await navigator.share({ title, text, url }); return; } catch {}
-    }
-    await copy('Link copiado! Cole no Story (figurinha "Link"), na bio ou na DM do Instagram 📸');
+    navigator.clipboard?.writeText(url).catch(() => {});
+    const r = await shareCardFile(card, text.trim(), url).catch(() => 'erro');
+    if (r === 'download') toast('Imagem baixada e link copiado! No Instagram, poste a imagem e use a figurinha "Link" 📸', 5000);
+    if (r === 'erro') await copy('Link copiado! Cole no Story (figurinha "Link") ou na DM do Instagram 📸');
   };
   const more = $('#sMore', sheet);
   if (more) more.onclick = () => navigator.share({ title, text, url }).catch(() => {});
@@ -827,8 +838,8 @@ async function mountPromessas(el, p, target) {
 }
 
 /* ---------- Denúncia ---------- */
-function openReport(commentId) {
-  const sheet = openModal(`<div class="sheet-h"><h3>Denunciar comentário 🚩</h3><button class="x" aria-label="Fechar">×</button></div>
+function openReport(commentId, cobrancaId) {
+  const sheet = openModal(`<div class="sheet-h"><h3>Denunciar ${cobrancaId ? 'cobrança' : 'comentário'} 🚩</h3><button class="x" aria-label="Fechar">×</button></div>
     <form class="sheet-b" id="repForm">
       <p class="muted" style="margin:0 0 12px">A moderação analisa e remove o que fere as regras. Discordar não é motivo de denúncia 😉</p>
       <div class="radios">${[['ofensa', 'Ofensa ou ataque pessoal'], ['odio', 'Discurso de ódio ou discriminação'], ['fake', 'Desinformação / fake news'], ['spam', 'Spam ou propaganda'], ['dados_pessoais', 'Expõe dados pessoais de alguém'], ['outro', 'Outro motivo']]
@@ -838,9 +849,9 @@ function openReport(commentId) {
   $('#repForm', sheet).onsubmit = async e => {
     e.preventDefault();
     const motivo = $('input[name=mot]:checked', sheet).value, detalhe = $('#repD').value.trim() || null;
-    const { error } = await sb.from('denuncias').insert({ comment_id: commentId, motivo, detalhe, user_id: session.user.id });
+    const { error } = await sb.from('denuncias').insert({ comment_id: commentId || null, cobranca_id: cobrancaId || null, motivo, detalhe, user_id: session.user.id });
     if (error && !/duplicate|unique/i.test(error.message)) return $('#repErr').textContent = 'Não foi possível enviar agora.';
-    closeModal(); uiAlert({ icon: '🛡️', title: 'Denúncia recebida', text: 'Obrigado! A moderação vai analisar esse comentário.' });
+    closeModal(); uiAlert({ icon: '🛡️', title: 'Denúncia recebida', text: `Obrigado! A moderação vai analisar ${cobrancaId ? 'essa cobrança' : 'esse comentário'}.` });
   };
 }
 
@@ -971,16 +982,23 @@ async function mountThermo(el, target, label, question) {
 }
 
 /* ---------- Comentários ---------- */
-async function mountComments(el, target, label) {
+async function mountComments(el, target, label, opts = {}) {
   if (!sb) { el.innerHTML = `<div class="card pad empty">Comentários indisponíveis no momento.</div>`; return; }
-  let rows = [], replyTo = null;
+  let rows = [], replyTo = null, ofs = {}, podeFixar = false, comFixado = true;
+  const pageLink = targetLink(target) || location.hash;
   const load = async () => {
     try {
-      const { data, error } = await withTimeout(sb.from('comments')
-        .select('id,body,created_at,parent_id,user_id,profiles!comments_user_id_fkey(display_name,uf),comment_likes(user_id)')
-        .eq('target', target).order('created_at', { ascending: false }).limit(300), 8000);
+      const cols = 'id,body,created_at,parent_id,user_id,profiles!comments_user_id_fkey(display_name,uf),comment_likes(user_id)';
+      const q = c => withTimeout(sb.from('comments').select(c).eq('target', target).order('created_at', { ascending: false }).limit(300), 8000);
+      let { data, error } = await q(comFixado ? cols + ',fixado_em' : cols);
+      if (error && comFixado && /fixado_em/.test(error.message || '')) { comFixado = false; ({ data, error } = await q(cols)); }  // banco ainda sem a migração 005
       if (error) throw error;
       rows = data || [];
+      const ids = rows.map(r => r.user_id);
+      [ofs, podeFixar] = await Promise.all([
+        oficiaisDe(ids),
+        session && comFixado ? sb.rpc('pode_fixar', { p_target: target }).then(r => !!r.data).catch(() => false) : false
+      ]);
     } catch (e) {
       el.innerHTML = `<div class="card pad comments"><h3>💬 O que o povo está dizendo</h3><div class="empty">Não foi possível carregar os comentários agora.</div></div>`;
       return;
@@ -992,22 +1010,27 @@ async function mountComments(el, target, label) {
     const likes = c.comment_likes?.length || 0;
     const liked = session && c.comment_likes?.some(l => l.user_id === session.user.id);
     const mine = session && c.user_id === session.user.id;
-    return `<div class="cmt" data-id="${c.id}">
-      <span class="avatar">${esc(initials(n))}</span>
+    const of = ofs[c.user_id];
+    return `<div class="cmt ${of ? 'oficial' : ''} ${c.fixado_em ? 'fixado' : ''}" data-id="${c.id}">
+      <span class="avatar">${of ? '✔' : esc(initials(n))}</span>
       <div class="cmt-b">
-        <div class="cmt-h"><b>${esc(n)}</b>${c.profiles?.uf ? `<span class="badge">${esc(c.profiles.uf)}</span>` : ''}<small>${esc(ago(c.created_at))}</small></div>
+        ${c.fixado_em ? '<div class="pin-l">📌 Fixado</div>' : ''}
+        <div class="cmt-h"><b>${esc(n)}</b>${seloOficial(of)}${c.profiles?.uf && !of ? `<span class="badge">${esc(c.profiles.uf)}</span>` : ''}<small>${esc(ago(c.created_at))}</small></div>
         <div class="cmt-t">${esc(c.body)}</div>
         <div class="cmt-a">
           <button data-like class="${liked ? 'on' : ''}">${ICON.heart} ${likes || ''} Curtir</button>
           ${c.parent_id ? '' : '<button data-reply>↩ Responder</button>'}
+          <button data-share title="Compartilhar este comentário">📣 Espalhar</button>
+          ${podeFixar && !c.parent_id ? `<button data-pin>${c.fixado_em ? '📌 Desafixar' : '📌 Fixar'}</button>` : ''}
           ${mine || isAdmin ? '<button data-del>Apagar</button>' : ''}
           ${mine ? '' : '<button data-report title="Denunciar comentário">🚩 Denunciar</button>'}
         </div>
         ${replyTo === c.id ? `<form class="reply-box composer" data-reply-form><textarea class="input" maxlength="1000" placeholder="Responder a ${esc(n)}…" required></textarea><div class="row"><small></small><span class="row"><button type="button" class="btn btn-ghost btn-sm" data-cancel>Cancelar</button><button class="btn btn-dark btn-sm">Responder</button></span></div></form>` : ''}
       </div></div>`;
   };
+  const mine = c => session && c.user_id === session.user.id;
   const draw = () => {
-    const top = rows.filter(r => !r.parent_id);
+    const top = rows.filter(r => !r.parent_id).sort((a, b) => (b.fixado_em ? 1 : 0) - (a.fixado_em ? 1 : 0) || (b.fixado_em || '').localeCompare(a.fixado_em || ''));
     const kids = id => rows.filter(r => r.parent_id === id).sort((a, b) => a.created_at.localeCompare(b.created_at));
     const name = profile?.display_name || '';
     el.innerHTML = `<div class="card pad comments" id="comentarios">
@@ -1051,6 +1074,17 @@ async function mountComments(el, target, label) {
       b('data-reply') && (b('data-reply').onclick = () => {
         if (!requireAuth('Cadastre-se para responder outras pessoas.')) return;
         replyTo = id; draw(); $(`.cmt[data-id="${id}"] textarea`, el)?.focus();
+      });
+      b('data-share') && (b('data-share').onclick = () => {
+        const c = rows.find(r => r.id === id), n = c.profiles?.display_name || 'Cidadão', of = ofs[c.user_id];
+        const card = { ...(opts.card || {}), kicker: opts.card?.kicker || 'Comentário', title: opts.card?.title || label, body: c.body, author: of ? `${n} (${of.cargo}, perfil oficial)` : n, foot: '💬 E você, o que acha? Comente também' };
+        openShare(pageLink, label, `💬 ${mine(c) ? 'Comentei' : n + ' comentou'} sobre: ${label}`, { resumo: `“${c.body}”`, card });
+      });
+      b('data-pin') && (b('data-pin').onclick = async () => {
+        const c = rows.find(r => r.id === id);
+        const { error } = await sb.rpc('fixar_comentario', { p_id: id, p_fixar: !c.fixado_em });
+        if (error) return toast(error.message);
+        toast(c.fixado_em ? 'Comentário desafixado.' : 'Comentário fixado no topo 📌'); load();
       });
       b('data-report') && (b('data-report').onclick = () => {
         if (!requireAuth('Entre para denunciar comentários abusivos.')) return;
@@ -1098,12 +1132,18 @@ const routes = [
   [/^#\/bem-vindo$/, viewBemVindo],
   [/^#\/votacoes(?:\/([A-Z]{2}))?$/, viewVotacoes],
   [/^#\/v\/(camara|senado|assembleia)\/([\w-]+)(?:\/([A-Z]{2}))?$/, viewVotacao],
-  [/^#\/admin(?:\/(destaques|promessas|denuncias|ocorrencias|pedidos))?$/, viewAdmin],
+  [/^#\/admin(?:\/(destaques|pautas|cobrancas|verificacoes|contatos|promessas|denuncias|ocorrencias|pedidos))?$/, viewAdmin],
   [/^#\/(termos|privacidade)$/, viewLegal],
   [/^#\/correcao(?:\/([pmv])\/(camara|senado|local|assembleia)\/([\w-]+))?$/, viewCorrecao],
   [/^#\/p\/(senado|camara|local)\/([\w-]+)$/, viewParl],
   [/^#\/m\/(senado|camara|local)\/([\w-]+)$/, viewMateria],
-  [/^#\/sobre$/, viewSobre]
+  [/^#\/sobre$/, viewSobre],
+  [/^#\/pautas$/, viewPautas],
+  [/^#\/pauta\/([0-9a-f-]{36})$/, viewPauta],
+  [/^#\/cobre(?:\/([A-Z]{2}))?(?:\/(\d{7}))?$/, viewCobre],
+  [/^#\/cobrar$/, viewNovaCobranca],
+  [/^#\/cobranca\/([0-9a-f-]{36})$/, viewCobranca],
+  [/^#\/verificacao(?:\/(senado|camara|local)\/([\w-]+))?$/, viewVerificacao]
 ];
 let renderSeq = 0;
 async function router() {
@@ -1150,6 +1190,7 @@ async function viewHome(seq) {
       <div class="tiles" id="tiles">${tiles}</div>
     </div>
   </div></section>
+  <section class="section" style="padding-bottom:0"><div class="wrap" id="homeExtra"></div></section>
 
   <section class="section"><div class="wrap">
     <div class="sec-h"><div><h2>Acabou de chegar no Congresso</h2><p>Projetos de lei, PECs e MPs apresentados agora. Atualiza sozinho a cada 2 minutos.</p></div>
@@ -1185,6 +1226,7 @@ async function viewHome(seq) {
   loadFeed();
   const iv = setInterval(loadFeed, 120000); onLeave(() => clearInterval(iv));
   loadTrending(seq);
+  homeExtras(seq);
   if (sb) withTimeout(sb.from('votacoes').select('id,casa,data,proposicao_id,proposicao_sigla,ementa,descricao,resultado,aprovada,sim,nao').order('data', { ascending: false }).limit(6), 8000)
     .then(({ data }) => {
       if (stale(seq) || !data?.length) return;
@@ -1200,7 +1242,7 @@ async function loadTrending(seq) {
     const { data, error } = await withTimeout(sb.from('trending').select('*'), 6000);
     if (error || stale(seq) || !data?.length) return;
     $('#trending').innerHTML = `<div class="card"><div class="pad" style="padding-bottom:6px"><h3 style="font-size:18px">🔥 Mais comentados da semana</h3></div>
-      ${data.map((t, i) => { const [k, casa, id] = t.target.split(':'); return `<a class="trend" href="#/${k}/${casa}/${id}"><span class="pos">${i + 1}</span><span>${esc(t.label || t.target)}</span><span class="badge">${t.total} 💬</span></a>`; }).join('')}</div>`;
+      ${data.map((t, i) => { return `<a class="trend" href="${targetLink(t.target)}"><span class="pos">${i + 1}</span><span>${esc(t.label || t.target)}</span><span class="badge">${t.total} 💬</span></a>`; }).join('')}</div>`;
   } catch {}
 }
 
@@ -1286,6 +1328,7 @@ async function viewState(seq, uf, tab = 'senado', munId) {
   const res = $('#cityRes');
   res.innerHTML = `<div class="sec-h"><div><h2>🏛️ Prefeitura de ${esc(cn)}</h2><p>Eleitos em 2024 · mandato 2025–2028</p></div>
       <button class="chip" id="shareCity">${ICON.share} Compartilhar</button></div>
+    <a class="cob-banner card" href="#/cobre/${uf}/${munId}" style="text-decoration:none"><div><h2>📣 Cobre a prefeitura de ${esc(cn)}</h2><p>Veja as cobranças da cidade, a nota da prefeitura e faça a sua com foto.</p></div><span class="btn btn-yellow">Ver cobranças →</span></a>
     <div id="pref"></div>
     <div class="sec-h mt"><div><h2>🪑 Câmara Municipal</h2><p>Vereadores eleitos em 2024</p></div></div>
     <div id="vers"></div>
@@ -1334,7 +1377,7 @@ async function viewParl(seq, casa, id) {
       </div>
       <aside class="side"><div id="thermo"></div><div id="ficha"></div><div id="patri"></div><div id="stats"></div></aside>
     </div></div>`;
-  $('#shareP').onclick = () => openShare(`#/p/${casa}/${id}`, label, `👀 Você sabe o que ${p.nome} está fazendo com o seu voto?`);
+  $('#shareP').onclick = () => openShare(`#/p/${casa}/${id}`, label, `👀 Você sabe o que ${p.nome} está fazendo com o seu voto?`, { resumo: `${p.cargo} · ${p.partido || 'sem partido'}-${p.uf}. Projetos, votos, gastos e ficha.`, card: { kicker: `${p.cargo} · ${p.partido || ''}-${p.uf}`, title: p.nome, body: 'Projetos, votos, gastos, patrimônio e ficha: tudo num lugar só.', foot: '👀 Você sabe o que está fazendo com o seu voto?' } });
   mountFav($('#favP'), target, label);
   mountThermo($('#thermo'), target, label, `Você aprova a atuação de ${p.nome}?`);
   mountFicha($('#ficha'), p, target);
@@ -1342,6 +1385,11 @@ async function viewParl(seq, casa, id) {
   if (casa !== 'local') tseDe(p).then(t => { if (t?.reeleito2026 && !stale(seq)) $('.profile .meta')?.insertAdjacentHTML('beforeend', '<span class="badge yellow">🗳️ Reeleito(a) em 2026</span>'); });
   mountPromessas($('#prom'), p, target);
   mountComments($('#cmts'), target, label);
+  if (sb) withTimeout(sb.from('oficiais').select('user_id').eq('casa', casa).eq('parl_id', String(id)).maybeSingle(), 6000).then(({ data }) => {
+    if (stale(seq)) return;
+    $('.profile .meta')?.insertAdjacentHTML('beforeend', data ? '<span class="badge oficial">✔ Perfil oficial: responde por aqui</span>'
+      : `<a class="badge" href="#/verificacao/${casa}/${id}" title="É você? Peça o selo de perfil oficial">É você? Verifique</a>`);
+  }).catch(() => {});
 
   let props = null;
   const showProps = async () => {
@@ -1469,7 +1517,7 @@ async function viewMateria(seq, casa, id) {
         <button class="btn btn-dark" style="width:100%" id="shareM2">${ICON.share} Gerar link curto</button></div>
       </aside>
     </div></div>`;
-  const sh = () => openShare(`#/m/${casa}/${id}`, label, `👀 Olha o que estão fazendo: ${m.sigla}`);
+  const sh = () => openShare(`#/m/${casa}/${id}`, label, `👀 Olha o que estão fazendo: ${m.sigla}`, { resumo: m.ementa || '', card: { kicker: `📜 ${m.sigla}${m.situacao ? ' · ' + m.situacao : ''}`, title: m.sigla, body: m.ementa || '', foot: '🌡️ Você apoia? Vote e comente' } });
   $('#shareM').onclick = sh; $('#shareM2').onclick = sh;
   mountFav($('#favM'), target, label);
   mountVotacoes($('#votac'), casa, id);
@@ -1514,7 +1562,7 @@ async function viewPerfil(seq, tab = 'favoritos') {
     sb.from('reactions').select('target', { count: 'exact', head: true }).eq('user_id', uid)
   ]).then(([f, c, r]) => { if (!stale(seq)) $('#pStats').innerHTML = `<span class="badge">⭐ ${f.count || 0} favoritos</span><span class="badge">💬 ${c.count || 0} comentários</span><span class="badge">🌡️ ${r.count || 0} votos</span>`; }).catch(() => {});
   const pane = $('#pPane');
-  const route = t => { const [k, casa, id] = t.split(':'); return `#/${k}/${casa}/${id}`; };
+  const route = t => targetLink(t) || '#/';
   if (tab === 'favoritos') {
     pane.innerHTML = `<div class="feed">${skItems(3)}</div>`;
     const { data, error } = await sb.from('favoritos').select('*').order('created_at', { ascending: false });
@@ -1652,7 +1700,7 @@ function viewBemVindo() {
 const PED = { correcao: 'Correção', resposta: 'Direito de resposta', remocao: 'Remoção', privacidade: 'Privacidade (LGPD)', outro: 'Outro' };
 const MOT = { ofensa: 'Ofensa', odio: 'Discurso de ódio', fake: 'Desinformação', spam: 'Spam', dados_pessoais: 'Dados pessoais', outro: 'Outro' };
 const targetFromText = t => { const m = String(t || '').match(/#?\/?(p|m|v)\/(camara|senado|local|assembleia)\/([\w-]+)/) || String(t || '').match(/^(p|m|v):(camara|senado|local|assembleia):([\w-]+)$/); return m ? `${m[1]}:${m[2]}:${m[3]}` : null; };
-const targetLink = t => { const [k, c, i] = String(t || '').split(':'); return k && c && i ? `#/${k}/${c}/${i}` : null; };
+const targetLink = t => { const [k, c, i] = String(t || '').split(':'); if (!(k && c && i)) return null; return k === 'a' ? `#/pauta/${i}` : k === 'c' ? `#/cobranca/${i}` : `#/${k}/${c}/${i}`; };
 async function viewAdmin(seq, tab = 'destaques') {
   setTitle('Moderação');
   if (!session) { app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🛡️</div><h3>Área da moderação</h3><p>Entre com uma conta de moderação para continuar.</p><button class="btn btn-dark" data-login>Entrar</button></div></div>`; $('[data-login]').onclick = () => openAuth('Entre com sua conta de moderação.'); return; }
@@ -1660,17 +1708,23 @@ async function viewAdmin(seq, tab = 'destaques') {
   if (stale(seq)) return;
   if (!ok) { app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🛡️</div><h3>Área da moderação</h3><p>Sua conta não tem acesso. Peça para um administrador te adicionar.</p></div></div>`; return; }
   app.innerHTML = `<div class="wrap"><nav class="crumbs"><a href="#/">Início</a> / <span>Moderação</span></nav>
-    <div class="sec-h"><div><h2>🛡️ Moderação</h2><p>Aprove promessas, trate denúncias, registre ocorrências e responda pedidos.</p></div></div>
-    <div class="tabs">${[['destaques', '🔥 Destaques'], ['promessas', '📜 Promessas'], ['denuncias', '🚩 Denúncias'], ['ocorrencias', '⚖️ Ocorrências'], ['pedidos', '✉️ Pedidos']].map(([k, v]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/admin/${k}">${v}<span class="n" data-an="${k}"></span></a>`).join('')}</div>
+    <div class="sec-h"><div><h2>🛡️ Moderação</h2><p>Pautas, cobranças, perfis oficiais, promessas, denúncias e pedidos.</p></div></div>
+    <div class="tabs">${[['destaques', '🔥 Destaques'], ['pautas', '📰 Pautas'], ['cobrancas', '📣 Cobranças'], ['verificacoes', '🏛️ Perfis oficiais'], ['contatos', '✉️ E-mails das prefeituras'], ['promessas', '📜 Promessas'], ['denuncias', '🚩 Denúncias'], ['ocorrencias', '⚖️ Ocorrências'], ['pedidos', '✉️ Pedidos']].map(([k, v]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/admin/${k}">${v}<span class="n" data-an="${k}"></span></a>`).join('')}</div>
     <div id="aPane"><div class="sk" style="height:200px;border-radius:18px"></div></div></div>`;
   const pane = $('#aPane');
   Promise.all([
     sb.from('promessas').select('id', { count: 'exact', head: true }).eq('aprovada', false),
     sb.from('denuncias').select('id', { count: 'exact', head: true }).eq('resolvida', false),
-    sb.from('pedidos').select('id', { count: 'exact', head: true }).eq('status', 'aberto')
-  ]).then(([a, b, c]) => { if (stale(seq)) return; $('[data-an=promessas]').textContent = a.count || ''; $('[data-an=denuncias]').textContent = b.count || ''; $('[data-an=pedidos]').textContent = c.count || ''; }).catch(() => {});
+    sb.from('pedidos').select('id', { count: 'exact', head: true }).eq('status', 'aberto'),
+    sb.from('politicos_verificados').select('user_id', { count: 'exact', head: true }).eq('status', 'pendente'),
+    sb.from('denuncias').select('id', { count: 'exact', head: true }).eq('resolvida', false).not('cobranca_id', 'is', null)
+  ]).then(([a, b, c, d, e]) => { if (stale(seq)) return; $('[data-an=promessas]').textContent = a.count || ''; $('[data-an=denuncias]').textContent = b.count || ''; $('[data-an=pedidos]').textContent = c.count || ''; $('[data-an=verificacoes]').textContent = d.count || ''; $('[data-an=cobrancas]').textContent = e.count || ''; }).catch(() => {});
   const reload = () => router();
   if (tab === 'destaques') return adminDestaques(seq, pane);
+  if (tab === 'pautas') return adminPautas(seq, pane);
+  if (tab === 'cobrancas') return adminCobrancas(seq, pane);
+  if (tab === 'verificacoes') return adminVerificacoes(seq, pane);
+  if (tab === 'contatos') return adminContatos(seq, pane);
 
   if (tab === 'promessas') {
     const { data } = await sb.from('promessas').select('*').order('aprovada').order('created_at', { ascending: false }).limit(200);
@@ -1936,7 +1990,13 @@ async function viewVotacao(seq, casa, idPart, ufArg) {
   const pick = u => { uf = u; history.replaceState(null, '', votLink(vid, uf)); drawWho(); };
   $$('.vtile').forEach(t => t.onclick = () => pick(porUf[t.dataset.vuf] ? (uf === t.dataset.vuf ? '' : t.dataset.vuf) : (toast(`Ninguém de ${UF[t.dataset.vuf].nome} votou nesta.`), uf)));
   $('#vsUf') && ($('#vsUf').onchange = e => pick(e.target.value));
-  $('#shareV').onclick = () => openShare(votLink(vid, uf), titulo, `🗳️ Veja como ${uf ? `os políticos de ${UF[uf].nome}` : 'cada político'} votou: ${titulo}`);
+  $('#shareV').onclick = () => {
+    const b = uf && porUf[uf] ? porUf[uf] : null, ns = b ? b.sim : v.sim, nn = b ? b.nao : v.nao;
+    const placar = `${uf ? `Bancada ${prepUF(uf, 'de')}` : 'Placar'}: ${ns} SIM × ${nn} NÃO`;
+    openShare(votLink(vid, uf), titulo, `🗳️ Veja como ${uf ? `os políticos ${prepUF(uf, 'de')}` : 'cada político'} votou: ${titulo}`,
+      { resumo: `${placar}. ${v.ementa || v.descricao || ''}`, card: { kicker: `🗳️ ${v.resultado || 'Votação'} · ${fmtDate(v.data)}`, title: titulo, body: `${placar}
+${v.ementa || v.descricao || ''}`, foot: '👀 Veja quem votou sim e quem votou não' } });
+  };
   mountFav($('#favV'), target, label);
   mountThermo($('#thermo'), target, label, 'E você, aprova o resultado?');
   mountComments($('#cmts'), target, label);
@@ -2233,6 +2293,717 @@ function viewSobre() {
 }
 
 /* =========================================================
+   Cartão-imagem para compartilhar (Stories, Status, Feed)
+   ========================================================= */
+let logoImg = null;
+const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = src; });
+function wrapLines(ctx, text, maxW, maxLines) {
+  const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ');
+  const lines = []; let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (ctx.measureText(t).width <= maxW) cur = t;
+    else { if (cur) lines.push(cur); cur = w; if (lines.length === maxLines) break; }
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  const usado = lines.join(' ').length;
+  if (usado < String(text || '').replace(/\s+/g, ' ').trim().length && lines.length) {
+    let l = lines[lines.length - 1];
+    while (l.length && ctx.measureText(l + '…').width > maxW) l = l.slice(0, -1);
+    lines[lines.length - 1] = l.replace(/[\s,.;:]+$/, '') + '…';
+  }
+  return lines;
+}
+function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+async function makeCard({ kicker = '', title = '', body = '', author = '', foot = '', photo = null }) {
+  const W = 1080, H = 1350, P = 72;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const F = (w, s) => `${w} ${s}px -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, "Segoe UI", Roboto, sans-serif`;
+  x.fillStyle = '#FFD23F'; x.fillRect(0, 0, W, H);
+  x.fillStyle = 'rgba(255,255,255,.28)'; x.beginPath(); x.arc(W - 40, 120, 260, 0, Math.PI * 2); x.fill();
+  try { logoImg = logoImg || await loadImg('assets/img/icon-512.png'); x.drawImage(logoImg, P, 64, 110, 110); } catch {}
+  x.fillStyle = '#111827'; x.font = F(700, 30); x.fillText('O que estão', P + 134, 104);
+  x.font = F(900, 58); x.fillText('FAZENDO', P + 134, 160); x.fillStyle = '#E5484D'; x.fillText('?', P + 134 + x.measureText('FAZENDO').width, 160);
+  let y = 250;
+  if (kicker) {
+    x.font = F(800, 26); const k = kicker.toUpperCase().slice(0, 48); const kw = x.measureText(k).width + 44;
+    x.fillStyle = '#111827'; roundRect(x, P, y, kw, 52, 26); x.fill(); x.fillStyle = '#fff'; x.fillText(k, P + 22, y + 35); y += 92;
+  }
+  x.fillStyle = '#111827'; x.font = F(900, 60);
+  for (const l of wrapLines(x, title, W - P * 2, photo ? 3 : 4)) { x.fillText(l, P, y + 52); y += 70; }
+  y += 24;
+  const cardTop = y, maxH = H - 150 - y;
+  // mede o texto antes de desenhar, para o cartão branco ter o tamanho do conteúdo
+  const paras = String(body || '').split('\n').map(t => t.trim()).filter(Boolean);
+  let fotoH = 0, im = null;
+  if (photo) { try { im = await loadImg(photo); fotoH = Math.min(440, maxH - (paras.length ? 250 : 90)); } catch {} }
+  const sobra = maxH - 60 - (fotoH ? fotoH + 20 : 0) - (author ? 70 : 0) - (paras.length ? 50 : 0);
+  let maxLin = Math.max(2, Math.floor(sobra / 54));
+  const blocos = [];
+  paras.forEach((t, i) => {
+    if (maxLin <= 0) return;
+    x.font = F(i === 0 && paras.length > 1 ? 800 : 600, 40);
+    const l = wrapLines(x, t, W - P * 2 - 70, maxLin); maxLin -= l.length; blocos.push([i === 0 && paras.length > 1, l]);
+  });
+  const nLin = blocos.reduce((n, [, l]) => n + l.length, 0);
+  const cardH = (body || photo || author) ? Math.min(maxH, 40 + (fotoH ? fotoH + 20 : 0) + (paras.length ? 50 + nLin * 54 + (blocos.length - 1) * 12 : 0) + (author ? 70 : 0) + 20) : 0;
+  if (cardH) { x.fillStyle = '#fff'; roundRect(x, P - 8, cardTop, W - (P - 8) * 2, cardH, 36); x.fill(); }
+  let iy = cardTop + 40;
+  if (im && fotoH) {
+    const pw = W - P * 2 - 32, ph = fotoH, sc = Math.max(pw / im.width, ph / im.height), sw = pw / sc, sh = ph / sc;
+    x.save(); roundRect(x, P + 8, iy - 16, pw, ph, 24); x.clip();
+    x.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, P + 8, iy - 16, pw, ph); x.restore();
+    iy += ph + 10;
+  }
+  if (paras.length) {
+    x.fillStyle = '#FFD23F'; x.font = F(900, 110); x.fillText('“', P + 10, iy + 70);
+    iy += 30;
+    blocos.forEach(([forte, l], k) => {
+      x.fillStyle = '#111827'; x.font = F(forte ? 800 : 600, 40);
+      for (const t of l) { x.fillText(t, P + 34, iy + 40); iy += 54; }
+      if (k < blocos.length - 1) iy += 12;
+    });
+  }
+  if (author && cardH) { x.fillStyle = '#6b7280'; x.font = F(700, 30); x.fillText('— ' + author.slice(0, 50), P + 34, cardTop + cardH - 44); }
+  x.fillStyle = '#111827'; x.font = F(800, 30);
+  x.fillText(foot || '👀 Fiscalize. Comente. Espalhe.', P, H - 92);
+  x.font = F(600, 26); x.fillStyle = 'rgba(17,24,39,.7)';
+  x.fillText((SHARE_BASE || BASE).replace(/^https?:\/\//, '').replace(/\/$/, ''), P, H - 50);
+  return new Promise(r => c.toBlob(r, 'image/png'));
+}
+async function shareCardFile(card, text, url) {
+  const blob = await makeCard(card);
+  const file = new File([blob], 'oqueestaofazendo.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], text: `${text}\n${url}` }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'abort'; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'oqueestaofazendo.png'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return 'download';
+}
+
+/* =========================================================
+   Políticos e prefeituras verificados
+   ========================================================= */
+let meuOficial = null;
+async function loadMeuOficial() {
+  meuOficial = null;
+  if (!sb || !session) return;
+  try {
+    const { data } = await withTimeout(sb.from('politicos_verificados').select('*').eq('user_id', session.user.id).maybeSingle(), 6000);
+    meuOficial = data || null;
+  } catch {}
+}
+const oficialAprovado = () => meuOficial?.status === 'aprovado' ? meuOficial : null;
+async function oficiaisDe(ids) {
+  if (!sb || !ids.length) return {};
+  try {
+    const { data } = await withTimeout(sb.from('oficiais').select('user_id,casa,parl_id,nome,cargo,uf,municipio_ibge').in('user_id', [...new Set(ids)]), 6000);
+    return Object.fromEntries((data || []).map(o => [o.user_id, o]));
+  } catch { return {}; }
+}
+const seloOficial = o => o ? `<span class="badge oficial" title="Perfil verificado pela moderação">✔ ${esc(o.cargo)}${o.casa === 'prefeitura' ? '' : ` · ${esc(o.nome)}`}</span>` : '';
+
+async function viewVerificacao(seq, casaPre, idPre) {
+  setTitle('Perfil oficial');
+  if (!session) {
+    app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🏛️</div><h3>Você é político(a) ou trabalha numa prefeitura?</h3>
+      <p>Crie uma conta e peça o selo de perfil oficial: você responde eleitores, fixa comentários e responde cobranças com transparência.</p><button class="btn btn-dark" id="vLogin">Entrar ou criar conta</button></div></div>`;
+    $('#vLogin').onclick = () => openAuth('Crie a conta que vai representar o perfil oficial.');
+    const again = () => { if (session && location.hash.startsWith('#/verificacao')) router(); };
+    authListeners.add(again); onLeave(() => authListeners.delete(again));
+    return;
+  }
+  await loadMeuOficial();
+  if (stale(seq)) return;
+  const m = meuOficial;
+  const stTxt = m ? ({ pendente: ['⏳ Em análise', 'yellow', 'A moderação vai confirmar pelo e-mail oficial ou pelo canal informado. Isso costuma levar até 3 dias úteis.'], aprovado: ['✔ Verificado', 'camara', 'Pronto! Seus comentários aparecem com o selo oficial e você pode fixar comentários na sua página e responder cobranças da sua cidade.'], recusado: ['Recusado', 'red', 'Não conseguimos confirmar. Você pode apagar o pedido e enviar de novo com outra comprovação.'] })[m.status] : null;
+  app.innerHTML = `<div class="wrap legal">
+    <nav class="crumbs"><a href="#/">Início</a> / <span>Perfil oficial</span></nav>
+    <h1>🏛️ Perfil oficial</h1>
+    <p class="lead">Político(a) ou prefeitura com selo <span class="badge oficial">✔ Verificado</span> conversa com o eleitor às claras: responde comentários, <b>fixa</b> até 3 comentários na própria página e dá <b>resposta oficial</b> às cobranças da cidade. Tudo público.</p>
+    ${m ? `<div class="card pad"><div class="row"><span class="badge ${stTxt[1]}">${stTxt[0]}</span><b>${esc(m.nome)}</b><span class="muted">${esc(m.cargo)}</span></div><p>${stTxt[2]}</p>
+        ${m.status === 'aprovado' ? `<a class="btn btn-dark" href="${m.casa === 'prefeitura' ? `#/cobre/${m.uf}/${m.parl_id}` : `#/p/${m.casa}/${m.parl_id}`}">Ir para minha página</a>` : `<button class="btn btn-ghost" id="vDel">Apagar pedido</button>`}</div>`
+    : `<form class="card pad" id="vForm">
+      <div class="adm-grid">
+        <label>Quem você representa?<select class="input" id="vTipo">
+          <option value="senado">Senador(a)</option><option value="camara">Deputado(a) federal</option>
+          <option value="local">Prefeito(a), vereador(a), governador(a) ou deputado(a) estadual</option><option value="prefeitura">Prefeitura (perfil institucional)</option></select></label>
+        <label>Estado${ufSelect('vUf', myUf(), false)}</label>
+        <label class="full">Nome (ou cidade, se for prefeitura)<input class="input" id="vQ" placeholder="Digite para buscar…" autocomplete="off" list="vList"><datalist id="vList"></datalist></label>
+        <label class="full">E-mail oficial (do gabinete ou da prefeitura)<input class="input" id="vEmail" type="email" required placeholder="gabinete@…leg.br / ouvidoria@….gov.br"></label>
+        <label class="full">Como podemos confirmar que é você?<textarea class="input" id="vProva" rows="3" maxlength="1000" required placeholder="Ex.: vou responder o e-mail de confirmação pelo endereço oficial; ou link de um post no perfil oficial citando o O que estão Fazendo?"></textarea></label>
+      </div>
+      <p class="fine">A moderação confere antes de liberar o selo. Usar o selo para se passar por outra pessoa é crime (art. 307 do Código Penal) e leva ao bloqueio da conta.</p>
+      <div class="err" id="vErr"></div><button class="btn btn-dark">Pedir selo oficial</button></form>`}
+  </div>`;
+  if (m) { const d = $('#vDel'); if (d) d.onclick = async () => { await sb.from('politicos_verificados').delete().eq('user_id', session.user.id); router(); }; return; }
+  let opts = [];
+  const fill = async () => {
+    const tipo = $('#vTipo').value, uf = $('#vUf').value;
+    $('#vQ').placeholder = 'Carregando lista…';
+    try {
+      if (tipo === 'senado') opts = (await senadores()).filter(p => p.uf === uf).map(p => ({ k: `${p.nome} (${p.partido})`, casa: 'senado', id: String(p.id), nome: p.nome, cargo: p.cargo, uf }));
+      else if (tipo === 'camara') opts = (await deputadosFederais(uf)).map(p => ({ k: `${p.nome} (${p.partido})`, casa: 'camara', id: String(p.id), nome: p.nome, cargo: 'Deputado(a) Federal', uf }));
+      else if (tipo === 'prefeitura') opts = (await municipios(uf)).map(c => ({ k: c.nome, casa: 'prefeitura', id: String(c.id), nome: `Prefeitura de ${c.nome}`, cargo: 'Prefeitura', uf, mun: c.id }));
+      else opts = (await eleitos({ uf }, ['PREFEITO', 'VICE-PREFEITO', 'VEREADOR', 'GOVERNADOR', 'VICE-GOVERNADOR', 'DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL']))
+        .filter(p => p.ano <= 2024).map(p => ({ k: `${p.nome} · ${p.cargo}${p.municipio ? ' · ' + p.municipio : ''}`, casa: 'local', id: String(p.id), nome: p.nome, cargo: p.cargo, uf, mun: p.municipioId || null }));
+    } catch { opts = []; }
+    $('#vList').innerHTML = opts.slice(0, 3000).map(o => `<option value="${esc(o.k)}">`).join('');
+    $('#vQ').placeholder = 'Digite para buscar…';
+  };
+  $('#vTipo').onchange = fill; $('#vUf').onchange = fill; fill();
+  $('#vForm').onsubmit = async e => {
+    e.preventDefault();
+    const o = opts.find(x => x.k === $('#vQ').value);
+    if (!o) return $('#vErr').textContent = 'Escolha um nome da lista.';
+    const { error } = await sb.from('politicos_verificados').insert({ user_id: session.user.id, casa: o.casa, parl_id: o.id, nome: o.nome, cargo: o.cargo, uf: o.uf,
+      municipio_ibge: o.mun || null, email_oficial: $('#vEmail').value.trim(), prova: $('#vProva').value.trim() });
+    if (error) return $('#vErr').textContent = /duplicate|unique/i.test(error.message) ? 'Você já tem um pedido.' : 'Não foi possível enviar: ' + error.message;
+    toast('Pedido enviado! 🏛️'); router();
+  };
+  if (casaPre && idPre) $('#vTipo').value = casaPre === 'local' ? 'local' : casaPre;
+}
+
+/* =========================================================
+   Em Pauta: PECs, projetos, leis e polêmicas em destaque
+   ========================================================= */
+const ST_PAUTA = {
+  em_discussao: ['Em discussão', 'yellow', '💬', 0], em_votacao: ['Em votação', 'red', '🗳️', 1],
+  aprovada_camara: ['Aprovada na Câmara', 'camara', '✅', 2], aprovada_senado: ['Aprovada no Senado', 'senado', '✅', 2],
+  aprovada: ['Aprovada no Congresso', 'camara', '✅', 3], rejeitada: ['Rejeitada', 'red', '❌', 4],
+  sancionada: ['Sancionada: virou lei', 'camara', '✍️', 4], vetada: ['Vetada', 'red', '🚫', 4], promulgada: ['Promulgada', 'camara', '📜', 4],
+  em_vigor: ['Em vigor', 'camara', '⚖️', 4], suspensa: ['Suspensa', 'yellow', '⏸️', 1], arquivada: ['Arquivada', '', '🗄️', 4]
+};
+const FINAL_PAUTA = ['rejeitada', 'sancionada', 'vetada', 'promulgada', 'em_vigor', 'arquivada'];
+const TIPO_PAUTA = { pec: 'PEC', pl: 'Projeto de lei', plp: 'Lei complementar', mp: 'Medida provisória', lei: 'Lei', decreto: 'Decreto', gasto: 'Gasto público', outro: 'Polêmica' };
+const CASA_PAUTA = { camara: 'Câmara dos Deputados', senado: 'Senado Federal', congresso: 'Congresso Nacional', governo: 'Governo federal', stf: 'STF', assembleia: 'Assembleia Legislativa', camara_municipal: 'Câmara Municipal', outro: '' };
+const stPauta = s => ST_PAUTA[s] || [s, '', '•', 0];
+function pautaCard(p) {
+  const [lab, cls, ico] = stPauta(p.status);
+  return `<a class="card pauta" href="#/pauta/${p.id}">
+    <div class="pauta-top"><span class="pauta-emoji">${esc(p.emoji)}</span><span class="badge">${esc(TIPO_PAUTA[p.tipo] || p.tipo)}</span><span class="badge ${cls}">${ico} ${esc(lab)}</span></div>
+    <h3>${esc(p.titulo)}</h3><p>${esc(p.resumo)}</p>
+    <div class="item-foot"><span class="when">Atualizado ${esc(ago(p.atualizado_em))}</span><span class="ccount" data-cc="a:pauta:${p.id}">${ICON.chat}<span>–</span></span></div>
+  </a>`;
+}
+function pautaTrilha(p) {
+  if (['gasto', 'outro', 'decreto'].includes(p.tipo)) return '';
+  const passos = ['💡 Proposta', '🗳️ Votação', '🔁 Outra Casa', p.tipo === 'pec' ? '📜 Promulgação' : '✍️ Presidente', '⚖️ Decisão'];
+  const at = stPauta(p.status)[3], ruim = ['rejeitada', 'vetada', 'arquivada'].includes(p.status);
+  return `<ol class="trilha">${passos.map((s, i) => `<li class="${i < at ? 'ok' : i === at ? (ruim ? 'x' : 'now') : ''}"><i></i><span>${s}</span></li>`).join('')}</ol>`;
+}
+async function viewPautas(seq) {
+  setTitle('Em pauta');
+  app.innerHTML = `<div class="wrap">
+    <div class="vhero"><div><span class="eyebrow"><span class="live"></span> Atualizado pela redação</span>
+      <h1>📰 Em pauta: <span class="hl">o que o Brasil</span> está discutindo</h1>
+      <p class="muted">PECs, projetos, leis e gastos que estão nas notícias. Ficam em destaque até serem aprovados ou derrubados. Comente e espalhe.</p></div>
+      ${isAdmin ? '<a class="btn btn-dark" href="#/admin/pautas">+ Nova pauta</a>' : ''}</div>
+    <div class="row" id="pFil" style="margin:6px 0 16px"><button class="chip on" data-f="vivas">🔥 Em andamento</button><button class="chip" data-f="fim">✅ Decididas</button><button class="chip" data-f="">Todas</button></div>
+    <div class="layout" style="margin-top:0"><div><div class="grid g2" id="pList">${skItems(4)}</div></div>
+      <aside class="side"><div id="pVotos"></div>
+        <div class="card pad"><h3 style="font-size:18px">Viu algo que deveria estar aqui?</h3><p class="muted" style="font-size:14px;margin:6px 0 10px">Mande o link da notícia oficial e a redação avalia.</p><a class="btn btn-ghost btn-sm" href="#/correcao">Sugerir pauta</a></div>
+      </aside></div></div>`;
+  let all = [], f = 'vivas';
+  const draw = () => {
+    const l = all.filter(p => !f || (f === 'fim' ? FINAL_PAUTA.includes(p.status) : !FINAL_PAUTA.includes(p.status)));
+    $('#pList').innerHTML = l.length ? l.map(pautaCard).join('') : `<div class="card empty" style="grid-column:1/-1"><div class="big">📰</div><h3>Nada por aqui ainda</h3><p>Volte daqui a pouco.</p></div>`;
+    fillCommentCounts($('#pList'));
+  };
+  $('#pFil').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; f = b.dataset.f; $$('#pFil .chip').forEach(c => c.classList.toggle('on', c === b)); draw(); };
+  try {
+    const { data, error } = await withTimeout(sb.from('pautas').select('*').eq('ativo', true).order('destaque', { ascending: false }).order('atualizado_em', { ascending: false }).limit(100), 8000);
+    if (error) throw error;
+    all = data || [];
+  } catch { all = []; }
+  if (stale(seq)) return;
+  draw();
+  try {
+    const { data } = await withTimeout(sb.from('votacoes').select('id,casa,data,proposicao_sigla,ementa,resultado,aprovada,sim,nao')
+      .or('proposicao_sigla.ilike.PEC*,proposicao_sigla.ilike.PL*,proposicao_sigla.ilike.MPV*').order('data', { ascending: false }).limit(40), 8000);
+    if (stale(seq) || !data?.length) return;
+    const vistos = new Set(), l = data.filter(v => !vistos.has(v.proposicao_sigla) && vistos.add(v.proposicao_sigla)).slice(0, 10);
+    $('#pVotos').innerHTML = `<div class="card"><div class="pad" style="padding-bottom:6px"><h3 style="font-size:18px">🗳️ Acabou de ser votado</h3><p class="muted" style="font-size:13px;margin:4px 0 0">Automático, direto do plenário</p></div>
+      ${l.map(v => `<a class="trend" href="${votLink(v.id, myUf())}"><span class="badge ${v.aprovada ? 'camara' : 'red'}">${v.aprovada ? '✔' : '✖'}</span><span>${esc(v.proposicao_sigla)} <small class="muted" style="display:block;font-weight:500">${esc((v.ementa || '').slice(0, 80))}…</small></span><span class="badge">${v.sim}×${v.nao}</span></a>`).join('')}</div>`;
+  } catch {}
+}
+async function viewPauta(seq, id) {
+  app.innerHTML = `<div class="wrap"><div class="sk" style="height:260px;border-radius:18px;margin-top:22px"></div></div>`;
+  const { data: p } = await withTimeout(sb.from('pautas').select('*').eq('id', id).maybeSingle(), 8000).catch(() => ({ data: null }));
+  if (stale(seq)) return;
+  if (!p) { app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">📰</div><h3>Pauta não encontrada</h3><a class="btn btn-dark" href="#/pautas">Ver o que está em pauta</a></div></div>`; return; }
+  setTitle(p.titulo);
+  const [lab, cls, ico] = stPauta(p.status);
+  const target = `a:pauta:${p.id}`, label = p.titulo.slice(0, 160);
+  const fontes = Array.isArray(p.fontes) ? p.fontes : [], hist = (Array.isArray(p.historico) ? p.historico : []).slice().sort((a, b) => String(b.data).localeCompare(String(a.data)));
+  app.innerHTML = `<div class="wrap">
+    <nav class="crumbs"><a href="#/">Início</a> / <a href="#/pautas">Em pauta</a> / <span>${esc(p.titulo.slice(0, 50))}</span></nav>
+    <div class="card pauta-hero">
+      <div class="pauta-top"><span class="pauta-emoji big">${esc(p.emoji)}</span><span class="badge">${esc(TIPO_PAUTA[p.tipo] || p.tipo)}</span><span class="badge ${cls}">${ico} ${esc(lab)}</span>${CASA_PAUTA[p.casa] ? `<span class="badge">${esc(CASA_PAUTA[p.casa])}${p.uf ? ' · ' + esc(p.uf) : ''}</span>` : ''}</div>
+      <h1>${esc(p.titulo)}</h1><p class="lead">${esc(p.resumo)}</p>
+      ${pautaTrilha(p)}
+      <div class="row" style="margin-top:14px"><button class="btn btn-ghost fav" id="favA">☆ Seguir</button><button class="btn btn-yellow" id="shareA">${ICON.share} Compartilhar</button>
+        ${p.proposicao ? `<a class="btn btn-ghost" href="${esc(p.proposicao)}">Ver o projeto</a>` : ''}${isAdmin ? `<a class="btn btn-ghost btn-sm" href="#/admin/pautas">✏️ Editar</a>` : ''}</div>
+    </div>
+    <div class="layout">
+      <div>
+        ${p.o_que_muda ? `<div class="card pad"><h3>🤔 O que muda pra você</h3><p style="white-space:pre-wrap;margin:8px 0 0">${esc(p.o_que_muda)}</p></div>` : ''}
+        <div id="aVot"></div>
+        ${hist.length ? `<div class="card pad mt"><h3 style="margin-bottom:12px">🗓️ Linha do tempo</h3><ol class="timeline">${hist.map(h => `<li><small>${esc(fmtDate(h.data))} · ${esc(stPauta(h.status)[0])}</small><p>${esc(h.nota || '')}</p></li>`).join('')}</ol></div>` : ''}
+        <div id="cmts" class="mt"></div>
+      </div>
+      <aside class="side"><div id="thermo"></div>
+        ${fontes.length ? `<div class="card pad"><h3 style="font-size:18px">📰 Fontes</h3><ul class="fontes">${fontes.map(f => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.nome || f.url)} ${ICON.ext}</a></li>`).join('')}</ul></div>` : ''}
+      </aside>
+    </div></div>`;
+  const card = { kicker: `Em pauta · ${lab}`, title: p.titulo, body: p.resumo, foot: `${p.emoji} Você apoia? Comente no site` };
+  $('#shareA').onclick = () => openShare(`#/pauta/${p.id}`, p.titulo, `${p.emoji} ${p.titulo}`, { resumo: p.resumo, card });
+  mountFav($('#favA'), target, label);
+  mountThermo($('#thermo'), target, label, 'Você apoia isso?');
+  mountComments($('#cmts'), target, label, { card: { kicker: `Em pauta · ${p.emoji}`, title: p.titulo } });
+  if (p.votacao_id) withTimeout(sb.from('votacoes').select('id,casa,data,resultado,sim,nao,outros').eq('id', p.votacao_id).maybeSingle(), 6000).then(({ data: v }) => {
+    if (!v || stale(seq)) return;
+    $('#aVot').innerHTML = `<div class="card pad mt"><h3>🗳️ Como foi a votação</h3><p class="muted" style="margin:6px 0">${esc(CASA_V[v.casa] || '')} · ${esc(fmtDate(v.data))} · ${esc(v.resultado || '')}</p>
+      <div class="row" style="font-weight:800"><span class="v-sim-t">${v.sim} SIM</span><span class="v-nao-t">${v.nao} NÃO</span></div>${placarBar(v.sim, v.nao, v.outros || 0)}
+      <a class="btn btn-dark mt" href="${votLink(v.id, myUf())}">👀 Ver quem votou como${myUf() ? ' ' + esc(prepUF(myUf())) : ''}</a></div>`;
+  }).catch(() => {});
+}
+
+/* =========================================================
+   Cobre a Prefeitura
+   ========================================================= */
+const CAT_COB = {
+  buraco: ['🕳️', 'Buraco na rua'], lixo: ['🗑️', 'Lixo e entulho'], iluminacao: ['💡', 'Iluminação'], agua_esgoto: ['🚰', 'Água e esgoto'],
+  alagamento: ['🌊', 'Alagamento'], calcada: ['🚶', 'Calçada'], arvore: ['🌳', 'Árvore e poda'], transporte: ['🚌', 'Ônibus'],
+  saude: ['🏥', 'Saúde'], escola: ['🏫', 'Escola e creche'], seguranca: ['🚨', 'Segurança'], animais: ['🐕', 'Animais'], barulho: ['🔊', 'Barulho'], outro: ['📣', 'Outro']
+};
+const ST_COB = { aberta: ['Aguardando resposta', 'yellow', '⏳'], respondida: ['Respondida', 'senado', '💬'], resolvida: ['Resolvida', 'camara', '✅'], nao_resolvida: ['Não resolvida', 'red', '❌'] };
+const fotoUrl = path => `${CFG.SUPABASE_URL}/storage/v1/object/public/cobrancas/${path}`;
+const catOf = c => CAT_COB[c] || CAT_COB.outro;
+function cobCard(c) {
+  const [e, n] = catOf(c.categoria), [sl, sc, si] = ST_COB[c.status] || ST_COB.aberta;
+  return `<a class="card cob" href="#/cobranca/${c.id}">
+    ${c.fotos?.[0] ? `<img class="cob-img" src="${esc(fotoUrl(c.fotos[0]))}" alt="" loading="lazy">` : `<div class="cob-img ph">${e}</div>`}
+    <div class="cob-b"><div class="row" style="gap:6px"><span class="badge">${e} ${esc(n)}</span><span class="badge ${sc}">${si} ${esc(sl)}</span></div>
+      <h4>${esc(c.titulo)}</h4><small class="muted">📍 ${c.bairro ? esc(c.bairro) + ', ' : ''}${esc(c.municipio_nome)} - ${esc(c.uf)} · ${esc(ago(c.created_at))}</small>
+      <div class="cob-foot"><span>🙋 ${c.apoios} ${c.apoios === 1 ? 'pessoa também' : 'pessoas também'}</span><span class="ccount" data-cc="c:cidade:${c.id}">${ICON.chat}<span>–</span></span></div></div></a>`;
+}
+function reputacao(r) {
+  if (!r || r.total < 5) return null;
+  const pr = r.respondidas / r.total, ps = r.avaliadas ? r.resolvidas / r.avaliadas : null, nm = r.nota_media ? r.nota_media / 5 : null;
+  const nota = Math.round((pr * 0.5 + (ps ?? pr) * 0.3 + (nm ?? pr) * 0.2) * 100) / 10;
+  const [label, cls] = nota >= 8 ? ['Ótima', 'camara'] : nota >= 7 ? ['Boa', 'camara'] : nota >= 5 ? ['Regular', 'yellow'] : nota >= 3 ? ['Ruim', 'red'] : ['Péssima', 'red'];
+  return { nota, label, cls };
+}
+const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '—';
+const horasTxt = h => h == null ? '—' : h < 48 ? `${h} h` : `${Math.round(h / 24)} dias`;
+function repCard(r, nome) {
+  const rep = reputacao(r);
+  return `<div class="card pad rep"><h3 style="font-size:18px">🏆 Reputação da prefeitura${nome ? ` de ${esc(nome)}` : ''}</h3>
+    ${rep ? `<div class="rep-n"><b class="${rep.cls}">${rep.nota.toFixed(1)}</b><span>/10<br><span class="badge ${rep.cls}">${rep.label}</span></span></div>`
+      : `<p class="muted" style="font-size:14px">Ainda sem nota: precisa de pelo menos 5 cobranças. ${r?.total ? `Já são ${r.total}.` : 'Seja a primeira pessoa a cobrar!'}</p>`}
+    ${r ? `<div class="rep-g"><span><b>${r.total}</b>cobranças</span><span><b>${pct(r.respondidas, r.total)}</b>respondidas</span><span><b>${r.avaliadas ? pct(r.resolvidas, r.avaliadas) : '—'}</b>resolvidas</span>
+      <span><b>${r.nota_media ?? '—'}</b>nota do povo</span><span><b>${horasTxt(r.horas_resposta)}</b>p/ responder</span><span><b>${r.apoios}</b>apoios</span></div>` : ''}
+  </div>`;
+}
+
+async function viewCobre(seq, ufArg, ibgeArg) {
+  const uf = ufArg || '', ibge = ibgeArg || '';
+  setTitle('Cobre a prefeitura');
+  app.innerHTML = `<div class="wrap">
+    <div class="vhero cob-hero-top"><div><span class="eyebrow">📣 O povo fiscaliza</span>
+      <h1>Cobre a <span class="hl">prefeitura</span></h1>
+      <p class="muted">Buraco, lixo, poste apagado, posto sem médico… Tire foto, publique e junte apoios. A cobrança vai para o e-mail oficial da prefeitura e fica aqui até ser resolvida.</p></div>
+      <a class="btn btn-yellow btn-big" href="#/cobrar">📸 Fazer uma cobrança</a></div>
+    <div class="cob-fil card pad">
+      <div class="row" style="gap:8px;flex-wrap:wrap">${ufSelect('cUf', uf, true)}<select class="input ufsel" id="cCity" ${uf ? '' : 'disabled'}><option value="">${uf ? 'Todas as cidades' : 'Escolha o estado'}</option></select>
+        <button class="btn btn-ghost btn-sm" id="cGeo">📍 Perto de mim</button></div>
+      <div class="ufstrip" id="cCat" style="margin-top:10px"><button class="chip on" data-c="">Tudo</button>${Object.entries(CAT_COB).map(([k, [e, n]]) => `<button class="chip" data-c="${k}">${e} ${n}</button>`).join('')}</div>
+      <div class="row" id="cSt" style="gap:6px"><button class="chip on" data-s="">Todas</button>${Object.entries(ST_COB).map(([k, [n, , i]]) => `<button class="chip" data-s="${k}">${i} ${n}</button>`).join('')}
+        <span style="flex:1"></span><button class="chip" data-o="apoios">🔥 Mais apoiadas</button>${session ? '<button class="chip" data-m="1">👤 Minhas</button>' : ''}</div>
+    </div>
+    <div class="layout"><div><div class="grid g2" id="cList">${skItems(4)}</div><div class="center mt"><button class="btn btn-ghost" id="cMore" hidden>Carregar mais</button></div></div>
+      <aside class="side"><div id="cRep"></div><div id="cRank"></div>
+        <div class="card pad"><h3 style="font-size:18px">🏛️ É da prefeitura?</h3><p class="muted" style="font-size:14px;margin:6px 0 10px">Peça o perfil oficial e responda as cobranças da sua cidade às claras. Resposta rápida melhora a sua nota.</p><a class="btn btn-ghost btn-sm" href="#/verificacao">Quero responder</a></div>
+      </aside></div></div>`;
+  const st = { cat: '', status: '', ordem: 'recentes', minhas: false, page: 0 };
+  if (uf) municipios(uf).then(l => { if (stale(seq)) return; $('#cCity').innerHTML = `<option value="">Todas as cidades</option>` + l.map(c => `<option value="${c.id}" ${String(c.id) === ibge ? 'selected' : ''}>${esc(c.nome)}</option>`).join(''); }).catch(() => {});
+  $('#cUf').onchange = () => { location.hash = $('#cUf').value ? `#/cobre/${$('#cUf').value}` : '#/cobre'; };
+  $('#cCity').onchange = () => { location.hash = $('#cCity').value ? `#/cobre/${uf}/${$('#cCity').value}` : `#/cobre/${uf}`; };
+  $('#cGeo').onclick = async () => {
+    toast('Procurando você… 📍');
+    try { const r = await ufByGeo(); const l = await municipios(r.uf); const c = l.find(x => norm(x.nome) === norm(r.city)); location.hash = c ? `#/cobre/${r.uf}/${c.id}` : `#/cobre/${r.uf}`; } catch (e) { toast(e.message); }
+  };
+  const load = async (more) => {
+    if (!more) { st.page = 0; $('#cList').innerHTML = skItems(4); }
+    let q = sb.from('cobrancas').select('id,titulo,categoria,status,fotos,bairro,municipio_nome,uf,apoios,created_at').eq('oculta', false);
+    if (st.minhas && session) q = sb.from('cobrancas').select('id,titulo,categoria,status,fotos,bairro,municipio_nome,uf,apoios,created_at').eq('user_id', session.user.id);
+    if (uf) q = q.eq('uf', uf); if (ibge) q = q.eq('municipio_ibge', Number(ibge));
+    if (st.cat) q = q.eq('categoria', st.cat); if (st.status) q = q.eq('status', st.status);
+    q = st.ordem === 'apoios' ? q.order('apoios', { ascending: false }).order('created_at', { ascending: false }) : q.order('created_at', { ascending: false });
+    const { data, error } = await withTimeout(q.range(st.page * 20, st.page * 20 + 19), 8000).catch(e => ({ error: e }));
+    if (stale(seq)) return;
+    const l = data || [];
+    const html = l.map(cobCard).join('');
+    if (!more) $('#cList').innerHTML = error ? errorBox('Não deu pra carregar as cobranças agora.')
+      : html || `<div class="card empty" style="grid-column:1/-1"><div class="big">📸</div><h3>Nenhuma cobrança aqui ainda</h3><p>Viu um problema na rua? Seja a primeira pessoa a cobrar.</p><a class="btn btn-yellow" href="#/cobrar">Fazer uma cobrança</a></div>`;
+    else $('#cList').insertAdjacentHTML('beforeend', html);
+    $('#cMore').hidden = l.length < 20;
+    fillCommentCounts($('#cList'));
+  };
+  $('#cMore').onclick = () => { st.page++; load(true); };
+  $('#cCat').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; st.cat = b.dataset.c; $$('#cCat .chip').forEach(c => c.classList.toggle('on', c === b)); load(); };
+  $('#cSt').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.o) { st.ordem = st.ordem === 'apoios' ? 'recentes' : 'apoios'; b.classList.toggle('on', st.ordem === 'apoios'); }
+    else if (b.dataset.m) { st.minhas = !st.minhas; b.classList.toggle('on', st.minhas); }
+    else { st.status = b.dataset.s; $$('#cSt [data-s]').forEach(c => c.classList.toggle('on', c === b)); }
+    load();
+  };
+  load();
+  if (ibge) withTimeout(sb.from('reputacao_cidades').select('*').eq('municipio_ibge', Number(ibge)).maybeSingle(), 6000).then(({ data }) => {
+    if (stale(seq)) return;
+    municipios(uf).then(l => { const n = l.find(c => String(c.id) === ibge)?.nome || data?.municipio_nome || ''; if (!stale(seq)) { $('#cRep').innerHTML = repCard(data, n); setTitle(`Cobre a prefeitura de ${n}`); } }).catch(() => {});
+  }).catch(() => {});
+  let rq = sb.from('reputacao_cidades').select('*').order('total', { ascending: false }).limit(10);
+  if (uf) rq = rq.eq('uf', uf);
+  withTimeout(rq, 6000).then(({ data }) => {
+    if (stale(seq) || !data?.length) return;
+    $('#cRank').innerHTML = `<div class="card"><div class="pad" style="padding-bottom:6px"><h3 style="font-size:18px">🏙️ Cidades mais cobradas${uf ? ' ' + esc(prepUF(uf)) : ''}</h3></div>
+      ${data.map((r, i) => { const rep = reputacao(r); return `<a class="trend" href="#/cobre/${r.uf}/${r.municipio_ibge}"><span class="pos">${i + 1}</span><span>${esc(r.municipio_nome)} - ${r.uf}<small class="muted" style="display:block;font-weight:500">${r.total} cobranças · ${pct(r.respondidas, r.total)} respondidas</small></span>${rep ? `<span class="badge ${rep.cls}">${rep.nota.toFixed(1)}</span>` : ''}</a>`; }).join('')}</div>`;
+  }).catch(() => {});
+}
+
+async function comprimirFoto(file) {
+  let src;
+  try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch { const u = URL.createObjectURL(file); src = await loadImg(u); }
+  const w = src.width, h = src.height, s = Math.min(1, 1600 / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);   // redesenhar também apaga o GPS/EXIF da foto
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+}
+async function viewNovaCobranca(seq) {
+  setTitle('Fazer uma cobrança');
+  if (!session) {
+    app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">📸</div><h3>Cobre a prefeitura em 1 minuto</h3>
+      <p>Pra evitar fake e spam, precisa de uma conta rapidinha. Ver as cobranças continua livre.</p><button class="btn btn-yellow" id="nLogin">Criar conta e cobrar</button></div></div>`;
+    $('#nLogin').onclick = () => openAuth('Cadastro rapidinho para publicar sua cobrança.');
+    const again = () => { if (session && location.hash === '#/cobrar') router(); };
+    authListeners.add(again); onLeave(() => authListeners.delete(again));
+    return;
+  }
+  app.innerHTML = `<div class="wrap" style="max-width:760px">
+    <nav class="crumbs"><a href="#/">Início</a> / <a href="#/cobre">Cobre a prefeitura</a> / <span>Nova cobrança</span></nav>
+    <h1 class="mtitle">📣 Cobrar a prefeitura</h1><p class="muted" style="margin:0 0 16px">Mostre o problema. A gente espalha, junta apoio e envia para o e-mail oficial da prefeitura.</p>
+    <form id="nc" class="card pad nc" novalidate>
+      <h3>1. Qual é o problema?</h3>
+      <div class="catgrid">${Object.entries(CAT_COB).map(([k, [e, n]]) => `<button type="button" class="cat" data-cat="${k}"><span>${e}</span>${n}</button>`).join('')}</div>
+      <h3>2. Fotos <small class="muted">(até 4)</small></h3>
+      <label class="fotodrop"><input type="file" accept="image/*" multiple id="ncF" hidden>📷 Tirar foto ou escolher da galeria</label>
+      <div class="fotoprev" id="ncPrev"></div>
+      <p class="fine">Evite mostrar rosto de pessoas e placa de carro. A localização escondida dentro da foto é apagada antes do envio.</p>
+      <h3>3. Onde?</h3>
+      <button type="button" class="btn btn-ghost btn-sm" id="ncGeo">📍 Usar minha localização</button> <small class="muted" id="ncGeoInfo"></small>
+      <div class="adm-grid" style="margin-top:10px">
+        <label>Estado${ufSelect('ncUf', myUf(), false)}</label>
+        <label>Cidade<select class="input" id="ncCity"><option value="">Carregando…</option></select></label>
+        <label>Bairro<input class="input" id="ncBairro" maxlength="80" placeholder="Ex.: Centro"></label>
+        <label>Rua ou ponto de referência<input class="input" id="ncEnd" maxlength="200" placeholder="Ex.: Rua X, em frente ao mercado Y"></label>
+      </div>
+      <h3>4. Conte o que está acontecendo</h3>
+      <div class="field"><label for="ncT">Título</label><input class="input" id="ncT" maxlength="120" placeholder="Ex.: Cratera na Rua X há 3 meses"></div>
+      <div class="field"><label for="ncD">Detalhes</label><textarea class="input" id="ncD" rows="4" maxlength="2000" placeholder="Desde quando? Já reclamou antes? Tem número de protocolo? Quem é afetado?"></textarea></div>
+      <label class="check"><input type="checkbox" id="ncOk"> É verdade, eu vi, e não estou expondo dados pessoais de ninguém.</label>
+      <div class="err" id="ncErr"></div>
+      <button class="btn btn-yellow btn-big" style="width:100%" id="ncGo">📣 Publicar cobrança</button>
+    </form></div>`;
+  let cat = '', fotos = [], lat = null, lng = null;
+  $('.catgrid').onclick = e => { const b = e.target.closest('[data-cat]'); if (!b) return; cat = b.dataset.cat; $$('.catgrid .cat').forEach(x => x.classList.toggle('on', x === b)); };
+  const drawFotos = () => {
+    $('#ncPrev').innerHTML = fotos.map((f, i) => `<span><img src="${f.url}" alt=""><button type="button" data-rm="${i}" aria-label="Tirar foto">×</button></span>`).join('');
+    $$('[data-rm]', $('#ncPrev')).forEach(b => b.onclick = () => { URL.revokeObjectURL(fotos[+b.dataset.rm].url); fotos.splice(+b.dataset.rm, 1); drawFotos(); });
+  };
+  $('#ncF').onchange = async () => {
+    const files = [...$('#ncF').files].slice(0, 4 - fotos.length);
+    for (const f of files) { try { const b = await comprimirFoto(f); fotos.push({ blob: b, url: URL.createObjectURL(b) }); } catch { toast('Não consegui ler uma das fotos.'); } }
+    $('#ncF').value = ''; drawFotos();
+  };
+  const loadCities = async (u, pickName) => {
+    const sel = $('#ncCity'); sel.innerHTML = '<option value="">Carregando…</option>';
+    const l = await municipios(u).catch(() => []);
+    const want = pickName ? l.find(c => norm(c.nome) === norm(pickName)) : (CAPITAIS[u] ? l.find(c => norm(c.nome) === norm(CAPITAIS[u])) : null);
+    sel.innerHTML = `<option value="">Escolha a cidade</option>` + l.map(c => `<option value="${c.id}" ${want && want.id === c.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('');
+  };
+  $('#ncUf').onchange = () => loadCities($('#ncUf').value);
+  if ($('#ncUf').value) loadCities($('#ncUf').value); else { $('#ncUf').insertAdjacentHTML('afterbegin', '<option value="" selected>Escolha</option>'); $('#ncCity').innerHTML = '<option value="">Escolha o estado</option>'; }
+  $('#ncGeo').onclick = () => {
+    if (!navigator.geolocation) return toast('Seu aparelho não tem localização.');
+    $('#ncGeoInfo').textContent = 'Procurando…';
+    navigator.geolocation.getCurrentPosition(async pos => {
+      lat = +pos.coords.latitude.toFixed(6); lng = +pos.coords.longitude.toFixed(6);
+      try {
+        const d = await (await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=pt`)).json();
+        const u = String(d.principalSubdivisionCode || '').replace('BR-', '');
+        if (UF[u]) { $('#ncUf').value = u; await loadCities(u, d.city); }
+        if (d.locality && norm(d.locality) !== norm(d.city)) $('#ncBairro').value = d.locality;
+        $('#ncGeoInfo').textContent = `✅ Local marcado${d.city ? ': ' + d.city : ''}`;
+      } catch { $('#ncGeoInfo').textContent = '✅ Local marcado'; }
+    }, () => { $('#ncGeoInfo').textContent = 'Sem permissão de localização. Preencha abaixo.'; }, { enableHighAccuracy: true, timeout: 12000 });
+  };
+  $('#nc').onsubmit = async e => {
+    e.preventDefault();
+    const err = m => { $('#ncErr').textContent = m; return false; };
+    const u = $('#ncUf').value, cid = $('#ncCity').value, t = $('#ncT').value.trim(), d = $('#ncD').value.trim();
+    if (!cat) return err('Escolha o tipo do problema (passo 1).');
+    if (!u || !cid) return err('Escolha o estado e a cidade.');
+    if (t.length < 5) return err('Escreva um título (mínimo 5 letras).');
+    if (d.length < 10) return err('Conte um pouco mais nos detalhes (mínimo 10 letras).');
+    if (!$('#ncOk').checked) return err('Marque a confirmação no final.');
+    err('');
+    const btn = $('#ncGo'); btn.disabled = true; btn.textContent = fotos.length ? 'Enviando fotos…' : 'Publicando…';
+    const paths = [];
+    try {
+      for (const f of fotos) {
+        const path = `${session.user.id}/${crypto.randomUUID()}.jpg`;
+        const { error } = await sb.storage.from('cobrancas').upload(path, f.blob, { contentType: 'image/jpeg', upsert: false });
+        if (error) throw error;
+        paths.push(path);
+      }
+      btn.textContent = 'Publicando…';
+      const cityName = $('#ncCity').selectedOptions[0].textContent;
+      const { data, error } = await sb.from('cobrancas').insert({ user_id: session.user.id, uf: u, municipio_ibge: Number(cid), municipio_nome: cityName, categoria: cat,
+        titulo: t, descricao: d, bairro: $('#ncBairro').value.trim() || null, endereco: $('#ncEnd').value.trim() || null, lat, lng, fotos: paths }).select('id').single();
+      if (error) throw error;
+      localStorage.setItem('oqef:uf', u);
+      sessionStorage.setItem('oqef:novaCob', data.id);
+      location.hash = `#/cobranca/${data.id}`;
+    } catch (ex) {
+      if (paths.length) sb.storage.from('cobrancas').remove(paths).catch(() => {});
+      btn.disabled = false; btn.textContent = '📣 Publicar cobrança';
+      err(/Limite/.test(ex.message) ? ex.message : 'Não foi possível publicar agora: ' + (ex.message || 'tente de novo'));
+    }
+  };
+}
+
+async function viewCobranca(seq, id) {
+  app.innerHTML = `<div class="wrap"><div class="sk" style="height:320px;border-radius:18px;margin-top:22px"></div></div>`;
+  const { data: c } = await withTimeout(sb.from('cobrancas').select('*, autor:profiles!cobrancas_user_id_fkey(display_name,uf)').eq('id', id).maybeSingle(), 8000).catch(() => ({ data: null }));
+  if (stale(seq)) return;
+  if (!c) { app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🔎</div><h3>Cobrança não encontrada</h3><p>Pode ter sido apagada por quem publicou ou pela moderação.</p><a class="btn btn-dark" href="#/cobre">Ver cobranças</a></div></div>`; return; }
+  setTitle(c.titulo);
+  const [e, n] = catOf(c.categoria), [sl, sc, si] = ST_COB[c.status] || ST_COB.aberta;
+  const mine = session && c.user_id === session.user.id;
+  const of = oficialAprovado();
+  const podeResponder = isAdmin || (of && of.municipio_ibge === c.municipio_ibge);
+  const target = `c:cidade:${c.id}`, label = `${n}: ${c.titulo} (${c.municipio_nome}-${c.uf})`.slice(0, 160);
+  const dias = Math.max(0, Math.floor((Date.now() - new Date(c.created_at)) / 864e5));
+  const [ofs, contatos] = await Promise.all([
+    c.respondida_por ? oficiaisDe([c.respondida_por]) : {},
+    withTimeout(sb.from('contatos_oficiais').select('nome,email,tipo').eq('municipio_ibge', c.municipio_ibge).eq('ativo', true), 6000).then(r => r.data || []).catch(() => [])
+  ]);
+  if (stale(seq)) return;
+  const quem = ofs[c.respondida_por];
+  app.innerHTML = `<div class="wrap">
+    <nav class="crumbs"><a href="#/">Início</a> / <a href="#/cobre">Cobre a prefeitura</a> / <a href="#/cobre/${c.uf}/${c.municipio_ibge}">${esc(c.municipio_nome)}</a> / <span>${esc(c.titulo.slice(0, 40))}</span></nav>
+    <div class="layout" style="margin-top:0"><div>
+      <div class="card cobx">
+        ${c.fotos?.length ? `<div class="cob-gal">${c.fotos.map(f => `<a href="${esc(fotoUrl(f))}" target="_blank" rel="noopener"><img src="${esc(fotoUrl(f))}" alt="Foto da cobrança"></a>`).join('')}</div>` : `<div class="cob-gal ph">${e}</div>`}
+        <div class="pad">
+          <div class="row" style="gap:6px"><span class="badge">${e} ${esc(n)}</span><span class="badge ${sc}">${si} ${esc(sl)}</span><span class="muted" style="font-size:13px">${esc(ago(c.created_at))}</span></div>
+          <h1 class="mtitle">${esc(c.titulo)}</h1>
+          <p class="muted" style="margin:0 0 10px">📍 ${[c.endereco, c.bairro, `${c.municipio_nome} - ${c.uf}`].filter(Boolean).map(esc).join(', ')}${c.lat ? ` · <a href="https://www.google.com/maps?q=${c.lat},${c.lng}" target="_blank" rel="noopener">ver no mapa ${ICON.ext}</a>` : ''}</p>
+          <p style="white-space:pre-wrap;margin:0 0 12px">${esc(c.descricao)}</p>
+          <small class="muted">Cobrado por <b>${esc(c.autor?.display_name || 'Cidadão')}</b></small>
+          <div class="row cob-acts"><button class="btn btn-yellow" id="cApoio">🙋 Eu também <span id="cApN">${c.apoios}</span></button>
+            <button class="btn btn-dark" id="cShare">${ICON.share} Espalhar</button>
+            <button class="btn btn-ghost" id="cMail">✉️ Mandar por e-mail</button>
+            ${mine || isAdmin ? '<button class="btn btn-ghost btn-sm" id="cDel">Apagar</button>' : '<button class="btn btn-ghost btn-sm" id="cDen" title="Denunciar">🚩</button>'}</div>
+        </div>
+      </div>
+      <div id="cResp" class="mt">${c.resposta ? `<div class="card pad resposta"><div class="row"><b>🏛️ Resposta oficial</b>${quem ? seloOficial(quem) : '<span class="badge">Moderação</span>'}<small class="muted">${esc(ago(c.respondida_em))}</small></div><p style="white-space:pre-wrap;margin:8px 0 0">${esc(c.resposta)}</p></div>`
+        : `<div class="card pad espera"><b>⏳ Aguardando resposta da prefeitura ${dias ? `há ${dias} dia${dias > 1 ? 's' : ''}` : 'desde hoje'}</b><p class="muted" style="margin:4px 0 0;font-size:14px">Quanto mais apoios, mais difícil ignorar. Compartilhe!</p></div>`}</div>
+      ${podeResponder ? `<form class="card pad mt" id="cRespF"><h3 style="font-size:18px">🏛️ Responder oficialmente</h3><textarea class="input" id="cRespT" rows="3" maxlength="2000" placeholder="O que a prefeitura vai fazer e quando? Informe protocolo e prazo.">${esc(c.resposta || '')}</textarea><div class="row" style="margin-top:8px"><button class="btn btn-dark">${c.resposta ? 'Atualizar resposta' : 'Publicar resposta oficial'}</button></div></form>` : ''}
+      ${mine && !c.avaliada_em ? `<div class="card pad mt avaliar"><h3 style="font-size:18px">Foi resolvido?</h3><p class="muted" style="font-size:14px;margin:4px 0 10px">Sua avaliação entra na nota da prefeitura.</p>
+          <div class="stars" id="cStars">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-n="${i}" aria-label="${i} estrelas">★</button>`).join('')}</div>
+          <div class="row" style="margin-top:10px"><button class="btn btn-dark" data-r="1">✅ Resolveu</button><button class="btn btn-ghost" data-r="0">❌ Não resolveu</button></div></div>` : ''}
+      ${c.avaliada_em ? `<div class="card pad mt"><b>${c.status === 'resolvida' ? '✅ Quem cobrou disse que foi resolvido' : '❌ Quem cobrou disse que não foi resolvido'}</b>${c.nota ? ` <span class="stars-ro">${'★'.repeat(c.nota)}${'☆'.repeat(5 - c.nota)}</span>` : ''}</div>` : ''}
+      <div id="cmts" class="mt"></div>
+    </div>
+    <aside class="side"><div id="cRep"></div>
+      <div class="card pad"><h3 style="font-size:18px">📬 Para onde vai</h3>
+        ${contatos.length ? `<ul class="fontes">${contatos.map(k => `<li>${esc(k.nome)}</li>`).join('')}</ul><p class="fine">${c.email_enviado_em ? `✅ Enviada por e-mail em ${esc(fmtDate(c.email_enviado_em))}.` : 'Enviada automaticamente na próxima remessa diária (as cobranças são revisadas contra abuso antes).'}</p>`
+          : `<p class="muted" style="font-size:14px;margin:6px 0">Ainda não temos o e-mail oficial da prefeitura de ${esc(c.municipio_nome)}. Sabe qual é? <a href="#/correcao">Mande pra gente</a>. Enquanto isso, use o botão “Mandar por e-mail”.</p>`}
+        <p class="fine">É da prefeitura? <a href="#/verificacao">Peça o perfil oficial</a> e responda por aqui.</p></div>
+    </aside></div></div>`;
+  const card = { kicker: `${e} Cobrança · ${c.municipio_nome}-${c.uf}`, title: c.titulo, body: c.descricao, photo: c.fotos?.[0] ? fotoUrl(c.fotos[0]) : null, foot: `🙋 ${c.apoios} pessoas também cobram. Apoie!` };
+  const share = () => openShare(`#/cobranca/${c.id}`, c.titulo, `📣 Cobrança para a prefeitura de ${c.municipio_nome}: ${c.titulo}`, { resumo: c.descricao.slice(0, 200), card });
+  $('#cShare').onclick = share;
+  if (sessionStorage.getItem('oqef:novaCob') === c.id) { sessionStorage.removeItem('oqef:novaCob'); toast('Cobrança publicada! 📣 Agora espalhe.'); setTimeout(share, 500); }
+  let apoiei = false;
+  if (session) sb.from('cobranca_apoios').select('user_id').eq('cobranca_id', c.id).eq('user_id', session.user.id).maybeSingle().then(({ data }) => { apoiei = !!data; $('#cApoio')?.classList.toggle('on', apoiei); });
+  $('#cApoio').onclick = async () => {
+    if (!requireAuth('Entre para apoiar essa cobrança.')) return;
+    const { error } = apoiei ? await sb.from('cobranca_apoios').delete().eq('cobranca_id', c.id).eq('user_id', session.user.id)
+      : await sb.from('cobranca_apoios').insert({ cobranca_id: c.id, user_id: session.user.id });
+    if (error) return toast('Não deu certo, tente de novo.');
+    apoiei = !apoiei; $('#cApoio').classList.toggle('on', apoiei);
+    const { data } = await sb.from('cobrancas').select('apoios').eq('id', c.id).single();
+    $('#cApN').textContent = data?.apoios ?? '';
+    toast(apoiei ? 'Apoio registrado! 🙋 Compartilhe para juntar mais gente.' : 'Apoio retirado.');
+  };
+  $('#cMail').onclick = () => {
+    const corpo = `${c.titulo}\n\n${c.descricao}\n\nLocal: ${[c.endereco, c.bairro, c.municipio_nome + ' - ' + c.uf].filter(Boolean).join(', ')}${c.lat ? `\nMapa: https://www.google.com/maps?q=${c.lat},${c.lng}` : ''}${c.fotos?.length ? `\nFotos: ${c.fotos.map(fotoUrl).join(' ')}` : ''}\n\n${c.apoios} pessoas apoiam esta cobrança: ${BASE}#/cobranca/${c.id}\n\nEnviado pelo O que estão Fazendo?`;
+    location.href = `mailto:${contatos.map(k => k.email).join(',')}?subject=${encodeURIComponent(`Cobrança: ${c.titulo} — ${c.municipio_nome}/${c.uf}`)}&body=${encodeURIComponent(corpo)}`;
+  };
+  const del = $('#cDel'); if (del) del.onclick = async () => {
+    if (!await uiConfirm({ icon: '🗑️', title: 'Apagar esta cobrança?', text: 'Ela some para todo mundo, com fotos, apoios e comentários.', ok: 'Apagar' })) return;
+    if (c.fotos?.length) await sb.storage.from('cobrancas').remove(c.fotos).catch(() => {});
+    const { error } = await sb.from('cobrancas').delete().eq('id', c.id);
+    if (error) return toast('Não foi possível apagar.');
+    toast('Cobrança apagada.'); location.hash = '#/cobre';
+  };
+  const den = $('#cDen'); if (den) den.onclick = () => { if (requireAuth('Entre para denunciar.')) openReport(null, c.id); };
+  const rf = $('#cRespF'); if (rf) rf.onsubmit = async ev => {
+    ev.preventDefault();
+    const { error } = await sb.rpc('responder_cobranca', { p_id: c.id, p_texto: $('#cRespT').value });
+    if (error) return toast(error.message);
+    toast('Resposta oficial publicada 🏛️'); router();
+  };
+  let nota = null;
+  const stars = $('#cStars');
+  if (stars) {
+    stars.onclick = ev => { const b = ev.target.closest('[data-n]'); if (!b) return; nota = +b.dataset.n; $$('button', stars).forEach(x => x.classList.toggle('on', +x.dataset.n <= nota)); };
+    $$('.avaliar [data-r]').forEach(b => b.onclick = async () => {
+      const { error } = await sb.rpc('avaliar_cobranca', { p_id: c.id, p_resolvida: b.dataset.r === '1', p_nota: nota });
+      if (error) return toast(error.message);
+      toast('Obrigado pela avaliação!'); router();
+    });
+  }
+  withTimeout(sb.from('reputacao_cidades').select('*').eq('municipio_ibge', c.municipio_ibge).maybeSingle(), 6000).then(({ data }) => { if (!stale(seq)) $('#cRep').innerHTML = repCard(data, c.municipio_nome); }).catch(() => {});
+  mountComments($('#cmts'), target, label, { card: { kicker: `${e} Cobrança · ${c.municipio_nome}-${c.uf}`, title: c.titulo } });
+}
+
+/* =========================================================
+   Moderação: pautas, cobranças, verificações, contatos
+   ========================================================= */
+async function adminPautas(seq, pane) {
+  const { data } = await sb.from('pautas').select('*').order('atualizado_em', { ascending: false }).limit(200);
+  if (stale(seq)) return;
+  const form = (p = {}) => `<form class="card pad adm" data-id="${p.id || ''}">
+    <h3 style="font-size:18px;margin-bottom:8px">${p.id ? '✏️ ' + esc(p.titulo) : '➕ Nova pauta'}</h3>
+    <div class="adm-grid">
+      <label>Emoji<input class="input" name="emoji" maxlength="8" value="${esc(p.emoji || '📜')}"></label>
+      <label>Tipo<select class="input" name="tipo">${Object.entries(TIPO_PAUTA).map(([k, v]) => `<option value="${k}" ${p.tipo === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="full">Título (curto e direto)<input class="input" name="titulo" maxlength="140" required value="${esc(p.titulo || '')}"></label>
+      <label class="full">Resumo (1 frase)<textarea class="input" name="resumo" maxlength="600" rows="2" required>${esc(p.resumo || '')}</textarea></label>
+      <label class="full">O que muda pra você (sem juridiquês)<textarea class="input" name="o_que_muda" maxlength="2000" rows="4">${esc(p.o_que_muda || '')}</textarea></label>
+      <label>Onde está<select class="input" name="casa">${Object.entries(CASA_PAUTA).map(([k, v]) => `<option value="${k}" ${p.casa === k ? 'selected' : ''}>${v || 'Outro'}</option>`).join('')}</select></label>
+      <label>Status<select class="input" name="status">${Object.entries(ST_PAUTA).map(([k, v]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${v[2]} ${v[0]}</option>`).join('')}</select></label>
+      <label>Estado (se for estadual)${ufSelect('x', p.uf || '', true).replace('id="x"', 'name="uf"')}</label>
+      <label>Página do projeto no site (opcional)<input class="input" name="proposicao" value="${esc(p.proposicao || '')}" placeholder="#/m/camara/2458742"></label>
+      <label class="full">ID da votação (opcional)<input class="input" name="votacao_id" value="${esc(p.votacao_id || '')}" placeholder="camara:2458742-130"></label>
+      <label class="full">Fontes, uma por linha: Nome | https://…<textarea class="input" name="fontes" rows="3" required>${esc((p.fontes || []).map(f => `${f.nome} | ${f.url}`).join('\n'))}</textarea></label>
+      <label class="full">Nota para a linha do tempo (quando mudar o status)<input class="input" name="nota" maxlength="300" placeholder="Ex.: Aprovado no Senado por 52 a 20"></label>
+    </div>
+    <div class="row"><label class="check" style="margin:0"><input type="checkbox" name="destaque" ${p.destaque !== false ? 'checked' : ''}> Destaque</label><label class="check" style="margin:0"><input type="checkbox" name="ativo" ${p.ativo !== false ? 'checked' : ''}> Publicada</label>
+      <button class="btn btn-dark btn-sm">Salvar</button>${p.id ? `<a class="btn btn-ghost btn-sm" href="#/pauta/${p.id}">Ver</a><button type="button" class="btn btn-ghost btn-sm" data-del>Apagar</button>` : ''}</div></form>`;
+  pane.innerHTML = `<p class="muted">Pautas ficam em destaque em “Em pauta” até o status final (aprovada, rejeitada, sancionada, vetada…). Use fontes oficiais (Agência Câmara, Agência Senado, Diário Oficial) ou grandes veículos.</p>
+    <div class="feed">${form()}${(data || []).map(form).join('')}</div>`;
+  $$('form.adm', pane).forEach(f => {
+    const old = (data || []).find(x => x.id === f.dataset.id);
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const fd = new FormData(f);
+      const fontes = String(fd.get('fontes')).split('\n').map(l => l.split('|').map(s => s.trim())).filter(([, u]) => /^https?:\/\//.test(u || '')).map(([nome, url]) => ({ nome, url }));
+      if (!fontes.length) return toast('Coloque ao menos uma fonte no formato: Nome | https://…');
+      const row = { emoji: fd.get('emoji') || '📜', tipo: fd.get('tipo'), titulo: fd.get('titulo').trim(), resumo: fd.get('resumo').trim(), o_que_muda: fd.get('o_que_muda').trim() || null,
+        casa: fd.get('casa'), status: fd.get('status'), uf: fd.get('uf') || null, proposicao: fd.get('proposicao').trim() || null, votacao_id: fd.get('votacao_id').trim() || null,
+        fontes, destaque: !!fd.get('destaque'), ativo: !!fd.get('ativo'), atualizado_em: new Date().toISOString() };
+      const nota = fd.get('nota').trim();
+      if (!old || old.status !== row.status || nota) row.historico = [...(old?.historico || []), { data: new Date().toISOString().slice(0, 10), status: row.status, nota: nota || stPauta(row.status)[0] }];
+      const { error } = old ? await sb.from('pautas').update(row).eq('id', old.id) : await sb.from('pautas').insert(row);
+      if (error) return toast('Erro: ' + error.message);
+      toast('Pauta salva ✅'); router();
+    };
+    const d = $('[data-del]', f); if (d) d.onclick = async () => { if (!await uiConfirm({ icon: '🗑️', title: 'Apagar pauta?', text: 'Os comentários continuam guardados, mas a página some.', ok: 'Apagar' })) return; await sb.from('pautas').delete().eq('id', old.id); router(); };
+  });
+}
+async function adminCobrancas(seq, pane) {
+  const [{ data }, { data: dens }] = await Promise.all([
+    sb.from('cobrancas').select('id,titulo,categoria,status,municipio_nome,uf,apoios,oculta,created_at,fotos').order('created_at', { ascending: false }).limit(150),
+    sb.from('denuncias').select('cobranca_id,motivo').not('cobranca_id', 'is', null).eq('resolvida', false).limit(1000)
+  ]);
+  if (stale(seq)) return;
+  const nd = {}; (dens || []).forEach(d => (nd[d.cobranca_id] = nd[d.cobranca_id] || []).push(d.motivo));
+  const l = (data || []).sort((a, b) => (nd[b.id]?.length || 0) - (nd[a.id]?.length || 0));
+  pane.innerHTML = l.length ? `<div class="feed">${l.map(c => `<div class="card pad adm" data-id="${c.id}"><div class="row">
+      ${c.fotos?.[0] ? `<img src="${esc(fotoUrl(c.fotos[0]))}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:12px">` : ''}
+      <span style="flex:1;min-width:200px"><a href="#/cobranca/${c.id}"><b>${esc(c.titulo)}</b></a><small class="muted" style="display:block">${catOf(c.categoria)[0]} ${esc(c.municipio_nome)}-${c.uf} · ${esc(ago(c.created_at))} · 🙋 ${c.apoios}</small></span>
+      ${nd[c.id] ? `<span class="badge red">🚩 ${nd[c.id].length}: ${esc([...new Set(nd[c.id])].join(', '))}</span>` : ''}${c.oculta ? '<span class="badge">Oculta</span>' : ''}
+      <button class="btn btn-ghost btn-sm" data-h>${c.oculta ? 'Mostrar' : 'Ocultar'}</button><button class="btn btn-ghost btn-sm" data-ok ${nd[c.id] ? '' : 'hidden'}>Denúncias ok</button></div></div>`).join('')}</div>`
+    : `<div class="card empty"><div class="big">📣</div><h3>Nenhuma cobrança ainda</h3></div>`;
+  $$('.adm', pane).forEach(el => {
+    const c = l.find(x => x.id === el.dataset.id);
+    $('[data-h]', el).onclick = async () => { const { error } = await sb.from('cobrancas').update({ oculta: !c.oculta }).eq('id', c.id); if (error) return toast(error.message); await sb.from('denuncias').update({ resolvida: true }).eq('cobranca_id', c.id); router(); };
+    $('[data-ok]', el).onclick = async () => { await sb.from('denuncias').update({ resolvida: true }).eq('cobranca_id', c.id); router(); };
+  });
+}
+async function adminVerificacoes(seq, pane) {
+  const { data } = await sb.from('politicos_verificados').select('*').order('status').order('created_at', { ascending: false }).limit(200);
+  if (stale(seq)) return;
+  pane.innerHTML = `<p class="muted">Confirme sempre por um canal oficial: mande um e-mail para o endereço informado (deve ser do domínio oficial: .leg.br, .gov.br, da prefeitura) e espere a resposta, ou confira o post no perfil oficial.</p>` +
+    (data?.length ? `<div class="feed">${data.map(v => `<div class="card pad adm" data-id="${v.user_id}"><div class="row"><span class="badge ${v.status === 'aprovado' ? 'camara' : v.status === 'recusado' ? 'red' : 'yellow'}">${esc(v.status)}</span><b>${esc(v.nome)}</b><span class="muted">${esc(v.cargo)} · ${esc(v.uf || '')}</span><small class="muted">${esc(ago(v.created_at))}</small></div>
+      <p style="margin:8px 0 4px">✉️ <a href="mailto:${esc(v.email_oficial || '')}">${esc(v.email_oficial || '—')}</a> · <a href="${v.casa === 'prefeitura' ? `#/cobre/${v.uf}/${v.parl_id}` : `#/p/${v.casa}/${v.parl_id}`}">ver página</a></p>
+      <div class="quote">${esc(v.prova || '')}</div>
+      <div class="row"><button class="btn btn-dark btn-sm" data-s="aprovado">✔ Aprovar</button><button class="btn btn-ghost btn-sm" data-s="recusado">Recusar</button><button class="btn btn-ghost btn-sm" data-s="pendente">Voltar p/ análise</button></div></div>`).join('')}</div>`
+      : `<div class="card empty"><div class="big">🏛️</div><h3>Nenhum pedido de perfil oficial</h3></div>`);
+  $$('.adm [data-s]', pane).forEach(b => b.onclick = async () => {
+    const id = b.closest('.adm').dataset.id, s = b.dataset.s;
+    const { error } = await sb.from('politicos_verificados').update({ status: s, aprovado_em: s === 'aprovado' ? new Date().toISOString() : null }).eq('user_id', id);
+    if (error) return toast(/unique|duplicate/i.test(error.message) ? 'Já existe outro perfil aprovado para esse cargo.' : error.message);
+    toast('Atualizado ✅'); router();
+  });
+}
+async function adminContatos(seq, pane) {
+  const { data } = await sb.from('contatos_oficiais').select('*').order('uf').order('created_at', { ascending: false }).limit(500);
+  if (stale(seq)) return;
+  pane.innerHTML = `<form class="card pad adm" id="ctF"><h3 style="font-size:18px;margin-bottom:8px">➕ E-mail oficial para receber cobranças</h3>
+      <div class="adm-grid"><label>Estado${ufSelect('ctUf', myUf(), false)}</label><label>Cidade<select class="input" id="ctCity"></select></label>
+        <label>Nome<input class="input" id="ctNome" maxlength="120" required placeholder="Ouvidoria da Prefeitura de …"></label>
+        <label>Tipo<select class="input" id="ctTipo">${['ouvidoria', 'prefeitura', 'prefeito', 'vereador', 'secretaria', 'outro'].map(t => `<option>${t}</option>`).join('')}</select></label>
+        <label>E-mail<input class="input" id="ctEmail" type="email" required></label><label>Onde achou (link oficial)<input class="input" id="ctFonte" type="url" placeholder="https://…gov.br/ouvidoria"></label></div>
+      <button class="btn btn-dark btn-sm">Adicionar</button></form>
+    <div class="feed mt">${(data || []).map(k => `<div class="card pad adm" data-id="${k.id}"><div class="row"><b>${esc(k.nome)}</b><span class="badge">${esc(k.tipo)}</span><span class="muted">${esc(k.email)} · ${k.uf} · IBGE ${k.municipio_ibge}</span>${k.fonte_url ? `<a href="${esc(k.fonte_url)}" target="_blank" rel="noopener">fonte</a>` : ''}<button class="btn btn-ghost btn-sm" data-del>Apagar</button></div></div>`).join('')}</div>`;
+  const cities = async () => { const l = await municipios($('#ctUf').value).catch(() => []); $('#ctCity').innerHTML = l.map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join(''); };
+  $('#ctUf').onchange = cities; cities();
+  $('#ctF').onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await sb.from('contatos_oficiais').insert({ uf: $('#ctUf').value, municipio_ibge: Number($('#ctCity').value), nome: $('#ctNome').value.trim(), tipo: $('#ctTipo').value, email: $('#ctEmail').value.trim(), fonte_url: $('#ctFonte').value.trim() || null });
+    if (error) return toast('Erro: ' + error.message);
+    toast('Contato adicionado ✅'); router();
+  };
+  $$('[data-del]', pane).forEach(b => b.onclick = async () => { await sb.from('contatos_oficiais').delete().eq('id', b.closest('.adm').dataset.id); router(); });
+}
+
+/* ---------- Home: pautas e cobranças ---------- */
+async function homeExtras(seq) {
+  const el = $('#homeExtra'); if (!el || !sb) return;
+  const [{ data: ps }, { data: cs }] = await Promise.all([
+    withTimeout(sb.from('pautas').select('*').eq('ativo', true).eq('destaque', true).not('status', 'in', `(${FINAL_PAUTA.join(',')})`).order('atualizado_em', { ascending: false }).limit(4), 6000).catch(() => ({})),
+    withTimeout(sb.from('cobrancas').select('id,titulo,categoria,status,fotos,bairro,municipio_nome,uf,apoios,created_at').eq('oculta', false).order('created_at', { ascending: false }).limit(4), 6000).catch(() => ({}))
+  ]);
+  if (stale(seq)) return;
+  el.innerHTML = `${ps?.length ? `<div class="sec-h"><div><h2>📰 Em pauta agora</h2><p>O que está nas notícias e ainda não foi decidido.</p></div><a class="chip" href="#/pautas">Ver tudo →</a></div>
+      <div class="hscroll">${ps.map(pautaCard).join('')}</div>` : ''}
+    <div class="cob-banner card"><div><h2>📣 Cobre a prefeitura</h2><p>Buraco, lixo, poste apagado? Tire foto, publique e a cobrança vai para o e-mail oficial da prefeitura.</p></div><a class="btn btn-yellow btn-big" href="#/cobrar">📸 Fazer uma cobrança</a></div>
+    ${cs?.length ? `<div class="sec-h"><div><h2>Cobranças recentes</h2></div><a class="chip" href="#/cobre">Ver todas →</a></div><div class="hscroll">${cs.map(cobCard).join('')}</div>` : ''}`;
+  fillCommentCounts(el);
+}
+
+/* =========================================================
    Tutorial: como funciona a política (botão amarelo na borda)
    ========================================================= */
 const CAPITAIS = {
@@ -2423,21 +3194,21 @@ function mountTabbar() {
   const ic = d => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
   nav.innerHTML = `
     <a href="#/" data-tab="home">${ic('M12 3 2 11h3v9h6v-6h2v6h6v-9h3L12 3Z')}<span>Início</span></a>
+    <a href="#/pautas" data-tab="pautas">${ic('M4 4h13v2H4V4Zm0 4h16v2H4V8Zm0 4h16v2H4v-2Zm0 4h10v2H4v-2ZM19 3h2v4h-2V3Z')}<span>Em pauta</span></a>
+    <a href="#/cobrar" data-tab="cobrar" class="tab-big"><b>${ic('M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm8-3h-3.2L15 3H9L7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm-8 13a5 5 0 1 1 0-10 5 5 0 0 1 0 10Z')}</b><span>Cobrar</span></a>
     <a href="#/votacoes" data-tab="votacoes">${ic('M18 13h-.68l-2 2h1.91L19 17H5l1.78-2h2.05l-2-2H6l-3 3v4c0 1.1.89 2 1.99 2H19a2 2 0 0 0 2-2v-4l-3-3Zm-1-5.05-4.95 4.95-3.54-3.54 4.95-4.95L17 7.95Zm-4.24-5.66L6.39 8.66a1 1 0 0 0 0 1.41l4.95 4.95a1 1 0 0 0 1.41 0l6.36-6.36a1 1 0 0 0 0-1.41L14.16 2.3a1 1 0 0 0-1.4-.01Z')}<span>Votações</span></a>
-    <a href="#/uf" data-tab="uf">${ic('M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7Zm0 4.5A2.5 2.5 0 1 0 12 11.5 2.5 2.5 0 0 0 12 6.5Z')}<span>Meu estado</span></a>
-    <button type="button" data-tab="busca">${ic('M10 2a8 8 0 0 1 6.32 12.9l5.39 5.4-1.42 1.4-5.39-5.38A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z')}<span>Buscar</span></button>
     <a href="#/perfil" data-tab="perfil">${ic('M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-5 0-9 2.5-9 5.5V22h18v-2.5c0-3-4-5.5-9-5.5Z')}<span>Perfil</span></a>`;
   document.body.appendChild(nav);
-  $('[data-tab=busca]', nav).onclick = openSearch;
-  $('[data-tab=uf]', nav).onclick = e => { e.preventDefault(); const u = myUf(); if (u && UF[u]) location.hash = `#/uf/${u}`; else locateMe(); };
   $('[data-tab=perfil]', nav).onclick = e => { if (!session) { e.preventDefault(); openAuth('Entre para ver seus favoritos e comentários.'); } };
   const sync = () => {
     const h = location.hash || '#/';
-    const t = h === '#/' || h === '#' ? 'home' : h.startsWith('#/votacoes') || h.startsWith('#/v/') ? 'votacoes' : h.startsWith('#/uf/') ? 'uf' : h.startsWith('#/perfil') ? 'perfil' : '';
+    const t = h === '#/' || h === '#' ? 'home' : h.startsWith('#/votacoes') || h.startsWith('#/v/') ? 'votacoes' : /^#\/(pautas?)/.test(h) ? 'pautas'
+      : /^#\/(cobr)/.test(h) ? 'cobrar' : h.startsWith('#/perfil') ? 'perfil' : '';
     $$('[data-tab]', nav).forEach(a => a.classList.toggle('on', a.dataset.tab === t));
   };
   window.addEventListener('hashchange', sync); sync();
   // sem zoom de pinça/duplo toque no iPhone (o resto vem do CSS e da meta viewport)
+  $('#topSearch')?.addEventListener('click', openSearch);
   ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 }
 

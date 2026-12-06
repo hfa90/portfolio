@@ -101,6 +101,23 @@ def descrever(path):
             cidade = e.get("municipio_nome", "sua cidade")
             return UFS.get(uf, uf), f"Prefeitura e vereadores de {cidade}", f"Prefeito(a): {e.get('nome', '')} ({e.get('partido', '')})" if e else "", f"Quem manda em {cidade} - {uf} e o que estão fazendo."
         return "Fiscalize seu estado", f"Quem representa {UFS.get(uf, uf)}", "Senadores, deputados, governo, prefeitos e vereadores", f"Veja o que os políticos de {UFS.get(uf, uf)} estão fazendo."
+    m = re.match(r"#/pauta/([0-9a-f-]{36})", path)
+    if m:
+        p = (sb(f"pautas?id=eq.{m.group(1)}&select=emoji,titulo,resumo,status") or [{}])[0]
+        st = {"em_discussao": "Em discussão", "em_votacao": "Em votação", "aprovada_camara": "Aprovada na Câmara", "aprovada_senado": "Aprovada no Senado",
+              "aprovada": "Aprovada no Congresso", "rejeitada": "Rejeitada", "sancionada": "Virou lei", "vetada": "Vetada", "promulgada": "Promulgada",
+              "em_vigor": "Em vigor", "suspensa": "Suspensa", "arquivada": "Arquivada"}.get(p.get("status"), "")
+        return "Em pauta", p.get("titulo", "Em pauta no Brasil"), (f"{st} · Você apoia? Comente" if st else "Você apoia? Comente"), (p.get("resumo") or "")[:300]
+    m = re.match(r"#/cobranca/([0-9a-f-]{36})", path)
+    if m:
+        c = (sb(f"cobrancas?id=eq.{m.group(1)}&select=titulo,descricao,municipio_nome,uf,apoios,status") or [{}])[0]
+        st = {"aberta": "Aguardando resposta", "respondida": "Prefeitura respondeu", "resolvida": "Resolvida", "nao_resolvida": "Não resolvida"}.get(c.get("status"), "")
+        return (f"Cobrança · {c.get('municipio_nome', '')}-{c.get('uf', '')}", c.get("titulo", "Cobrança para a prefeitura"),
+                f"🙋 {c.get('apoios', 0)} apoios · {st}", f"{c.get('titulo', '')}: {(c.get('descricao') or '')[:240]}")
+    if path.startswith("#/pautas"):
+        return "Em pauta", "O que o Brasil está discutindo", "PECs, projetos e leis até a decisão final", "Veja o que está em pauta, vote no termômetro e comente."
+    if path.startswith("#/cobre") or path.startswith("#/cobrar"):
+        return "Cobre a prefeitura", "Buraco, lixo, poste apagado? Cobre com foto!", "A cobrança vai para o e-mail oficial da prefeitura", "Publique sua cobrança com foto, junte apoios e veja a nota da prefeitura."
     return "Fiscalize seus políticos", "O que estão Fazendo?", "Senadores, deputados, prefeitos e vereadores na palma da mão", "Fiscalize. Comente. Espalhe."
 
 
