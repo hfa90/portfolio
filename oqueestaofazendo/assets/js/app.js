@@ -559,21 +559,27 @@ function openSearch() {
 }
 $('#openSearch').onclick = openSearch;
 
+// devolve { uf, city } pela localização do aparelho (ou lança erro com mensagem amigável)
+function ufByGeo() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('Seu navegador não suporta localização.'));
+    navigator.geolocation.getCurrentPosition(async pos => {
+      try {
+        const { latitude, longitude } = pos.coords;
+        const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=pt`);
+        const d = await r.json();
+        const uf = String(d.principalSubdivisionCode || '').replace('BR-', '');
+        if (!UF[uf]) throw new Error();
+        localStorage.setItem('oqef:uf', uf);
+        resolve({ uf, city: d.city || UF[uf].nome });
+      } catch { reject(new Error('Não deu pra identificar seu estado. Escolha na lista.')); }
+    }, () => reject(new Error('Permissão de localização negada. Escolha na lista.')), { timeout: 10000 });
+  });
+}
 function locateMe() {
-  if (!navigator.geolocation) return toast('Seu navegador não suporta localização.');
   toast('Procurando você no mapa… 📍');
-  navigator.geolocation.getCurrentPosition(async pos => {
-    try {
-      const { latitude, longitude } = pos.coords;
-      const r = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=pt`);
-      const d = await r.json();
-      const uf = String(d.principalSubdivisionCode || '').replace('BR-', '');
-      if (!UF[uf]) throw new Error();
-      localStorage.setItem('oqef:uf', uf);
-      closeModal(); location.hash = `#/uf/${uf}`;
-      toast(`Achamos você: ${d.city || UF[uf].nome} 👋`);
-    } catch { toast('Não deu pra identificar seu estado. Escolha no mapa.'); }
-  }, () => toast('Permissão de localização negada. Escolha no mapa.'), { timeout: 10000 });
+  ufByGeo().then(({ uf, city }) => { closeModal(); location.hash = `#/uf/${uf}`; toast(`Achamos você: ${city} 👋`); })
+    .catch(e => toast(e.message));
 }
 
 /* =========================================================
@@ -859,15 +865,16 @@ const votoCls = v => /^sim/i.test(v) ? 'v-sim' : /^(n[ãa]o|obstru)/i.test(v) ? 
 async function showVotos(el, p, seq) {
   el.innerHTML = `<div class="feed">${skItems(3)}</div>`;
   if (!sb) { el.innerHTML = errorBox(); return; }
+  const vc = p.casa === 'local' ? 'assembleia' : p.casa;
   const [a, v] = await Promise.all([
-    withTimeout(sb.from('alinhamento').select('*').eq('casa', p.casa).eq('parlamentar_id', String(p.id)).maybeSingle(), 8000).catch(() => ({})),
-    withTimeout(sb.from('votos').select('voto,data,com_governo,com_maioria,votacoes(id,proposicao_id,proposicao_sigla,descricao,ementa,resultado,orient_governo,sim,nao)')
-      .eq('casa', p.casa).eq('parlamentar_id', String(p.id)).order('data', { ascending: false }).limit(80), 8000).catch(() => ({}))
+    withTimeout(sb.from('alinhamento').select('*').eq('casa', vc).eq('parlamentar_id', String(p.id)).maybeSingle(), 8000).catch(() => ({})),
+    withTimeout(sb.from('votos').select('voto,data,com_governo,com_maioria,votacoes(id,titulo,proposicao_id,proposicao_sigla,descricao,ementa,resultado,orient_governo,sim,nao)')
+      .eq('casa', vc).eq('parlamentar_id', String(p.id)).order('data', { ascending: false }).limit(80), 8000).catch(() => ({}))
   ]);
   if (stale(seq)) return;
   const al = a?.data, rows = v?.data || [];
   if (!rows.length) {
-    el.innerHTML = `<div class="card empty"><div class="big">🗳️</div><h3>Nenhum voto nominal registrado ainda</h3><p>As votações nominais do plenário são importadas diariamente. Se ${esc(p.nome)} está no mandato, os votos aparecem aqui em breve.</p></div>`;
+    el.innerHTML = `<div class="card empty"><div class="big">🗳️</div><h3>Nenhum voto nominal registrado ainda</h3><p>${p.casa === 'local' ? 'As votações da Assembleia que deram o que falar são cadastradas pela moderação, sempre com fonte.' : `As votações nominais do plenário são importadas diariamente. Se ${esc(p.nome)} está no mandato, os votos aparecem aqui em breve.`}</p></div>`;
     return;
   }
   const pg = al?.com_orientacao ? Math.round(al.com_governo / al.com_orientacao * 100) : null;
@@ -885,8 +892,8 @@ async function showVotos(el, p, seq) {
     <div class="feed" id="vlist"></div>`;
   const draw = f => {
     const list = f === 'gov' ? rows.filter(r => r.com_governo === false) : f === 'maioria' ? rows.filter(r => r.com_maioria === false) : rows;
-    $('#vlist', el).innerHTML = list.length ? list.map(r => { const t = r.votacoes || {}; return `<a class="card item" href="${t.proposicao_id ? `#/m/${p.casa}/${t.proposicao_id}` : '#'}">
-        <div class="item-top"><span class="vote-badge ${votoCls(r.voto)}">${esc(r.voto)}</span>${t.proposicao_sigla ? `<span class="badge">${esc(t.proposicao_sigla)}</span>` : ''}
+    $('#vlist', el).innerHTML = list.length ? list.map(r => { const t = r.votacoes || {}; return `<a class="card item" href="${t.id ? votLink(t.id) : '#'}">
+        <div class="item-top"><span class="vote-badge ${votoCls(r.voto)}">${esc(r.voto)}</span>${t.titulo || t.proposicao_sigla ? `<span class="badge">${esc(t.titulo || t.proposicao_sigla)}</span>` : ''}
           ${t.resultado ? `<span class="badge ${t.resultado === 'Aprovada' ? 'camara' : 'red'}">${esc(t.resultado)}</span>` : ''}${r.com_governo === false ? '<span class="badge yellow">contra o governo</span>' : ''}<span class="when">${esc(fmtDate(r.data))}</span></div>
         <p>${esc(t.ementa || t.descricao || '')}</p>
         <div class="item-foot"><span>Placar: ${t.sim ?? '–'} sim × ${t.nao ?? '–'} não${t.orient_governo ? ` · governo orientou <b>${esc(t.orient_governo)}</b>` : ''}</span></div></a>`; }).join('')
@@ -908,9 +915,9 @@ async function mountVotacoes(el, casa, id) {
       <p>${esc(v.descricao || '')}</p>
       <div class="placar"><span class="ps" style="flex:${v.sim}"></span><span class="pn" style="flex:${v.nao}"></span><span class="po" style="flex:${v.outros}"></span></div>
       <div class="row" style="font-size:13px;font-weight:700;margin:6px 0"><span class="v-sim-t">${v.sim} sim (${Math.round(v.sim / tot * 100)}%)</span><span class="v-nao-t">${v.nao} não</span><span class="muted">${v.outros} outros</span>${v.orient_governo ? `<span class="badge">governo orientou ${esc(v.orient_governo)}</span>` : ''}</div>
-      <button class="btn btn-ghost btn-sm" data-vid="${esc(v.id)}">Ver como cada um votou</button><div class="vwho" hidden></div></div>`; }).join('')}</div>`;
+      <div class="row"><a class="btn btn-dark btn-sm" href="${votLink(v.id)}">🗺️ Ver por estado</a><button class="btn btn-ghost btn-sm" data-vid="${esc(v.id)}">Ver como cada um votou</button></div><div class="vwho" hidden></div></div>`; }).join('')}</div>`;
   $$('[data-vid]', el).forEach(b => b.onclick = async () => {
-    const box = b.nextElementSibling;
+    const box = b.parentElement.nextElementSibling;
     if (!box.hidden) { box.hidden = true; return; }
     box.hidden = false; box.innerHTML = '<div class="sk" style="height:80px"></div>';
     const { data: vs } = await sb.from('votos').select('parlamentar_id,nome,partido,uf,voto').eq('votacao_id', b.dataset.vid).order('nome').limit(600);
@@ -1089,9 +1096,11 @@ const routes = [
   [/^#\/uf\/([A-Z]{2})(?:\/(senado|camara|governo|estadual|cidade|vereadores))?(?:\/(\d+))?$/, viewState],
   [/^#\/perfil(?:\/(favoritos|comentarios|editar))?$/, viewPerfil],
   [/^#\/bem-vindo$/, viewBemVindo],
-  [/^#\/admin(?:\/(promessas|denuncias|ocorrencias|pedidos))?$/, viewAdmin],
+  [/^#\/votacoes(?:\/([A-Z]{2}))?$/, viewVotacoes],
+  [/^#\/v\/(camara|senado|assembleia)\/([\w-]+)(?:\/([A-Z]{2}))?$/, viewVotacao],
+  [/^#\/admin(?:\/(destaques|promessas|denuncias|ocorrencias|pedidos))?$/, viewAdmin],
   [/^#\/(termos|privacidade)$/, viewLegal],
-  [/^#\/correcao(?:\/([pm])\/(camara|senado|local)\/([\w-]+))?$/, viewCorrecao],
+  [/^#\/correcao(?:\/([pmv])\/(camara|senado|local|assembleia)\/([\w-]+))?$/, viewCorrecao],
   [/^#\/p\/(senado|camara|local)\/([\w-]+)$/, viewParl],
   [/^#\/m\/(senado|camara|local)\/([\w-]+)$/, viewMateria],
   [/^#\/sobre$/, viewSobre]
@@ -1180,8 +1189,8 @@ async function viewHome(seq) {
     .then(({ data }) => {
       if (stale(seq) || !data?.length) return;
       $('#lastVotes').innerHTML = `<div class="card"><div class="pad" style="padding-bottom:6px"><h3 style="font-size:18px">🗳️ Votado no plenário</h3></div>
-        ${data.map(v => `<a class="trend" href="${v.proposicao_id ? `#/m/${v.casa}/${v.proposicao_id}` : '#'}"><span class="badge ${v.aprovada ? 'camara' : 'red'}">${v.aprovada ? '✔' : '✖'}</span>
-          <span>${esc(v.proposicao_sigla || '')} <small class="muted" style="display:block;font-weight:500">${esc((v.ementa || v.descricao || '').slice(0, 90))}…</small></span><span class="badge">${v.sim}×${v.nao}</span></a>`).join('')}</div>`;
+        ${data.map(v => `<a class="trend" href="${votLink(v.id)}"><span class="badge ${v.aprovada ? 'camara' : 'red'}">${v.aprovada ? '✔' : '✖'}</span>
+          <span>${esc(v.proposicao_sigla || '')} <small class="muted" style="display:block;font-weight:500">${esc((v.ementa || v.descricao || '').slice(0, 90))}…</small></span><span class="badge">${v.sim}×${v.nao}</span></a>`).join('')}<a class="trend" href="#/votacoes" style="justify-content:center;font-weight:800">Ver todas as votações e filtrar por estado →</a></div>`;
     }).catch(() => {});
 }
 function interleave(a, b) { const out = []; for (let i = 0; i < Math.max(a.length, b.length); i++) { a[i] && out.push(a[i]); b[i] && out.push(b[i]); } return out; }
@@ -1298,7 +1307,8 @@ async function viewParl(seq, casa, id) {
   const backTab = casa === 'senado' ? 'senado' : casa === 'camara' ? 'camara'
     : ['GOVERNADOR', 'VICE-GOVERNADOR'].includes(p.cargoTSE) ? 'governo'
     : ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL'].includes(p.cargoTSE) ? 'estadual' : 'cidade';
-  const tabs = [['props', casa === 'local' ? 'Atuação' : 'Projetos e propostas'], ...(casa !== 'local' ? [['votos', '🗳️ Como votou']] : []), ...(casa !== 'local' ? [['gastos', 'Gastos (cota)']] : [])];
+  const estadual = ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL'].includes(p.cargoTSE);
+  const tabs = [['props', casa === 'local' ? 'Atuação' : 'Projetos e propostas'], ...(casa !== 'local' || estadual ? [['votos', '🗳️ Como votou']] : []), ...(casa !== 'local' ? [['gastos', 'Gastos (cota)']] : [])];
   app.innerHTML = `<div class="wrap">
     <nav class="crumbs"><a href="#/">Início</a> / ${u ? `<a href="#/uf/${p.uf}/${backTab}">${esc(u.nome)}</a> / ` : ''}${p.municipio && p.municipioId ? `<a href="#/uf/${p.uf}/cidade/${p.municipioId}">${esc(p.municipio)}</a> / ` : ''}<span>${esc(p.nome)}</span></nav>
     <div class="card profile">
@@ -1641,9 +1651,9 @@ function viewBemVindo() {
 /* ---------- Moderação ---------- */
 const PED = { correcao: 'Correção', resposta: 'Direito de resposta', remocao: 'Remoção', privacidade: 'Privacidade (LGPD)', outro: 'Outro' };
 const MOT = { ofensa: 'Ofensa', odio: 'Discurso de ódio', fake: 'Desinformação', spam: 'Spam', dados_pessoais: 'Dados pessoais', outro: 'Outro' };
-const targetFromText = t => { const m = String(t || '').match(/#?\/?(p|m)\/(camara|senado|local)\/([\w-]+)/) || String(t || '').match(/^(p|m):(camara|senado|local):([\w-]+)$/); return m ? `${m[1]}:${m[2]}:${m[3]}` : null; };
+const targetFromText = t => { const m = String(t || '').match(/#?\/?(p|m|v)\/(camara|senado|local|assembleia)\/([\w-]+)/) || String(t || '').match(/^(p|m|v):(camara|senado|local|assembleia):([\w-]+)$/); return m ? `${m[1]}:${m[2]}:${m[3]}` : null; };
 const targetLink = t => { const [k, c, i] = String(t || '').split(':'); return k && c && i ? `#/${k}/${c}/${i}` : null; };
-async function viewAdmin(seq, tab = 'promessas') {
+async function viewAdmin(seq, tab = 'destaques') {
   setTitle('Moderação');
   if (!session) { app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🛡️</div><h3>Área da moderação</h3><p>Entre com uma conta de moderação para continuar.</p><button class="btn btn-dark" data-login>Entrar</button></div></div>`; $('[data-login]').onclick = () => openAuth('Entre com sua conta de moderação.'); return; }
   const { data: ok } = await sb.rpc('is_admin');
@@ -1651,7 +1661,7 @@ async function viewAdmin(seq, tab = 'promessas') {
   if (!ok) { app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🛡️</div><h3>Área da moderação</h3><p>Sua conta não tem acesso. Peça para um administrador te adicionar.</p></div></div>`; return; }
   app.innerHTML = `<div class="wrap"><nav class="crumbs"><a href="#/">Início</a> / <span>Moderação</span></nav>
     <div class="sec-h"><div><h2>🛡️ Moderação</h2><p>Aprove promessas, trate denúncias, registre ocorrências e responda pedidos.</p></div></div>
-    <div class="tabs">${[['promessas', '📜 Promessas'], ['denuncias', '🚩 Denúncias'], ['ocorrencias', '⚖️ Ocorrências'], ['pedidos', '✉️ Pedidos']].map(([k, v]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/admin/${k}">${v}<span class="n" data-an="${k}"></span></a>`).join('')}</div>
+    <div class="tabs">${[['destaques', '🔥 Destaques'], ['promessas', '📜 Promessas'], ['denuncias', '🚩 Denúncias'], ['ocorrencias', '⚖️ Ocorrências'], ['pedidos', '✉️ Pedidos']].map(([k, v]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/admin/${k}">${v}<span class="n" data-an="${k}"></span></a>`).join('')}</div>
     <div id="aPane"><div class="sk" style="height:200px;border-radius:18px"></div></div></div>`;
   const pane = $('#aPane');
   Promise.all([
@@ -1660,6 +1670,7 @@ async function viewAdmin(seq, tab = 'promessas') {
     sb.from('pedidos').select('id', { count: 'exact', head: true }).eq('status', 'aberto')
   ]).then(([a, b, c]) => { if (stale(seq)) return; $('[data-an=promessas]').textContent = a.count || ''; $('[data-an=denuncias]').textContent = b.count || ''; $('[data-an=pedidos]').textContent = c.count || ''; }).catch(() => {});
   const reload = () => router();
+  if (tab === 'destaques') return adminDestaques(seq, pane);
 
   if (tab === 'promessas') {
     const { data } = await sb.from('promessas').select('*').order('aprovada').order('created_at', { ascending: false }).limit(200);
@@ -1771,6 +1782,366 @@ async function viewAdmin(seq, tab = 'promessas') {
   });
 }
 
+/* ---------- Votações: helpers ---------- */
+const CASA_V = { camara: 'Câmara dos Deputados', senado: 'Senado Federal', assembleia: 'Assembleia Legislativa' };
+const votLink = (id, uf) => { const [c, ...r] = String(id).split(':'); return `#/v/${c}/${r.join(':')}${uf ? '/' + uf : ''}`; };
+const parlHref = (casa, pid) => casa === 'assembleia' ? (String(pid).startsWith('x-') ? null : `#/p/local/${pid}`) : `#/p/${casa}/${pid}`;
+const ladoV = v => /^sim/i.test(v || '') ? 'sim' : /^(n[ãa]o|obstru)/i.test(v || '') ? 'nao' : 'out';
+const myUf = () => profile?.uf || localStorage.getItem('oqef:uf') || '';
+function placarBar(sim, nao, out = 0) {
+  return `<div class="placar"><span class="ps" style="flex:${sim}"></span><span class="pn" style="flex:${nao}"></span><span class="po" style="flex:${out}"></span></div>`;
+}
+function ufSelect(id, sel, withBR = true) {
+  return `<select class="input ufsel" id="${id}">${withBR ? `<option value="">🇧🇷 Brasil inteiro</option>` : ''}${UFS.map(u => `<option value="${u.sigla}" ${u.sigla === sel ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select>`;
+}
+
+/* ---------- Tela de votações (filtro por estado) ---------- */
+async function viewVotacoes(seq, ufArg) {
+  const uf = ufArg || '';
+  setTitle(uf ? `Como votaram os políticos de ${UF[uf].nome}` : 'Como votaram');
+  const st = { casa: '', q: '', page: 0 };
+  app.innerHTML = `<div class="wrap">
+    <nav class="crumbs"><a href="#/">Início</a> / <span>Votações</span></nav>
+    <div class="vhero">
+      <div><h1>Como votaram ${uf ? `os políticos de <span class="hl">${esc(UF[uf].nome)}</span>` : '<span class="hl">no Brasil</span>'}? 🗳️</h1>
+      <p class="muted">Escolha o estado e veja, votação por votação, quem votou sim e quem votou não.</p></div>
+      <div class="vfil">
+        <label class="muted" for="vUf" style="font-size:13px;font-weight:700">Estado</label>${ufSelect('vUf', uf)}
+        ${!uf ? `<button class="btn btn-ghost btn-sm" id="vGeo">📍 Usar minha localização</button>` : ''}
+      </div>
+    </div>
+    <div class="ufstrip" id="ufStrip"><a class="chip ${!uf ? 'on' : ''}" href="#/votacoes">🇧🇷 Todos</a>${UFS.map(u => `<a class="chip ${u.sigla === uf ? 'on' : ''}" href="#/votacoes/${u.sigla}" title="${esc(u.nome)}">${u.sigla}</a>`).join('')}</div>
+    <div class="toolbar" style="margin-top:12px">
+      <input class="input" id="vQ" placeholder="Buscar: IPVA, salário, PEC, aposentadoria…" aria-label="Buscar votação">
+      <div class="row">${[['', 'Todas'], ['camara', 'Câmara'], ['senado', 'Senado'], ['assembleia', 'Assembleias']].map(([k, v]) => `<button class="chip ${k ? '' : 'on'}" data-casa="${k}">${v}</button>`).join('')}</div>
+    </div>
+    <div class="feed" id="vRes"></div>
+    <div style="text-align:center;margin:18px 0"><button class="btn btn-ghost" id="vMore" hidden>Carregar mais</button></div>
+  </div>`;
+  if (uf) setTimeout(() => $(`#ufStrip .chip.on`)?.scrollIntoView({ inline: 'center', block: 'nearest' }), 50);
+  $('#vUf').onchange = e => location.hash = e.target.value ? `#/votacoes/${e.target.value}` : '#/votacoes';
+  $('#vGeo') && ($('#vGeo').onclick = () => ufByGeo().then(({ uf }) => location.hash = `#/votacoes/${uf}`).catch(e => toast(e.message)));
+  if (!sb) { $('#vRes').innerHTML = errorBox(); return; }
+  const PAGE = 20;
+  const load = async (append) => {
+    const res = $('#vRes');
+    if (!append) { st.page = 0; res.innerHTML = skItems(4); }
+    let q = sb.from('votacoes').select('id,casa,uf,data,titulo,proposicao_id,proposicao_sigla,ementa,descricao,resultado,aprovada,sim,nao,outros')
+      .order('data', { ascending: false }).order('id').range(st.page * PAGE, st.page * PAGE + PAGE - 1);
+    if (st.casa) q = q.eq('casa', st.casa);
+    const t = (st.q || '').replace(/[%,()*.:"]/g, ' ').trim();
+    const S = t ? `ementa.ilike.*${t}*,descricao.ilike.*${t}*,proposicao_sigla.ilike.*${t}*,titulo.ilike.*${t}*` : '';
+    if (uf && st.casa === 'assembleia') q = q.eq('uf', uf);
+    if (uf && !st.casa) q = q.or(S ? `and(casa.neq.assembleia,or(${S})),and(uf.eq.${uf},or(${S}))` : `casa.neq.assembleia,uf.eq.${uf}`);
+    else if (S) q = q.or(S);
+    const { data, error } = await withTimeout(q, 10000).catch(e => ({ error: e }));
+    if (stale(seq)) return;
+    if (error) { res.innerHTML = errorBox('Não foi possível carregar as votações agora.'); return; }
+    let porUf = {};
+    if (uf && data.length) {
+      const { data: pu } = await withTimeout(sb.from('votos_uf').select('*').eq('uf', uf).in('votacao_id', data.map(v => v.id)), 8000).catch(() => ({}));
+      (pu || []).forEach(x => porUf[x.votacao_id] = x);
+    }
+    if (stale(seq)) return;
+    const html = data.map(v => {
+      const b = porUf[v.id];
+      const out = b ? b.total - b.sim - b.nao : 0;
+      return `<a class="card item vcard" href="${votLink(v.id, uf)}">
+        <div class="item-top"><span class="badge ${v.casa}">${esc(v.casa === 'assembleia' ? 'Assembleia ' + (v.uf || '') : v.casa === 'camara' ? 'Câmara' : 'Senado')}</span>
+          ${v.titulo || v.proposicao_sigla ? `<span class="badge">${esc(v.titulo || v.proposicao_sigla)}</span>` : ''}
+          <span class="badge ${v.aprovada ? 'camara' : v.aprovada === false ? 'red' : ''}">${esc(v.resultado || '—')}</span><span class="when">${esc(fmtDate(v.data))}</span></div>
+        <p>${esc((v.ementa || v.descricao || '').slice(0, 260))}</p>
+        ${b ? `<div class="vbanc"><b>${uf === 'DF' ? 'Bancada do DF' : `Bancada de ${esc(UF[uf].nome)}`}:</b> <span class="v-sim-t">${b.sim} sim</span> · <span class="v-nao-t">${b.nao} não</span>${out ? ` · <span class="muted">${out} outros</span>` : ''}${placarBar(b.sim, b.nao, out)}</div>`
+          : uf && v.casa !== 'assembleia' ? `<div class="vbanc muted">Ninguém de ${esc(UF[uf].nome)} votou nesta.</div>` : ''}
+        <div class="item-foot"><span>Plenário: ${v.sim} sim × ${v.nao} não</span><span>Ver quem votou →</span></div></a>`;
+    }).join('');
+    if (!append) res.innerHTML = html || `<div class="card empty"><div class="big">🔎</div><h3>Nenhuma votação encontrada</h3><p>${st.casa === 'assembleia' ? 'As votações das Assembleias que deram o que falar são cadastradas pela moderação, com fonte.' : 'Tente outro termo ou outro filtro.'}</p></div>`;
+    else res.insertAdjacentHTML('beforeend', html);
+    $('#vMore').hidden = data.length < PAGE;
+  };
+  $$('[data-casa]').forEach(b => b.onclick = () => { $$('[data-casa]').forEach(x => x.classList.toggle('on', x === b)); st.casa = b.dataset.casa; load(); });
+  let t; $('#vQ').oninput = e => { clearTimeout(t); t = setTimeout(() => { st.q = e.target.value; load(); }, 350); };
+  $('#vMore').onclick = () => { st.page++; load(true); };
+  load();
+}
+
+/* ---------- Página de uma votação: mapa por estado ---------- */
+async function viewVotacao(seq, casa, idPart, ufArg) {
+  const vid = `${casa}:${idPart}`;
+  app.innerHTML = `<div class="wrap"><div class="sk" style="height:200px;border-radius:18px;margin-top:22px"></div></div>`;
+  if (!sb) { app.innerHTML = `<div class="wrap section">${errorBox()}</div>`; return; }
+  const [{ data: v }, { data: votos }] = await Promise.all([
+    withTimeout(sb.from('votacoes').select('*').eq('id', vid).maybeSingle(), 8000).catch(() => ({})),
+    withTimeout(sb.from('votos').select('parlamentar_id,nome,partido,uf,voto').eq('votacao_id', vid).order('nome').limit(700), 8000).catch(() => ({}))
+  ]);
+  if (stale(seq)) return;
+  if (!v) { app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🕵️</div><h3>Votação não encontrada</h3><a class="btn btn-dark" href="#/votacoes">Ver todas as votações</a></div></div>`; return; }
+  const titulo = v.titulo || v.proposicao_sigla || 'Votação no plenário';
+  setTitle(titulo);
+  const target = `v:${casa}:${idPart}`, label = `${titulo} (${CASA_V[casa]}${v.uf ? ' ' + v.uf : ''})`;
+  const vs = votos || [];
+  const porUf = {};
+  vs.forEach(x => { const o = porUf[x.uf] = porUf[x.uf] || { sim: 0, nao: 0, out: 0 }; o[ladoV(x.voto)]++; });
+  const estadual = casa === 'assembleia';
+  let uf = estadual ? v.uf : (ufArg && porUf[ufArg] ? ufArg : (porUf[myUf()] ? myUf() : ''));
+  const tile = u => {
+    const o = porUf[u.sigla]; const [r, c] = TILES[u.sigla];
+    const tot = o ? o.sim + o.nao : 0, pct = tot ? o.sim / tot : null;
+    const bg = pct == null ? 'var(--soft)' : `color-mix(in srgb, var(--green) ${Math.round(pct * 100)}%, var(--red))`;
+    return `<button class="tile vtile ${u.sigla === uf ? 'me' : ''}" style="grid-row:${r + 1};grid-column:${c + 1};background:${bg};color:${pct == null ? 'var(--muted)' : '#fff'}" data-vuf="${u.sigla}" title="${esc(u.nome)}${o ? `: ${o.sim} sim, ${o.nao} não` : ''}">${u.sigla}</button>`;
+  };
+  app.innerHTML = `<div class="wrap">
+    <nav class="crumbs"><a href="#/">Início</a> / <a href="#/votacoes${uf ? '/' + uf : ''}">Votações</a> / <span>${esc(titulo)}</span></nav>
+    <div class="layout">
+      <div>
+        <div class="card pad">
+          <div class="item-top"><span class="badge ${casa}">${esc(CASA_V[casa])}${v.uf ? ' · ' + esc(v.uf) : ''}</span><span class="badge ${v.aprovada ? 'camara' : v.aprovada === false ? 'red' : ''}">${esc(v.resultado || '—')}</span><span class="when">${esc(fmtDate(v.data))}</span></div>
+          <h1 class="mtitle">${esc(titulo)}</h1>
+          ${v.titulo && v.proposicao_sigla ? `<p class="muted" style="margin:0 0 6px;font-weight:700">${esc(v.proposicao_sigla)}</p>` : ''}
+          <p style="font-size:17px">${esc(v.ementa || v.descricao || '')}</p>
+          ${v.ementa && v.descricao ? `<p class="muted" style="font-size:14px">${esc(v.descricao)}</p>` : ''}
+          <div class="row" style="font-weight:800;margin:10px 0 6px"><span class="v-sim-t">${v.sim} sim</span><span class="v-nao-t">${v.nao} não</span><span class="muted">${v.outros} outros</span>${v.orient_governo ? `<span class="badge">governo orientou ${esc(v.orient_governo)}</span>` : ''}</div>
+          ${placarBar(v.sim, v.nao, v.outros)}
+          <div class="row mt">
+            <button class="btn btn-ghost fav" id="favV">☆ Seguir</button>
+            <button class="btn btn-yellow" id="shareV">${ICON.share} Compartilhar</button>
+            ${v.proposicao_id && !estadual ? `<a class="btn btn-ghost" href="#/m/${casa}/${esc(v.proposicao_id)}">Ver a proposta completa</a>` : ''}
+            ${v.fonte_url ? `<a class="btn btn-ghost" target="_blank" rel="noopener" href="${esc(v.fonte_url)}">Fonte ${ICON.ext}</a>` : ''}
+          </div>
+        </div>
+        ${estadual ? '' : `<div class="card pad mt">
+          <div class="sec-h" style="margin:0 0 10px"><div><h3 style="font-size:20px">🗺️ Como votou cada estado</h3><p class="muted" style="margin:0">Verde = maioria da bancada votou sim · vermelho = não. Toque no estado.</p></div>${ufSelect('vsUf', uf)}</div>
+          <div class="tiles vtiles">${UFS.map(tile).join('')}</div></div>`}
+        <div class="card pad mt" id="vWho"></div>
+        <div id="cmts" class="mt"></div>
+      </div>
+      <aside class="side"><div id="thermo"></div></aside>
+    </div></div>`;
+  const drawWho = () => {
+    const box = $('#vWho');
+    const l = vs.filter(x => !uf || x.uf === uf);
+    $$('.vtile').forEach(t => t.classList.toggle('me', t.dataset.vuf === uf));
+    if ($('#vsUf')) $('#vsUf').value = uf;
+    const o = uf ? porUf[uf] : null;
+    const groups = {}; l.forEach(x => (groups[x.voto] = groups[x.voto] || []).push(x));
+    const parties = {}; l.forEach(x => { const k = x.partido || '—'; const pp = parties[k] = parties[k] || { sim: 0, nao: 0, out: 0 }; pp[ladoV(x.voto)]++; });
+    box.innerHTML = `<h3 style="font-size:20px;margin-bottom:6px">${uf ? `${estadual ? 'Deputados estaduais' : 'Políticos'} de ${esc(UF[uf].nome)}` : 'Todos os votos'}</h3>
+      ${o ? `<p style="margin:0 0 8px;font-weight:700"><span class="v-sim-t">${o.sim} sim</span> · <span class="v-nao-t">${o.nao} não</span>${o.out ? ` · <span class="muted">${o.out} outros</span>` : ''}</p>${placarBar(o.sim, o.nao, o.out)}` : ''}
+      ${!l.length ? `<p class="muted">${uf ? `Ninguém de ${esc(UF[uf].nome)} votou nesta votação.` : 'Os votos nominais ainda não foram registrados.'}</p>` : ''}
+      ${Object.keys(parties).length > 1 ? `<div class="row mt" style="gap:6px">${Object.entries(parties).sort((a, b) => (b[1].sim + b[1].nao + b[1].out) - (a[1].sim + a[1].nao + a[1].out)).map(([k, pp]) => `<span class="badge">${esc(k)}: <b class="v-sim-t">${pp.sim}</b>/<b class="v-nao-t">${pp.nao}</b></span>`).join('')}</div>` : ''}
+      ${Object.entries(groups).sort((a, b) => b[1].length - a[1].length).map(([voto, ps]) => `<div class="vgrp"><b class="vote-badge ${votoCls(voto)}">${esc(voto)} · ${ps.length}</b>
+        <div class="row">${ps.map(x => { const h = parlHref(casa, x.parlamentar_id); const inner = `${esc(x.nome)} <small>${esc(x.partido || '')}${uf ? '' : '-' + esc(x.uf || '')}</small>`; return h ? `<a class="chip" href="${h}">${inner}</a>` : `<span class="chip">${inner}</span>`; }).join('')}</div></div>`).join('')}`;
+  };
+  drawWho();
+  const pick = u => { uf = u; history.replaceState(null, '', votLink(vid, uf)); drawWho(); };
+  $$('.vtile').forEach(t => t.onclick = () => pick(porUf[t.dataset.vuf] ? (uf === t.dataset.vuf ? '' : t.dataset.vuf) : (toast(`Ninguém de ${UF[t.dataset.vuf].nome} votou nesta.`), uf)));
+  $('#vsUf') && ($('#vsUf').onchange = e => pick(e.target.value));
+  $('#shareV').onclick = () => openShare(votLink(vid, uf), titulo, `🗳️ Veja como ${uf ? `os políticos de ${UF[uf].nome}` : 'cada político'} votou: ${titulo}`);
+  mountFav($('#favV'), target, label);
+  mountThermo($('#thermo'), target, label, 'E você, aprova o resultado?');
+  mountComments($('#cmts'), target, label);
+}
+
+/* ---------- Popup de entrada: o que está dando o que falar no seu estado ---------- */
+async function buscarDestaque(uf) {
+  const hoje = new Date().toISOString().slice(0, 10);
+  const { data } = await withTimeout(sb.from('destaques').select('*, votacoes(id,casa,uf,titulo,proposicao_sigla,ementa,resultado,aprovada,sim,nao,outros,data)')
+    .eq('ativo', true).or(`uf.eq.${uf},uf.is.null`)
+    .order('prioridade', { ascending: false }).order('created_at', { ascending: false }).limit(20), 7000).catch(() => ({}));
+  const l = (data || []).filter(x => !x.fim || x.fim >= hoje);
+  const d = l.find(x => x.uf === uf) || l[0];
+  if (d) return { tipo: 'destaque', d, v: d.votacoes };
+  // sem destaque cadastrado: a votação mais disputada do Congresso nos últimos 60 dias
+  const desde = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+  const { data: vs } = await withTimeout(sb.from('votacoes').select('id,casa,titulo,proposicao_sigla,ementa,descricao,resultado,aprovada,sim,nao,outros,data')
+    .in('casa', ['camara', 'senado']).gte('data', desde).order('data', { ascending: false }).limit(60), 7000).catch(() => ({}));
+  const cand = (vs || []).filter(x => x.sim + x.nao >= 40 && x.ementa)
+    .sort((a, b) => Math.abs(a.sim - a.nao) / (a.sim + a.nao) - Math.abs(b.sim - b.nao) / (b.sim + b.nao));
+  return cand[0] ? { tipo: 'disputada', v: cand[0] } : null;
+}
+async function openDestaque(force) {
+  if (!sb) return;
+  if (!force) {
+    if (!modal.hidden || /^#\/(bem-vindo|admin|termos|privacidade|correcao)/.test(location.hash)) return;
+    if (Date.now() - Number(localStorage.getItem('oqef:pop') || 0) < 12 * 3600e3) return;
+  }
+  let uf = myUf();
+  const sheetCls = 'sheet-pop';
+  const ask = () => {
+    const sheet = openModal(`<div class="pop-hero"><button class="x" aria-label="Fechar">×</button>
+        <div class="pop-emoji">📍</div><small class="pop-kick">Antes de tudo…</small><h3>Onde você vota?</h3>
+        <p>Mostramos o que os políticos do seu estado andam aprontando.</p></div>
+      <div class="pop-b">
+        <button class="btn btn-dark" style="width:100%" id="pGeo">📍 Usar minha localização</button>
+        <div class="row" style="margin-top:10px">${ufSelect('pUf', '', false).replace('<select', '<select style="flex:1"')}<button class="btn btn-ghost" id="pGo">Ver</button></div>
+        <div class="err" id="pErr"></div>
+      </div>`, sheetCls);
+    $('#pUf', sheet).insertAdjacentHTML('afterbegin', '<option value="" selected disabled>Ou escolha o estado…</option>');
+    $('#pGeo', sheet).onclick = async () => {
+      $('#pGeo').textContent = 'Procurando você… 📍';
+      try { const r = await ufByGeo(); show(r.uf); } catch (e) { $('#pErr').textContent = e.message; $('#pGeo').textContent = '📍 Usar minha localização'; }
+    };
+    $('#pGo', sheet).onclick = () => { const u = $('#pUf').value; if (!u) return $('#pErr').textContent = 'Escolha um estado.'; localStorage.setItem('oqef:uf', u); show(u); };
+    $('#pUf', sheet).onchange = () => $('#pGo').click();
+  };
+  const show = async u => {
+    uf = u;
+    const r = await buscarDestaque(uf).catch(() => null);
+    if (!r) { if (!modal.hidden) closeModal(); return; }
+    localStorage.setItem('oqef:pop', Date.now());
+    const v = r.v, nome = UF[uf]?.nome || 'seu estado';
+    let banc = null;
+    if (v) {
+      const { data: vo } = await withTimeout(sb.from('votos').select('parlamentar_id,nome,partido,voto').eq('votacao_id', v.id).eq('uf', uf).order('nome').limit(200), 6000).catch(() => ({}));
+      if (vo?.length) banc = { sim: vo.filter(x => ladoV(x.voto) === 'sim'), nao: vo.filter(x => ladoV(x.voto) === 'nao'), total: vo.length };
+    }
+    const d = r.d;
+    const titulo = d ? d.titulo : (v.titulo || v.proposicao_sigla || 'Votação apertada no Congresso');
+    const chamada = d ? (d.chamada || '') : `${esc((v.ementa || '').slice(0, 200))}${(v.ementa || '').length > 200 ? '…' : ''}`;
+    const kick = d ? (d.uf ? `🔥 Dando o que falar em ${esc(nome)}` : '🔥 Dando o que falar no Brasil') : '⚖️ A votação mais apertada do Congresso';
+    const href = v ? votLink(v.id, v.casa === 'assembleia' ? '' : uf) : (d?.link || null);
+    const chipsOf = l => l.slice(0, 14).map(x => { const h = parlHref(v.casa, x.parlamentar_id); return h ? `<a class="chip" href="${h}">${esc(x.nome)} <small>${esc(x.partido || '')}</small></a>` : `<span class="chip">${esc(x.nome)}</span>`; }).join('') + (l.length > 14 ? `<span class="chip">+${l.length - 14}</span>` : '');
+    const sheet = openModal(`<div class="pop-hero"><button class="x" aria-label="Fechar">×</button>
+        <div class="pop-emoji">${esc(d?.emoji || '🔥')}</div><small class="pop-kick">${kick}</small>
+        <h3>${esc(titulo)}</h3>${chamada ? `<p>${d ? esc(chamada) : chamada}</p>` : ''}</div>
+      <div class="pop-b">
+        ${v ? `<div class="row" style="justify-content:space-between;font-size:13px;font-weight:700"><span><span class="badge ${v.aprovada ? 'camara' : v.aprovada === false ? 'red' : ''}">${esc(v.resultado || '—')}</span> ${esc(fmtDate(v.data))}</span><span class="muted">${esc(CASA_V[v.casa])}</span></div>` : ''}
+        ${banc ? `<div class="pop-banc"><b>${v.casa === 'assembleia' ? 'Como votaram os deputados estaduais' : `Como votou a bancada de ${esc(nome)}`}</b>
+            <div class="row" style="margin:6px 0;font-weight:800"><span class="v-sim-t">${banc.sim.length} SIM</span><span class="v-nao-t">${banc.nao.length} NÃO</span>${banc.total - banc.sim.length - banc.nao.length ? `<span class="muted">${banc.total - banc.sim.length - banc.nao.length} outros</span>` : ''}</div>
+            ${placarBar(banc.sim.length, banc.nao.length, banc.total - banc.sim.length - banc.nao.length)}
+            ${banc.sim.length ? `<small class="muted" style="display:block;margin:10px 0 4px;font-weight:700">VOTARAM SIM</small><div class="row pop-chips">${chipsOf(banc.sim)}</div>` : ''}
+          </div>` : v ? `<p class="muted" style="font-size:14px">Placar geral: ${v.sim} sim × ${v.nao} não.</p>` : ''}
+        <div class="row" style="margin-top:14px">
+          ${href ? `<a class="btn btn-dark" style="flex:1" href="${href}" data-go>👀 Ver quem votou como</a>` : ''}
+          <button class="btn btn-yellow" id="pShare">${ICON.share}</button>
+        </div>
+        <div class="pop-foot"><span>📍 ${esc(nome)} · <button class="linkbtn" id="pTroca">trocar</button></span>${d?.fonte_url ? `<a href="${esc(d.fonte_url)}" target="_blank" rel="noopener">fonte ${ICON.ext}</a>` : ''}<button class="linkbtn" data-c>Agora não</button></div>
+      </div>`, sheetCls);
+    $('[data-c]', sheet).onclick = closeModal;
+    $('[data-go]', sheet) && ($('[data-go]', sheet).onclick = () => closeModal());
+    $('#pTroca', sheet).onclick = ask;
+    $('#pShare', sheet).onclick = () => { const path = href || '#/'; closeModal(); openShare(path, titulo, `${d?.emoji || '🔥'} ${titulo} — veja como votaram os políticos de ${nome}`); };
+  };
+  if (uf && UF[uf]) show(uf); else ask();
+}
+
+/* ---------- Moderação: destaques e votações estaduais ---------- */
+async function adminDestaques(seq, pane) {
+  const { data } = await sb.from('destaques').select('*, votacoes(titulo,proposicao_sigla,casa,uf)').order('created_at', { ascending: false }).limit(100);
+  if (stale(seq)) return;
+  pane.innerHTML = `<form class="card pad adm" id="dForm">
+      <h3 style="font-size:18px;margin-bottom:6px">Novo destaque 🔥</h3>
+      <p class="fine" style="margin-top:0">Aparece no popup de quem entra no site pelo estado escolhido. Use só fatos com <b>fonte confiável</b> (diário oficial, site da Assembleia, imprensa) e linguagem que não acuse ninguém sem prova.
+        <a id="dNews" target="_blank" rel="noopener" href="#">🔎 Ver notícias do estado no Google Notícias</a></p>
+      <div class="adm-grid">
+        <label>Estado${ufSelect('dUf', myUf())}</label>
+        <label>Emoji<input class="input" name="emoji" value="🔥" maxlength="4"></label>
+        <label class="full">Título (curto e direto)<input class="input" name="titulo" required minlength="5" maxlength="140" placeholder="Ex.: Deputados aprovam aumento do IPVA"></label>
+        <label class="full">Chamada (1 ou 2 frases)<textarea class="input" name="chamada" rows="2" maxlength="300" placeholder="O que muda na vida das pessoas?"></textarea></label>
+        <label class="full">Fonte<input class="input" name="fonte_url" type="url" required placeholder="https://…"></label>
+        <label>Prioridade<input class="input" name="prioridade" type="number" value="0" min="0" max="99"></label>
+        <label>Mostrar até (opcional)<input class="input" name="fim" type="date"></label>
+      </div>
+      <h4 style="margin:14px 0 6px">Ligar a uma votação</h4>
+      <div class="row" style="margin-bottom:8px">${[['nenhuma', 'Nenhuma'], ['congresso', 'Votação do Congresso'], ['assembleia', 'Votação da Assembleia (nova)']].map(([k, t], i) => `<label class="radio" style="flex:1;min-width:160px"><input type="radio" name="vmode" value="${k}" ${i ? '' : 'checked'}> ${t}</label>`).join('')}</div>
+      <div id="vCong" hidden>
+        <input class="input" id="vBusca" placeholder="Busque pela sigla ou assunto (ex.: PL 2338, IPVA)">
+        <div id="vOpts" class="feed" style="margin-top:8px;gap:6px"></div>
+      </div>
+      <div id="vAsm" hidden>
+        <div class="adm-grid">
+          <label>Data da votação<input class="input" id="aData" type="date"></label>
+          <label>Resultado<select class="input" id="aRes"><option>Aprovada</option><option>Rejeitada</option></select></label>
+          <label>Projeto (sigla)<input class="input" id="aSigla" placeholder="PL 123/2026"></label>
+          <label>Nome popular<input class="input" id="aTit" placeholder="Aumento do IPVA"></label>
+          <label class="full">Ementa / o que diz o projeto<textarea class="input" id="aEm" rows="2"></textarea></label>
+          <label class="full">Votos — um por linha: <code>Nome do deputado; Sim</code> (ou Não, Abstenção, Ausente)
+            <textarea class="input" id="aVotos" rows="7" placeholder="Fulano de Tal; Sim&#10;Beltrana; Não"></textarea></label>
+        </div>
+        <div id="aPrev" class="fine"></div>
+      </div>
+      <div class="err" id="dErr"></div>
+      <button class="btn btn-dark">Publicar destaque</button>
+    </form>
+    <h3 class="sub">Publicados</h3>
+    <div class="feed">${(data || []).map(d => `<div class="card pad" data-did="${d.id}">
+      <div class="row"><span class="badge">${d.uf ? esc(UF[d.uf]?.nome || d.uf) : 'Brasil'}</span><span class="badge ${d.ativo ? 'camara' : ''}">${d.ativo ? 'No ar' : 'Pausado'}</span>${d.votacoes ? `<span class="badge">🗳️ ${esc(d.votacoes.titulo || d.votacoes.proposicao_sigla || '')}</span>` : ''}${d.fim ? `<small class="muted">até ${esc(fmtDate(d.fim))}</small>` : ''}</div>
+      <b style="display:block;margin:8px 0">${esc(d.emoji || '')} ${esc(d.titulo)}</b>
+      <div class="row"><button class="btn btn-ghost btn-sm" data-dtog>${d.ativo ? 'Pausar' : 'Pôr no ar'}</button><button class="btn btn-ghost btn-sm" data-dprev>Ver popup</button><button class="linkbtn" data-ddel>apagar</button></div></div>`).join('') || '<p class="muted">Nenhum ainda.</p>'}</div>`;
+  const f = $('#dForm');
+  const news = () => { const u = $('#dUf').value; $('#dNews').href = `https://news.google.com/search?hl=pt-BR&gl=BR&ceid=BR:pt-419&q=${encodeURIComponent(u ? `"Assembleia Legislativa" ${UF[u].nome} aprova` : 'Câmara aprova votação polêmica')}`; };
+  $('#dUf').onchange = news; news();
+  let vSel = null;
+  $$('input[name=vmode]', f).forEach(r => r.onchange = () => { $('#vCong').hidden = r.value !== 'congresso' || !r.checked; $('#vAsm').hidden = r.value !== 'assembleia' || !r.checked; const m = $('input[name=vmode]:checked', f).value; $('#vCong').hidden = m !== 'congresso'; $('#vAsm').hidden = m !== 'assembleia'; });
+  let tb; $('#vBusca').oninput = e => { clearTimeout(tb); tb = setTimeout(async () => {
+    const t = e.target.value.replace(/[%,()*.:"]/g, ' ').trim(); if (t.length < 2) return;
+    const { data: o } = await sb.from('votacoes').select('id,casa,data,titulo,proposicao_sigla,ementa,sim,nao').or(`proposicao_sigla.ilike.*${t}*,ementa.ilike.*${t}*,titulo.ilike.*${t}*`).order('data', { ascending: false }).limit(8);
+    $('#vOpts').innerHTML = (o || []).map(x => `<label class="radio"><input type="radio" name="vpick" value="${esc(x.id)}"> <span><b>${esc(x.titulo || x.proposicao_sigla || '')}</b> · ${esc(fmtDate(x.data))} · ${x.sim}×${x.nao}<br><small class="muted">${esc((x.ementa || '').slice(0, 120))}</small></span></label>`).join('') || '<p class="muted">Nada encontrado.</p>';
+    $$('input[name=vpick]').forEach(r => r.onchange = () => vSel = r.value);
+  }, 300); };
+  // votos da Assembleia: liga cada nome a um deputado estadual do TSE
+  let deps = null;
+  const parseVotos = async () => {
+    const uf = $('#dUf').value;
+    if (!uf) return { erro: 'Escolha o estado.' };
+    if (!deps || deps.uf !== uf) { const { data: e } = await sb.from('eleitos').select('id,nome,nome_completo,partido').eq('uf', uf).eq('ano', 2022).in('cargo', ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL']).limit(200); deps = { uf, l: e || [] }; }
+    const linhas = $('#aVotos').value.split('\n').map(l => l.trim()).filter(Boolean);
+    const out = [], sem = [];
+    for (const l of linhas) {
+      const [n, vt] = l.split(/[;\t]|\s[-–]\s/).map(x => (x || '').trim());
+      if (!n || !vt) { sem.push(l); continue; }
+      const k = norm(n);
+      const hit = deps.l.find(x => norm(x.nome) === k) || deps.l.find(x => norm(x.nome_completo) === k)
+        || deps.l.filter(x => norm(x.nome_completo).includes(k) || k.includes(norm(x.nome))).sort((a, b) => b.nome.length - a.nome.length)[0];
+      const voto = vt.charAt(0).toUpperCase() + vt.slice(1).toLowerCase();
+      out.push({ parlamentar_id: hit ? hit.id : 'x-' + k.replace(/[^a-z0-9]+/g, '-').slice(0, 50), nome: hit ? hit.nome : n, partido: hit?.partido || null, uf, voto, achou: !!hit });
+    }
+    return { out, sem };
+  };
+  $('#aVotos').onblur = async () => {
+    const r = await parseVotos(); if (r.erro) return $('#aPrev').textContent = r.erro;
+    const nao = r.out.filter(x => !x.achou);
+    $('#aPrev').innerHTML = `${r.out.length} votos lidos · ${r.out.length - nao.length} ligados ao deputado no TSE${nao.length ? ` · <b>sem correspondência</b> (ficam sem link): ${nao.map(x => esc(x.nome)).join(', ')}` : ''}${r.sem.length ? ` · linhas ignoradas: ${r.sem.length}` : ''}`;
+  };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const err = m => $('#dErr').textContent = m;
+    const fd = Object.fromEntries(new FormData(f));
+    const mode = fd.vmode;
+    const row = { uf: $('#dUf').value || null, emoji: fd.emoji || '🔥', titulo: fd.titulo.trim(), chamada: fd.chamada.trim() || null, fonte_url: fd.fonte_url.trim(), prioridade: Number(fd.prioridade) || 0, fim: fd.fim || null, votacao_id: null };
+    if (mode === 'congresso') { if (!vSel) return err('Escolha a votação na lista.'); row.votacao_id = vSel; }
+    if (mode === 'assembleia') {
+      if (!row.uf) return err('Votação da Assembleia precisa de um estado.');
+      if (!$('#aData').value) return err('Informe a data da votação.');
+      const r = await parseVotos(); if (r.erro) return err(r.erro);
+      if (!r.out.length) return err('Cole os votos (Nome; Sim).');
+      const id = 'assembleia:' + crypto.randomUUID();
+      const sim = r.out.filter(x => ladoV(x.voto) === 'sim').length, nao = r.out.filter(x => ladoV(x.voto) === 'nao').length;
+      const res = $('#aRes').value, data = $('#aData').value;
+      const { error: e1 } = await sb.from('votacoes').insert({ id, casa: 'assembleia', uf: row.uf, data, titulo: $('#aTit').value.trim() || row.titulo, proposicao_sigla: $('#aSigla').value.trim() || null,
+        ementa: $('#aEm').value.trim() || null, aprovada: res === 'Aprovada', resultado: res, fonte_url: row.fonte_url, sim, nao, outros: r.out.length - sim - nao });
+      if (e1) return err('Erro ao salvar a votação: ' + e1.message);
+      const maioria = sim > nao ? 'sim' : 'nao';
+      const { error: e2 } = await sb.from('votos').insert(r.out.map(x => ({ votacao_id: id, casa: 'assembleia', parlamentar_id: x.parlamentar_id, nome: x.nome, partido: x.partido, uf: x.uf, voto: x.voto, data,
+        com_maioria: ladoV(x.voto) === 'out' ? null : ladoV(x.voto) === maioria })));
+      if (e2) return err('Votação salva, mas os votos deram erro: ' + e2.message);
+      row.votacao_id = id;
+    }
+    const { error } = await sb.from('destaques').insert(row);
+    if (error) return err('Erro: ' + error.message);
+    toast('Destaque publicado 🔥'); router();
+  };
+  $$('[data-did]', pane).forEach(card => {
+    const id = card.dataset.did, d = (data || []).find(x => x.id === id);
+    $('[data-dtog]', card).onclick = async () => { await sb.from('destaques').update({ ativo: !d.ativo }).eq('id', id); router(); };
+    $('[data-dprev]', card).onclick = () => { if (d.uf) localStorage.setItem('oqef:uf', d.uf); openDestaque(true); };
+    $('[data-ddel]', card).onclick = async () => {
+      if (!await uiConfirm({ icon: '🗑️', title: 'Apagar destaque?', text: 'A votação ligada a ele continua no site.', ok: 'Apagar' })) return;
+      await sb.from('destaques').delete().eq('id', id); card.remove(); toast('Apagado.');
+    };
+  });
+}
+
 /* ---------- Termos e privacidade ---------- */
 function viewLegal(seq, which) {
   const termos = which === 'termos';
@@ -1877,6 +2248,7 @@ function viewSobre() {
   }
   window.addEventListener('hashchange', router);
   router();
+  setTimeout(() => openDestaque().catch(() => {}), 1400);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 })();

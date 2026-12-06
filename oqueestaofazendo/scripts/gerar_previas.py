@@ -81,6 +81,18 @@ def descrever(path):
         v = sb(f"votacoes?casa=eq.{casa}&proposicao_id=eq.{pid}&order=data.desc&limit=1&select=sim,nao,resultado")
         destaque = f"Plenário: {v[0]['resultado'] or ''} · {v[0]['sim']} sim × {v[0]['nao']} não" if v else (f"Situação: {sit}" if sit else "Você apoia? Vote no termômetro do povo.")
         return ("Câmara dos Deputados" if casa == "camara" else "Senado Federal"), f"{sigla} — {ementa}", destaque, f"{sigla}: {ementa}"[:300]
+    m = re.match(r"#/v/(camara|senado|assembleia)/([\w-]+)(?:/([A-Z]{2}))?", path)
+    if m:
+        casa, vid, uf = m.groups()
+        v = (sb(f"votacoes?id=eq.{casa}:{vid}&select=titulo,proposicao_sigla,ementa,resultado,sim,nao,uf") or [{}])[0]
+        titulo = v.get("titulo") or v.get("proposicao_sigla") or "Votação no plenário"
+        casa_nome = {"camara": "Câmara dos Deputados", "senado": "Senado Federal", "assembleia": f"Assembleia Legislativa · {v.get('uf') or ''}"}[casa]
+        destaque = f"{v.get('resultado') or ''} · {v.get('sim', 0)} sim × {v.get('nao', 0)} não"
+        if uf and casa != "assembleia":
+            b = sb(f"votos_uf?votacao_id=eq.{casa}:{vid}&uf=eq.{uf}")
+            if b:
+                destaque = f"Bancada de {UFS.get(uf, uf)}: {b[0]['sim']} sim × {b[0]['nao']} não"
+        return casa_nome, titulo, destaque, f"Veja como cada político votou: {titulo}. {(v.get('ementa') or '')[:200]}"
     m = re.match(r"#/uf/([A-Z]{2})(?:/cidade/(\d+))?", path)
     if m:
         uf, mun = m.groups()
