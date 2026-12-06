@@ -1143,7 +1143,13 @@ const routes = [
   [/^#\/cobre(?:\/([A-Z]{2}))?(?:\/(\d{7}))?$/, viewCobre],
   [/^#\/cobrar$/, viewNovaCobranca],
   [/^#\/cobranca\/([0-9a-f-]{36})$/, viewCobranca],
-  [/^#\/verificacao(?:\/(senado|camara|local)\/([\w-]+))?$/, viewVerificacao]
+  [/^#\/verificacao(?:\/(senado|camara|local)\/([\w-]+))?$/, viewVerificacao],
+  [/^#\/gastos(?:\/([A-Z]{2}))?$/, viewGastos],
+  [/^#\/checa$/, viewChecaHome],
+  [/^#\/checa\/([0-9a-f-]{36})$/, viewChecagem],
+  [/^#\/diario$/, viewDiarioEscolha],
+  [/^#\/diario\/([A-Z]{2})\/(\d{7})$/, viewDiario],
+  [/^#\/novos(?:\/([A-Z]{2}))?$/, viewNovos]
 ];
 let renderSeq = 0;
 async function router() {
@@ -1329,6 +1335,7 @@ async function viewState(seq, uf, tab = 'senado', munId) {
   res.innerHTML = `<div class="sec-h"><div><h2>🏛️ Prefeitura de ${esc(cn)}</h2><p>Eleitos em 2024 · mandato 2025–2028</p></div>
       <button class="chip" id="shareCity">${ICON.share} Compartilhar</button></div>
     <a class="cob-banner card" href="#/cobre/${uf}/${munId}" style="text-decoration:none"><div><h2>📣 Cobre a prefeitura de ${esc(cn)}</h2><p>Veja as cobranças da cidade, a nota da prefeitura e faça a sua com foto.</p></div><span class="btn btn-yellow">Ver cobranças →</span></a>
+    <a class="card pad diario-link" href="#/diario/${uf}/${munId}"><span class="tool-e">📰</span><span><b>O que a prefeitura publicou no Diário Oficial</b><small>Compras, contratos, obras e leis, explicados sem juridiquês</small></span><span class="chip">Abrir →</span></a>
     <div id="pref"></div>
     <div class="sec-h mt"><div><h2>🪑 Câmara Municipal</h2><p>Vereadores eleitos em 2024</p></div></div>
     <div id="vers"></div>
@@ -1445,10 +1452,11 @@ async function viewParl(seq, casa, id) {
     const byType = {}; rows.forEach(x => byType[x.tipo] = (byType[x.tipo] || 0) + Number(x.valor || 0));
     el.innerHTML = `<div class="card pad">
       <small class="muted">Gastos da cota parlamentar (CEAPS) em ${yr} · ${rows.length} despesas</small>
-      <div class="bigmoney">${money(tot)}</div>
+      <div class="bigmoney">${money(tot)}</div><div data-rank></div>
       <div class="row" style="margin:8px 0 14px">${Object.entries(byType).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t, v]) => `<span class="badge" title="${esc(t)}">${esc(t.split(/[,.(]/)[0].toLowerCase().slice(0, 50))} · ${money(v)}</span>`).join('')}</div>
       ${rows.slice(0, 40).map(x => `<div class="exp"><span>${esc(x.tipo.split(/[,(]/)[0])}<small>${esc(x.fornecedor || '')} · ${esc(fmtDate(x.data))}</small></span><b>${money(x.valor)}</b></div>`).join('')}
       <p class="fine">Fonte: Senado Federal — Cota para o Exercício da Atividade Parlamentar dos Senadores (CEAPS).</p></div>`;
+    gastoRank(el, 'senado', id, yr);
   };
   const showGastos = async () => {
     if (casa === 'senado') return showGastosSenado();
@@ -1465,10 +1473,11 @@ async function viewParl(seq, casa, id) {
       const byType = {}; d.dados.forEach(x => byType[x.tipoDespesa] = (byType[x.tipoDespesa] || 0) + val(x));
       el.innerHTML = `<div class="card pad">
         <small class="muted">Últimas ${d.dados.length} despesas da cota parlamentar em ${yr}</small>
-        <div class="bigmoney">${money(tot)}</div>
+        <div class="bigmoney">${money(tot)}</div><div data-rank></div>
         <div class="row" style="margin:8px 0 14px">${Object.entries(byType).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t, v]) => `<span class="badge">${esc(t.toLowerCase())} · ${money(v)}</span>`).join('')}</div>
         ${d.dados.slice(0, 30).map(x => `<div class="exp"><span>${esc(x.tipoDespesa)}<small>${esc(x.nomeFornecedor || '')} · ${esc(fmtDate(x.dataDocumento))}</small></span><b>${x.urlDocumento ? `<a href="${esc(x.urlDocumento)}" target="_blank" rel="noopener">${money(val(x))}</a>` : money(val(x))}</b></div>`).join('') || '<p class="muted">Sem despesas registradas.</p>'}
         <p class="fine">Fonte: Câmara dos Deputados — Cota para o Exercício da Atividade Parlamentar.</p></div>`;
+      gastoRank(el, 'camara', id, yr);
     } catch { if (!stale(seq)) el.innerHTML = errorBox(); }
   };
   $$('.tabs [data-t]').forEach(b => b.onclick = () => { $$('.tabs [data-t]').forEach(x => x.classList.toggle('on', x === b)); b.dataset.t === 'gastos' ? showGastos() : b.dataset.t === 'votos' ? showVotos($('#ptab'), p, seq) : showProps(); });
@@ -2284,8 +2293,10 @@ function viewSobre() {
     <ul>
       <li><b>Senado Federal</b> — API de Dados Abertos (senadores em exercício e processos legislativos).</li>
       <li><b>Câmara dos Deputados</b> — API de Dados Abertos v2 (deputados, proposições, tramitações e cota parlamentar).</li>
-      <li><b>TSE</b> — dados abertos das eleições: prefeitos, vices e vereadores (2024), governadores e deputados estaduais (2022) e os motivos de cassação/indeferimento registrados.</li>
+      <li><b>TSE</b> — dados abertos das eleições: prefeitos, vices e vereadores (2024), governadores, senadores e deputados (2022 e 2026) e os motivos de cassação/indeferimento registrados.</li>
       <li><b>IBGE</b> — lista oficial de estados e municípios.</li>
+      <li><b>Querido Diário</b> (Open Knowledge Brasil) — diários oficiais das prefeituras, resumidos por inteligência artificial com link para o original.</li>
+      <li><b>Isso é verdade?</b> — checagens feitas por inteligência artificial que pesquisa só em sites oficiais (governo, Congresso, tribunais) e em agências de checagem, sempre com as fontes.</li>
       <li><b>Promessas e ocorrências na Justiça</b> — curadoria da plataforma, sempre com link para a fonte. Cidadãos sugerem promessas; a moderação confere antes de publicar.</li>
     </ul>
     <p>As informações são consultadas em tempo real; comentários e votos do termômetro aparecem ao vivo para todo mundo.</p>
@@ -3002,11 +3013,464 @@ async function homeExtras(seq) {
     withTimeout(sb.from('cobrancas').select('id,titulo,categoria,status,fotos,bairro,municipio_nome,uf,apoios,created_at').eq('oculta', false).order('created_at', { ascending: false }).limit(4), 6000).catch(() => ({}))
   ]);
   if (stale(seq)) return;
-  el.innerHTML = `${ps?.length ? `<div class="sec-h"><div><h2>📰 Em pauta agora</h2><p>O que está nas notícias e ainda não foi decidido.</p></div><a class="chip" href="#/pautas">Ver tudo →</a></div>
+  el.innerHTML = `${toolsHtml()}${ps?.length ? `<div class="sec-h"><div><h2>📰 Em pauta agora</h2><p>O que está nas notícias e ainda não foi decidido.</p></div><a class="chip" href="#/pautas">Ver tudo →</a></div>
       <div class="hscroll">${ps.map(pautaCard).join('')}</div>` : ''}
     <div class="cob-banner card"><div><h2>📣 Cobre a prefeitura</h2><p>Buraco, lixo, poste apagado? Tire foto, publique e a cobrança vai para o e-mail oficial da prefeitura.</p></div><a class="btn btn-yellow btn-big" href="#/cobrar">📸 Fazer uma cobrança</a></div>
     ${cs?.length ? `<div class="sec-h"><div><h2>Cobranças recentes</h2></div><a class="chip" href="#/cobre">Ver todas →</a></div><div class="hscroll">${cs.map(cobCard).join('')}</div>` : ''}`;
   fillCommentCounts(el);
+}
+
+/* =========================================================
+   v9: Gastos dos políticos, "Isso é verdade?", Diário oficial
+   da cidade e Novos eleitos de 2027
+   ========================================================= */
+const SAL_MIN = 1621;              // salário mínimo de 2026
+const semTabela = e => e && (e.code === 'PGRST205' || e.code === '42P01' || /does not exist|schema cache/i.test(e.message || ''));
+const emBreve = (ico, txt) => `<div class="card empty"><div class="big">${ico}</div><h3>Chegando em instantes</h3><p>${txt}</p></div>`;
+const pctN = (a, b) => b ? Math.round(a * 100 / b) : 0;
+const fmtN = n => Number(n || 0).toLocaleString('pt-BR');
+const moneyCurto = v => {
+  v = Number(v || 0);
+  if (v >= 1e9) return `R$ ${(v / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} bi`;
+  if (v >= 1e6) return `R$ ${(v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi`;
+  if (v >= 1e4) return `R$ ${Math.round(v / 1e3).toLocaleString('pt-BR')} mil`;
+  return money(v);
+};
+const bar = (v, max, cls = '') => `<span class="hbar ${cls}"><i style="width:${max ? Math.max(2, Math.round(v * 100 / max)) : 0}%"></i></span>`;
+
+/* ---------- atalhos na página inicial ---------- */
+function toolsHtml() {
+  return `<div class="tools">
+    <a class="card tool t-gastos" href="#/gastos"><span class="tool-e">💸</span><b>Gastos dos políticos</b><small>Quem mais gasta a cota do gabinete</small></a>
+    <a class="card tool t-checa" href="#/checa"><span class="tool-e">🕵️</span><b>Isso é verdade?</b><small>Cole a mensagem do zap e a gente confere</small></a>
+    <a class="card tool t-diario" href="#/diario"><span class="tool-e">📰</span><b>Diário oficial</b><small>O que a prefeitura publicou, sem juridiquês</small></a>
+    <a class="card tool t-novos" href="#/novos"><span class="tool-e">🆕</span><b>Novos eleitos</b><small>Quem assume em 2027 no seu estado</small></a>
+  </div>`;
+}
+
+/* =========================================================
+   💸 Gastos dos políticos (cota parlamentar)
+   ========================================================= */
+async function viewGastos(seq, ufArg) {
+  setTitle('Gastos dos políticos');
+  const anoAtual = new Date().getFullYear();
+  let ano = anoAtual, casa = '', uf = ufArg || '', ordem = 'mais', cat = '', mostrar = 30;
+  app.innerHTML = `<div class="wrap section">
+    <nav class="crumbs"><a href="#/">Início</a> / <span>Gastos dos políticos</span></nav>
+    <div class="pagehero ph-gastos">
+      <span class="eyebrow">💸 Cota parlamentar</span>
+      <h1>Quanto custa o gabinete do seu político?</h1>
+      <p class="lead">Todo deputado federal e senador tem uma verba mensal pra pagar passagem, combustível, aluguel de escritório, divulgação, comida… É dinheiro público. Aqui você vê quem gastou mais.</p>
+    </div>
+    <div class="card pad mt gfilters">
+      <div class="row" id="gCasa"><button class="chip on" data-c="">Todos</button><button class="chip" data-c="camara">Deputados federais</button><button class="chip" data-c="senado">Senadores</button></div>
+      <div class="row">
+        <select class="input sel" id="gUf" aria-label="Estado"><option value="">Brasil inteiro</option>${UFS.map(u => `<option value="${u.sigla}" ${u.sigla === uf ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select>
+        <select class="input sel" id="gAno" aria-label="Ano"><option value="${anoAtual}">${anoAtual}</option><option value="${anoAtual - 1}">${anoAtual - 1}</option></select>
+        <select class="input sel" id="gOrd" aria-label="Ordem"><option value="mais">Quem mais gastou</option><option value="menos">Quem menos gastou</option></select>
+      </div>
+    </div>
+    <div id="gBody" class="mt"><div class="sk" style="height:320px;border-radius:18px"></div></div>
+  </div>`;
+  const cache = {};
+  const load = async () => {
+    if (cache[ano]) return cache[ano];
+    const { data, error } = await withTimeout(sb.from('gastos_ranking').select('casa,id,ano,nome,partido,uf,foto,total,qtd,por_tipo,maior').eq('ano', ano).order('total', { ascending: false }).limit(1000), 10000);
+    if (error) throw error;
+    return (cache[ano] = data || []);
+  };
+  const draw = async () => {
+    const body = $('#gBody');
+    let rows;
+    try { rows = await load(); } catch (e) {
+      if (stale(seq)) return;
+      body.innerHTML = semTabela(e) ? emBreve('💸', 'O ranking de gastos está sendo montado. Volte daqui a pouco.') : errorBox(null, true);
+      const r = $('[data-retry]', body); if (r) r.onclick = draw; return;
+    }
+    if (stale(seq)) return;
+    if (!rows.length) { body.innerHTML = emBreve('💸', `Ainda não temos os gastos de ${ano}. O robô atualiza todo dia de manhã.`); return; }
+    let f = rows.filter(r => (!casa || r.casa === casa) && (!uf || r.uf === uf) && Number(r.total) > 0);
+    const valorDe = r => cat ? Number((r.por_tipo || []).find(t => t.tipo === cat)?.valor || 0) : Number(r.total);
+    if (cat) f = f.filter(r => valorDe(r) > 0);
+    f.sort((a, b) => ordem === 'mais' ? valorDe(b) - valorDe(a) : valorDe(a) - valorDe(b));
+    const total = f.reduce((s, r) => s + valorDe(r), 0);
+    const tipos = {}; f.forEach(r => (r.por_tipo || []).forEach(t => tipos[t.tipo] = (tipos[t.tipo] || 0) + Number(t.valor)));
+    const topTipos = Object.entries(tipos).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    const maxT = topTipos[0]?.[1] || 0;
+    const top = [...f].sort((a, b) => valorDe(b) - valorDe(a))[0];
+    const max = Math.max(...f.map(valorDe), 0);
+    const onde = uf ? UF[uf].nome : 'no Brasil';
+    const quem = casa === 'camara' ? 'deputados federais' : casa === 'senado' ? 'senadores' : 'deputados e senadores';
+    body.innerHTML = `
+      <div class="stats">
+        <div class="card stat"><small>Total gasto em ${ano}${cat ? ` com ${esc(cat.toLowerCase())}` : ''}</small><b>${moneyCurto(total)}</b><span>${fmtN(f.length)} ${quem} ${uf ? 'de ' + esc(onde) : onde}</span></div>
+        <div class="card stat"><small>Média por político</small><b>${moneyCurto(f.length ? total / f.length : 0)}</b><span>≈ ${fmtN(Math.round((f.length ? total / f.length : 0) / SAL_MIN))} salários mínimos</span></div>
+        ${top ? `<a class="card stat" href="#/p/${top.casa}/${top.id}"><small>Quem mais gastou</small><b>${esc(top.nome)}</b><span>${esc(top.partido || '')}-${esc(top.uf || '')} · ${money(valorDe(top))}</span></a>` : ''}
+        <div class="card stat stat-fun"><small>Com o total dava pra pagar</small><b>${fmtN(Math.round(total / SAL_MIN))}</b><span>salários mínimos (R$ ${fmtN(SAL_MIN)})</span></div>
+      </div>
+      <div class="layout" style="margin-top:18px">
+        <div>
+          <div class="sec-h"><div><h2>${ordem === 'mais' ? '🏆 Quem mais gastou' : '🪙 Quem menos gastou'}</h2><p>${cat ? `Só ${esc(cat.toLowerCase())} · ` : ''}toque no nome pra ver cada nota fiscal</p></div>
+            <button class="chip" id="gShare">${ICON.share} Compartilhar</button></div>
+          <div class="card rank">${f.slice(0, mostrar).map((r, i) => `<a class="rank-row" href="#/p/${r.casa}/${r.id}">
+              <span class="pos">${i + 1}</span>${photo(r)}
+              <span class="rank-mid"><b>${esc(r.nome)}</b><small>${r.casa === 'senado' ? 'Senado' : 'Câmara'} · ${esc(r.partido || 'sem partido')}-${esc(r.uf || '')}${r.maior && !cat ? ` · maior nota: ${money(r.maior.valor)} (${esc(String(r.maior.tipo || '').split(/[,(]/)[0].toLowerCase().slice(0, 40))})` : ''}</small>${bar(valorDe(r), max, r.casa)}</span>
+              <span class="rank-v">${money(valorDe(r))}</span></a>`).join('') || '<p class="muted pad">Ninguém com esse filtro.</p>'}</div>
+          ${f.length > mostrar ? `<button class="btn btn-ghost mt" id="gMais" style="width:100%">Ver mais (${fmtN(f.length - mostrar)})</button>` : ''}
+        </div>
+        <aside class="side">
+          <div class="card pad"><h3 style="font-size:18px;margin-bottom:10px">Onde foi o dinheiro</h3>
+            ${cat ? `<button class="chip on" data-cat="" style="margin-bottom:8px">✕ ${esc(cat)}</button>` : ''}
+            ${topTipos.map(([t, v]) => `<button class="tipo-row ${t === cat ? 'on' : ''}" data-cat="${esc(t)}"><span>${esc(t.split(/[,(]/)[0])}</span><b>${moneyCurto(v)}</b>${bar(v, maxT)}</button>`).join('')}
+            <p class="fine">Toque num tipo pra ver quem mais gastou com ele.</p></div>
+          <div class="card pad"><h3 style="font-size:18px;margin-bottom:6px">Antes de julgar 🧐</h3>
+            <p class="muted" style="margin:0;font-size:14px">Usar a cota não é crime: ela existe pra isso. Mas é dinheiro seu, e vale saber como é usado. A cota é maior pra quem mora longe de Brasília (por causa das passagens), então compare gente do mesmo estado.</p></div>
+        </aside>
+      </div>
+      <p class="fine">Fontes: Câmara dos Deputados (arquivo oficial da Cota para o Exercício da Atividade Parlamentar) e Senado Federal (CEAPS). Atualizado todo dia. Valores já descontados os reembolsos glosados.</p>`;
+    $('#gMais')?.addEventListener('click', () => { mostrar += 50; draw(); });
+    $$('[data-cat]', body).forEach(b => b.onclick = () => { cat = b.dataset.cat; mostrar = 30; draw(); });
+    $('#gShare').onclick = () => openShare(`#/gastos${uf ? '/' + uf : ''}`, `Quem mais gasta a cota parlamentar ${uf ? 'em ' + onde : 'no Brasil'}`,
+      `💸 Você sabe quanto custa o gabinete do seu político?`, { resumo: `Em ${ano}, ${quem} ${uf ? 'de ' + onde : ''} gastaram ${moneyCurto(total)} da cota.`,
+        card: { kicker: `Cota parlamentar · ${ano}`, title: `${moneyCurto(total)} gastos`, body: top ? `Quem mais gastou: ${top.nome} (${top.partido || ''}-${top.uf || ''})` : '', foot: '💸 Veja quem mais gasta no seu estado' } });
+  };
+  $('#gCasa').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; casa = b.dataset.c; $$('#gCasa .chip').forEach(c => c.classList.toggle('on', c === b)); mostrar = 30; draw(); };
+  $('#gUf').onchange = e => { uf = e.target.value; mostrar = 30; history.replaceState(null, '', `#/gastos${uf ? '/' + uf : ''}`); draw(); };
+  $('#gAno').onchange = e => { ano = Number(e.target.value); cat = ''; draw(); };
+  $('#gOrd').onchange = e => { ordem = e.target.value; draw(); };
+  if (!sb) { $('#gBody').innerHTML = errorBox(); return; }
+  draw();
+}
+
+// posição do político no ranking (aba "Gastos" do perfil)
+async function gastoRank(el, casa, id, ano) {
+  if (!sb || !el) return;
+  try {
+    const { data: eu } = await withTimeout(sb.from('gastos_ranking').select('total,uf').eq('casa', casa).eq('id', String(id)).eq('ano', ano).maybeSingle(), 6000);
+    if (!eu) return;
+    const [{ count: acima }, { count: todos }] = await Promise.all([
+      sb.from('gastos_ranking').select('id', { count: 'exact', head: true }).eq('casa', casa).eq('ano', ano).gt('total', eu.total),
+      sb.from('gastos_ranking').select('id', { count: 'exact', head: true }).eq('casa', casa).eq('ano', ano).gt('total', 0)]);
+    const slot = $('[data-rank]', el); if (!slot || todos == null) return;
+    slot.innerHTML = `<a class="rankpill" href="#/gastos/${esc(eu.uf || '')}">🏆 <b>${acima + 1}º</b> que mais gastou entre ${todos} ${casa === 'senado' ? 'senadores' : 'deputados'} em ${ano} · total ${money(eu.total)} →</a>`;
+  } catch {}
+}
+
+/* =========================================================
+   🕵️ Isso é verdade? (checagem com IA e fontes oficiais)
+   ========================================================= */
+const VERED = {
+  verdade: { e: '✅', t: 'Verdade', c: 'v-ok' },
+  falso: { e: '❌', t: 'Falso', c: 'v-no' },
+  enganoso: { e: '⚠️', t: 'Enganoso', c: 'v-meh' },
+  sem_provas: { e: '🤷', t: 'Sem provas', c: 'v-nada' },
+  opiniao: { e: '💬', t: 'É opinião', c: 'v-nada' },
+  fora_do_tema: { e: '🙅', t: 'Fora do tema', c: 'v-nada' }
+};
+const minhasChecas = () => { try { return JSON.parse(localStorage.getItem('oqef:checas') || '[]'); } catch { return []; } };
+const guardaChecas = l => { try { localStorage.setItem('oqef:checas', JSON.stringify(l.slice(0, 30))); } catch {} };
+const veredBadge = v => { const x = VERED[v] || VERED.sem_provas; return `<span class="vbadge ${x.c}">${x.e} ${x.t}</span>`; };
+
+async function viewChecaHome(seq) {
+  setTitle('Isso é verdade?');
+  const minhas = minhasChecas();
+  app.innerHTML = `<div class="wrap section">
+    <nav class="crumbs"><a href="#/">Início</a> / <span>Isso é verdade?</span></nav>
+    <div class="pagehero ph-checa">
+      <span class="eyebrow">🕵️ Detector de lorota</span>
+      <h1>Isso é verdade?</h1>
+      <p class="lead">Recebeu uma mensagem sobre política, lei ou governo e ficou na dúvida? Cola aqui. Nossa IA procura em <b>fontes oficiais</b> (Diário Oficial, Câmara, Senado, tribunais) e nas agências de checagem, e te responde em português claro.</p>
+    </div>
+    <div class="layout mt">
+      <div>
+        <form class="card pad checa-form" id="cForm">
+          <label for="cTxt"><b>Cole a mensagem ou escreva a frase</b></label>
+          <textarea class="input" id="cTxt" maxlength="700" rows="5" placeholder="Ex.: “Aprovaram uma lei que acaba com o 13º salário”"></textarea>
+          <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px">
+            <small class="muted"><span id="cCnt">0</span>/700 · não cole CPF, telefone ou endereço</small>
+            <button class="btn btn-yellow" id="cBtn" type="submit">🔎 Checar</button>
+          </div>
+        </form>
+        ${minhas.length ? `<div class="sec-h mt"><div><h2>Minhas checagens</h2><p>Ficam só neste aparelho.</p></div></div>
+          <div class="card">${minhas.map(m => `<a class="trend" href="#/checa/${esc(m.id)}"><span>🕵️</span><span>${esc(m.texto.slice(0, 110))}${m.texto.length > 110 ? '…' : ''}<small class="muted" style="display:block">${esc(ago(m.t))}</small></span></a>`).join('')}</div>` : ''}
+        <div class="sec-h mt"><div><h2>Checadas recentemente</h2><p>O que o povo mais tem perguntado.</p></div></div>
+        <div id="cRec"><div class="sk" style="height:200px;border-radius:18px"></div></div>
+      </div>
+      <aside class="side">
+        <div class="card pad"><h3 style="font-size:18px;margin-bottom:8px">Como a gente checa</h3>
+          <ol class="passos"><li>📝 Você manda a frase.</li><li>🔎 A IA procura em sites oficiais e de checagem.</li><li>⚖️ Compara cada parte: números, datas, se é lei ou só projeto.</li><li>📌 Responde com o veredito e os links das fontes.</li></ol>
+          <p class="fine">Demora uns 5 a 15 minutos. É feito por inteligência artificial e pode errar: sempre confira as fontes.</p></div>
+        <div class="card pad"><h3 style="font-size:18px;margin-bottom:8px">Os vereditos</h3>
+          <div class="vlist">${Object.values(VERED).map(v => `<span class="vbadge ${v.c}">${v.e} ${v.t}</span>`).join('')}</div></div>
+      </aside>
+    </div>
+  </div>`;
+  const t = $('#cTxt');
+  t.oninput = () => $('#cCnt').textContent = t.value.length;
+  $('#cForm').onsubmit = async e => {
+    e.preventDefault();
+    const texto = t.value.trim();
+    if (texto.length < 15) return toast('Escreva a frase completa 🙂');
+    if (/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/.test(texto)) return toast('Tire o CPF da mensagem antes de mandar.');
+    if (!sb) return toast('Sem conexão com o servidor.');
+    const b = $('#cBtn'); b.disabled = true; b.textContent = 'Mandando…';
+    const { data, error } = await withTimeout(sb.rpc('pedir_checagem', { p_texto: texto }), 10000).catch(e => ({ error: e }));
+    b.disabled = false; b.textContent = '🔎 Checar';
+    if (error || !data) return toast(semTabela(error) ? 'O checador está sendo ligado. Tente daqui a pouco.' : (error?.message || 'Não deu certo. Tente de novo.'));
+    const l = minhasChecas().filter(m => m.id !== data); l.unshift({ id: data, texto, t: new Date().toISOString() }); guardaChecas(l);
+    location.hash = `#/checa/${data}`;
+  };
+  if (!sb) return;
+  const { data, error } = await withTimeout(sb.from('checagens').select('id,titulo,veredito,resposta,respondida_em').eq('publica', true).eq('status', 'pronta').order('respondida_em', { ascending: false }).limit(20), 8000).catch(e => ({ error: e }));
+  if (stale(seq)) return;
+  $('#cRec').innerHTML = data?.length ? `<div class="grid">${data.map(c => `<a class="card checa-item" href="#/checa/${c.id}">${veredBadge(c.veredito)}<b>${esc(c.titulo || '')}</b><small>${esc(c.resposta || '')}</small></a>`).join('')}</div>`
+    : `<div class="card empty"><div class="big">🕵️</div><h3>Nenhuma checagem pública ainda</h3><p>Seja o primeiro: cole ali em cima aquela mensagem suspeita.</p></div>`;
+}
+
+async function viewChecagem(seq, id) {
+  setTitle('Isso é verdade?');
+  app.innerHTML = `<div class="wrap section"><div class="sk" style="height:260px;border-radius:18px"></div></div>`;
+  const carregar = async () => {
+    const { data, error } = await withTimeout(sb.rpc('ver_checagem', { p_id: id }), 8000).catch(e => ({ error: e }));
+    if (error) throw error;
+    return (data || [])[0];
+  };
+  let c;
+  try { c = await carregar(); } catch (e) { if (!stale(seq)) app.innerHTML = `<div class="wrap section">${errorBox()}</div>`; return; }
+  if (stale(seq)) return;
+  if (!c) { app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🕵️</div><h3>Checagem não encontrada</h3><a class="btn btn-dark" href="#/checa">Checar uma frase</a></div></div>`; return; }
+  const crumbs = `<nav class="crumbs"><a href="#/">Início</a> / <a href="#/checa">Isso é verdade?</a> / <span>Checagem</span></nav>`;
+  if (c.status === 'fila') {
+    app.innerHTML = `<div class="wrap section">${crumbs}
+      <div class="card pad checa-wait">
+        <div class="lupa">🔎</div>
+        <h1>Investigando…</h1>
+        <blockquote class="frase">“${esc(c.texto)}”</blockquote>
+        <ol class="passos anim"><li>📚 Procurando no Diário Oficial, Câmara, Senado e tribunais</li><li>🧾 Conferindo números e datas</li><li>📰 Vendo o que as agências de checagem já disseram</li><li>⚖️ Montando o veredito</li></ol>
+        <p class="muted">Costuma levar de <b>5 a 15 minutos</b>. Pode fechar a página: o link fica salvo em <a href="#/checa">Minhas checagens</a>. Esta tela se atualiza sozinha.</p>
+      </div></div>`;
+    const iv = setInterval(async () => {
+      try { const n = await carregar(); if (n && n.status !== 'fila' && !stale(seq)) { clearInterval(iv); router(); } } catch {}
+    }, 30000);
+    onLeave(() => clearInterval(iv));
+    return;
+  }
+  if (c.status !== 'pronta') {
+    app.innerHTML = `<div class="wrap section">${crumbs}<div class="card empty"><div class="big">😕</div><h3>${esc(c.resposta || 'Não conseguimos checar essa frase.')}</h3>
+      <p>Tente escrever de outro jeito, só com a parte que é sobre política, leis ou governo.</p><a class="btn btn-dark" href="#/checa">Checar outra frase</a></div></div>`;
+    return;
+  }
+  const v = VERED[c.veredito] || VERED.sem_provas;
+  const titulo = c.titulo || 'Checagem';
+  setTitle(`${v.t}: ${titulo}`);
+  app.innerHTML = `<div class="wrap section">${crumbs}
+    <div class="checa-res">
+      <div class="card verdict ${v.c}">
+        <div class="stamp">${v.e}<span>${v.t}</span></div>
+        <small class="muted">A frase checada</small>
+        <h1 class="mtitle">${esc(titulo)}</h1>
+        <p class="resp">${esc(c.resposta || '')}</p>
+      </div>
+      <div class="card pad mt"><h3>🧠 Explicando</h3><p>${esc(c.explicacao || '')}</p>
+        ${c.o_que_e_fato ? `<div class="fato"><b>📌 O que os registros mostram</b><p>${esc(c.o_que_e_fato)}</p></div>` : ''}
+        ${(c.fontes || []).length ? `<h3 class="mt">🔗 Fontes</h3><ul class="fontes">${c.fontes.map(f => `<li><a href="${esc(f.url)}" target="_blank" rel="noopener nofollow">${esc(f.titulo || f.url)} ${ICON.ext}</a><small>${esc((f.url.match(/^https?:\/\/([^/]+)/) || [])[1] || '')}</small></li>`).join('')}</ul>` : '<p class="muted">Não achamos fontes confiáveis sobre isso.</p>'}
+        <details class="mt"><summary>Ver a mensagem original</summary><blockquote class="frase">“${esc(c.texto)}”</blockquote></details>
+        <div class="row mt"><button class="btn btn-yellow" id="cShare">${ICON.share} Mandar no grupo</button><a class="btn btn-ghost" href="#/checa">Checar outra frase</a></div>
+        <p class="fine">Checagem feita por inteligência artificial a partir das fontes listadas, em ${esc(fmtDate(c.respondida_em))}. Pode ter erros: confira as fontes. Achou um erro? <a href="#/correcao">Avise a gente</a>.</p>
+      </div>
+    </div>
+  </div>`;
+  $('#cShare').onclick = () => openShare(`#/checa/${id}`, `${v.e} ${v.t}: ${titulo}`, `🕵️ Isso é verdade? Chequei: ${v.t.toUpperCase()}`,
+    { resumo: c.resposta || '', card: { kicker: `Isso é verdade? · ${v.e} ${v.t}`, title: titulo, body: c.resposta || '', foot: '🕵️ Cole a mensagem suspeita e a gente confere' } });
+}
+
+/* =========================================================
+   📰 Diário oficial da cidade (Querido Diário + IA)
+   ========================================================= */
+const CAT_DIARIO = { 'Compras e contratos': '🛒', 'Obras': '🚧', 'Nomeações e cargos': '👔', 'Leis e decretos': '📜', 'Saúde': '🏥', 'Educação': '🏫', 'Dinheiro e impostos': '💰', 'Concursos': '📝', 'Outros': '📌' };
+
+async function viewDiarioEscolha(seq) {
+  setTitle('Diário oficial da sua cidade');
+  const my = localStorage.getItem('oqef:uf');
+  const last = my && localStorage.getItem('oqef:city:' + my);
+  app.innerHTML = `<div class="wrap section">
+    <nav class="crumbs"><a href="#/">Início</a> / <span>Diário oficial</span></nav>
+    <div class="pagehero ph-diario">
+      <span class="eyebrow">📰 Diário oficial</span>
+      <h1>O que a prefeitura publicou?</h1>
+      <p class="lead">Toda compra, contrato, obra, lei e nomeação da prefeitura sai no Diário Oficial, num juridiquês que ninguém lê. A gente lê por você e conta o que importa.</p>
+    </div>
+    ${last ? `<a class="card pad mt cob-banner" href="#/diario/${my}/${last}" style="text-decoration:none"><div><h2>📍 Continuar na sua cidade</h2><p>Ver o diário oficial da última cidade que você abriu.</p></div><span class="btn btn-yellow">Abrir →</span></a>` : ''}
+    <div class="card pad mt"><div class="field" style="margin:0"><label for="dUf">Estado</label>
+      <select class="input" id="dUf"><option value="">Escolha…</option>${UFS.map(u => `<option value="${u.sigla}" ${u.sigla === my ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>
+      <div class="field" style="margin:12px 0 0"><label for="dCity">Cidade</label>
+      <input class="input" id="dCity" placeholder="Digite o nome da cidade…" autocomplete="off" list="dCities"><datalist id="dCities"></datalist></div></div>
+    <p class="fine">Os diários vêm do projeto <a href="https://queridodiario.ok.org.br" target="_blank" rel="noopener">Querido Diário</a>, da Open Knowledge Brasil, que já cobre centenas de cidades.</p>
+  </div>`;
+  let cities = [];
+  const carregaCidades = async uf => { cities = uf ? await municipios(uf).catch(() => []) : []; if (!stale(seq)) $('#dCities').innerHTML = cities.map(c => `<option value="${esc(c.nome)}">`).join(''); };
+  $('#dUf').onchange = e => { $('#dCity').value = ''; carregaCidades(e.target.value); };
+  const go = () => { const uf = $('#dUf').value; const c = cities.find(c => norm(c.nome) === norm($('#dCity').value)); if (uf && c) location.hash = `#/diario/${uf}/${c.id}`; };
+  $('#dCity').addEventListener('change', go);
+  $('#dCity').addEventListener('keydown', e => e.key === 'Enter' && go());
+  if (my) carregaCidades(my);
+}
+
+async function viewDiario(seq, uf, ibge) {
+  const u = UF[uf]; if (!u) { location.hash = '#/diario'; return; }
+  localStorage.setItem('oqef:uf', uf); localStorage.setItem('oqef:city:' + uf, ibge);
+  app.innerHTML = `<div class="wrap section"><div class="sk" style="height:260px;border-radius:18px"></div></div>`;
+  const cidade = (await municipios(uf).catch(() => [])).find(c => String(c.id) === String(ibge));
+  if (stale(seq)) return;
+  const cn = cidade?.nome || 'sua cidade';
+  setTitle(`Diário oficial de ${cn} - ${uf}`);
+  const pedir = () => sb && sb.from('resumo_pedidos').insert({ chave: `d:${ibge}` }).then(() => {}, () => {});
+  const ler = async () => { const { data, error } = await withTimeout(sb.from('diarios').select('*').eq('ibge', Number(ibge)).maybeSingle(), 8000); if (error) throw error; return data; };
+  let d = null, erro = null;
+  try { d = sb ? await ler() : null; } catch (e) { erro = e; }
+  if (stale(seq)) return;
+  const velho = d && (Date.now() - new Date(d.gerado_em).getTime()) > 3 * 864e5;
+  if (!erro && (!d || velho)) pedir();
+  const topo = `<nav class="crumbs"><a href="#/">Início</a> / <a href="#/diario">Diário oficial</a> / <span>${esc(cn)}</span></nav>
+    <div class="pagehero ph-diario"><span class="eyebrow">📰 Diário oficial · ${esc(uf)}</span><h1>O que a prefeitura de ${esc(cn)} publicou</h1>
+      <div class="row" style="margin-top:12px"><a class="chip" href="#/uf/${uf}/cidade/${ibge}">🏛️ Prefeito e vereadores</a><a class="chip" href="#/cobre/${uf}/${ibge}">📣 Cobranças da cidade</a><button class="chip" id="dShare">${ICON.share} Compartilhar</button></div></div>`;
+  let corpo;
+  if (erro) corpo = semTabela(erro) ? emBreve('📰', 'Essa função está sendo ligada. Volte daqui a pouco.') : errorBox();
+  else if (!d) corpo = `<div class="card empty"><div class="big">⏳</div><h3>Nosso robô está lendo o diário oficial de ${esc(cn)}</h3><p>Isso leva uns 10 minutos. Esta página se atualiza sozinha.</p></div>`;
+  else if (!d.coberto) corpo = `<div class="card empty"><div class="big">😕</div><h3>O diário de ${esc(cn)} ainda não está no Querido Diário</h3>
+      <p>O Querido Diário é um projeto aberto que junta os diários oficiais das cidades. ${esc(cn)} ainda não entrou na lista.</p>
+      <div class="row" style="justify-content:center"><a class="btn btn-dark" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(`diário oficial prefeitura de ${cn} ${uf}`)}">Achar o diário da cidade ${ICON.ext}</a>
+      <a class="btn btn-ghost" target="_blank" rel="noopener" href="https://queridodiario.ok.org.br">Conhecer o Querido Diário ${ICON.ext}</a></div></div>`;
+  else {
+    const antigo = d.ultima && (Date.now() - new Date(d.ultima + 'T12:00:00').getTime()) > 30 * 864e5;
+    const cats = [...new Set((d.itens || []).map(i => i.categoria))];
+    corpo = `${antigo ? `<div class="alert" style="margin-bottom:14px">⚠️ O Querido Diário ainda não tem edições recentes de ${esc(cn)}. A mais nova que temos é de <b>${esc(fmtDate(d.ultima))}</b>.</div>` : ''}
+      ${d.resumo ? `<div class="card pad diario-resumo"><small class="muted">Resumão ${d.periodo ? `· edições de ${esc(d.periodo.split(' a ').map(fmtDate).join(' a '))}` : ''}</small><p>${esc(d.resumo)}</p><span class="badge">🤖 Explicado por IA</span></div>` : ''}
+      ${(d.itens || []).length ? `${cats.length > 1 ? `<div class="row mt" id="dCats"><button class="chip on" data-k="">Tudo</button>${cats.map(k => `<button class="chip" data-k="${esc(k)}">${CAT_DIARIO[k] || '📌'} ${esc(k)}</button>`).join('')}</div>` : ''}
+        <div class="grid g2 mt" id="dItens">${d.itens.map(i => `<div class="card pad dia-item" data-k="${esc(i.categoria)}">
+          <div class="row" style="justify-content:space-between"><span class="badge">${CAT_DIARIO[i.categoria] || '📌'} ${esc(i.categoria)}</span><small class="muted">${esc(fmtDate(i.data))}</small></div>
+          <h3><span>${esc(i.emoji || '')}</span> ${esc(i.titulo)}</h3><p>${esc(i.explica)}</p>
+          ${i.url ? `<a class="chip" href="${esc(i.url)}" target="_blank" rel="noopener">Ver no diário original ${ICON.ext}</a>` : ''}</div>`).join('')}</div>`
+        : `<div class="card empty"><div class="big">📰</div><h3>Ainda sem destaques explicados</h3><p>Enquanto isso, veja as edições originais logo abaixo.</p></div>`}
+      ${(d.edicoes || []).length ? `<div class="sec-h mt"><div><h2>Edições recentes</h2><p>Os arquivos originais, do jeitinho que a prefeitura publicou.</p></div></div>
+        <div class="card">${d.edicoes.map(e => `<a class="trend" href="${esc(e.url)}" target="_blank" rel="noopener"><span>📄</span><span>Diário de ${esc(fmtDate(e.data))}${e.extra ? ' <span class="badge yellow">edição extra</span>' : ''}</span><span class="badge">PDF ${ICON.ext}</span></a>`).join('')}</div>` : ''}
+      <p class="fine">Dados: <a href="https://queridodiario.ok.org.br" target="_blank" rel="noopener">Querido Diário</a> (Open Knowledge Brasil). Os destaques são feitos por inteligência artificial a partir do texto do diário e podem ter erros: confira no original. Atualizado ${esc(ago(d.gerado_em))}.</p>`;
+  }
+  app.innerHTML = `<div class="wrap section">${topo}<div class="mt">${corpo}</div></div>`;
+  $('#dShare').onclick = () => openShare(`#/diario/${uf}/${ibge}`, `O que a prefeitura de ${cn} publicou no Diário Oficial`, `📰 Você sabe o que a prefeitura de ${cn} anda comprando e decidindo?`,
+    { resumo: d?.resumo || 'Compras, contratos, obras e leis da prefeitura, sem juridiquês.', card: { kicker: `Diário oficial · ${cn}-${uf}`, title: `O que a prefeitura de ${cn} publicou`, body: d?.resumo || 'Compras, contratos, obras e leis, sem juridiquês.', foot: '📰 A gente lê o diário oficial por você' } });
+  const dc = $('#dCats');
+  if (dc) dc.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; $$('#dCats .chip').forEach(x => x.classList.toggle('on', x === b)); $$('#dItens .dia-item').forEach(x => x.hidden = !!b.dataset.k && x.dataset.k !== b.dataset.k); };
+  if (!erro && !d) {
+    const iv = setInterval(async () => { try { if (await ler() && !stale(seq)) { clearInterval(iv); router(); } } catch {} }, 45000);
+    onLeave(() => clearInterval(iv));
+  }
+}
+
+/* =========================================================
+   🆕 Novos eleitos: quem assume em 2027
+   ========================================================= */
+const POSSES = [['Presidente', '2027-01-05'], ['Governadores', '2027-01-06'], ['Senadores e deputados', '2027-02-01']];
+const CARGOS_2026 = ['GOVERNADOR', 'VICE-GOVERNADOR', 'SENADOR', 'DEPUTADO FEDERAL', 'DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL'];
+async function todosEleitos(filtro, cols) {
+  let out = [];
+  for (let i = 0; i < 6; i++) {
+    let q = sb.from('eleitos').select(cols).in('cargo', CARGOS_2026).order('id').range(i * 1000, i * 1000 + 999);
+    for (const [k, v] of Object.entries(filtro)) q = Array.isArray(v) ? q.in(k, v) : q.eq(k, v);
+    const { data, error } = await withTimeout(q, 12000);
+    if (error) throw error;
+    out = out.concat(data || []);
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+async function viewNovos(seq, ufArg) {
+  const uf = ufArg || '';
+  const u = uf && UF[uf];
+  setTitle(u ? `Novos eleitos de ${u.nome}` : 'Novos eleitos 2027');
+  const dias = d => Math.ceil((new Date(d + 'T12:00:00') - Date.now()) / 864e5);
+  app.innerHTML = `<div class="wrap section">
+    <nav class="crumbs"><a href="#/">Início</a> / ${u ? `<a href="#/novos">Novos eleitos</a> / <span>${esc(u.nome)}</span>` : '<span>Novos eleitos</span>'}</nav>
+    <div class="pagehero ph-novos">
+      <span class="eyebrow">🆕 Eleições 2026 · posse em 2027</span>
+      <h1>${u ? `Quem vai representar ${esc(u.nome)} a partir de 2027` : 'Conheça quem assume em 2027'}</h1>
+      <p class="lead">Quem é novato, quem foi reeleito, quanto declarou de patrimônio e de que partido é. Conhecer agora é o primeiro passo pra cobrar depois.</p>
+      <div class="countdown">${POSSES.map(([q, d]) => { const n = dias(d); return `<div><b>${n > 0 ? n : '✔'}</b><small>${n > 0 ? `dias pra posse · ${q}` : `${q} já tomaram posse`}</small></div>`; }).join('')}</div>
+    </div>
+    <div class="card pad mt"><div class="row" style="align-items:center;gap:10px"><label for="nUf"><b>Estado</b></label>
+      <select class="input sel" id="nUf"><option value="">Brasil inteiro</option>${UFS.map(x => `<option value="${x.sigla}" ${x.sigla === uf ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>
+      <button class="chip" id="nShare">${ICON.share} Compartilhar</button></div></div>
+    <div id="nBody" class="mt"><div class="sk" style="height:320px;border-radius:18px"></div></div>
+  </div>`;
+  $('#nUf').onchange = e => location.hash = e.target.value ? `#/novos/${e.target.value}` : '#/novos';
+  $('#nShare').onclick = () => openShare(`#/novos${uf ? '/' + uf : ''}`, u ? `Os novos eleitos de ${u.nome}` : 'Quem assume em 2027', `🆕 Você sabe quem vai te representar a partir de 2027?`,
+    { resumo: 'Novatos, reeleitos, partidos e patrimônio declarado dos eleitos em 2026.', card: { kicker: 'Eleições 2026 · posse em 2027', title: u ? `Os novos eleitos de ${u.nome}` : 'Quem assume em 2027', body: 'Novatos, reeleitos, partidos e patrimônio.', foot: '🆕 Conheça antes pra cobrar depois' } });
+  if (!sb) { $('#nBody').innerHTML = errorBox(); return; }
+  let novos, antes;
+  try {
+    const f = uf ? { uf } : {};
+    [novos, antes] = await Promise.all([
+      todosEleitos({ ...f, ano: 2026 }, 'id,uf,cargo,nome,nome_completo,nome_norm,partido,genero,ocupacao,grau_instrucao,patrimonio,patrimonio_hist,motivos,situacao'),
+      todosEleitos({ ...f, ano: [2022, 2018] }, 'uf,cargo,nome_norm,nome_completo,ano')]);
+  } catch (e) { if (!stale(seq)) $('#nBody').innerHTML = errorBox(); return; }
+  if (stale(seq)) return;
+  if (!novos.length) { $('#nBody').innerHTML = emBreve('🗳️', 'Os eleitos de 2026 ainda não foram importados do TSE.'); return; }
+  const mesmo = c => c === 'DEPUTADO DISTRITAL' ? 'DEPUTADO ESTADUAL' : c;
+  // liga pelo nome de urna OU pelo nome completo (tem gente que muda o nome de urna)
+  const idx = {};
+  const poe = (k, a) => { if (k) (idx[k] ||= new Set()).add(a); };
+  antes.forEach(a => { poe(a.uf + '|' + a.nome_norm, a); poe(a.uf + '|c|' + norm(a.nome_completo), a); });
+  novos.forEach(p => {
+    const ant = [...new Set([...(idx[p.uf + '|' + p.nome_norm] || []), ...(p.nome_completo ? idx[p.uf + '|c|' + norm(p.nome_completo)] || [] : [])])];
+    const igual = ant.find(a => mesmo(a.cargo) === mesmo(p.cargo));
+    p._status = igual ? 'reeleito' : ant.length ? 'muda' : 'novo';
+    p._veio = !igual && ant.length ? ant.sort((a, b) => b.ano - a.ano)[0].cargo : null;
+  });
+  const grupos = [['GOVERNADOR', 'VICE-GOVERNADOR'], ['SENADOR'], ['DEPUTADO FEDERAL'], ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL']];
+  const nomes = ['🏛️ Governo do estado', '🟦 Senado', '🟩 Câmara dos Deputados', uf === 'DF' ? '🏢 Câmara Legislativa' : '🏢 Assembleia Legislativa'];
+  const legis = novos.filter(p => !['GOVERNADOR', 'VICE-GOVERNADOR'].includes(p.cargo));
+  const nNovos = legis.filter(p => p._status !== 'reeleito').length;
+  const mulheres = novos.filter(p => /fem/i.test(p.genero || '')).length;
+  const pats = novos.map(p => Number(p.patrimonio || 0)).filter(Boolean).sort((a, b) => a - b);
+  const mediana = pats.length ? pats[Math.floor(pats.length / 2)] : 0;
+  const rico = [...novos].sort((a, b) => Number(b.patrimonio || 0) - Number(a.patrimonio || 0))[0];
+  const depFed = novos.filter(p => p.cargo === 'DEPUTADO FEDERAL');
+  const banc = {}; depFed.forEach(p => banc[p.partido || '—'] = (banc[p.partido || '—'] || 0) + 1);
+  const bancTop = Object.entries(banc).sort((a, b) => b[1] - a[1]).slice(0, 10);
+  const statusBadge = p => p._status === 'reeleito' ? '<span class="badge camara">🔁 Reeleito(a)</span>'
+    : p._status === 'muda' ? `<span class="badge senado">↗️ Era ${esc((CARGO_LABEL[p._veio] || p._veio || '').toLowerCase())}</span>` : '<span class="badge yellow">🆕 Novo no cargo</span>';
+  const card = p => `<a class="card pcard ncard" href="#/p/local/${esc(p.id)}" data-st="${p._status}" data-n="${esc(norm(p.nome))}">
+      <div class="ph">${esc(initials(p.nome))}</div>
+      <span><b>${esc(p.nome)}</b><small>${esc(p.partido || 'sem partido')} · ${esc(CARGO_LABEL[p.cargo] || p.cargo)}${uf ? '' : ` · ${esc(p.uf)}`}</small>
+      <span class="row" style="gap:4px;margin-top:4px">${statusBadge(p)}${(p.motivos || []).length ? '<span class="badge red">🚩 TSE</span>' : ''}</span>
+      ${p.patrimonio ? `<small>Patrimônio declarado: <b>${moneyCurto(p.patrimonio)}</b></small>` : ''}</span></a>`;
+  const stats = `<div class="stats">
+      <div class="card stat"><small>Cadeiras ${uf ? `de ${esc(u.nome)}` : 'em jogo'}</small><b>${fmtN(novos.length)}</b><span>governo, Senado, Câmara e ${uf === 'DF' ? 'Câmara Legislativa' : 'Assembleias'}</span></div>
+      <div class="card stat stat-fun"><small>Renovação no Legislativo</small><b>${pctN(nNovos, legis.length)}%</b><span>${fmtN(nNovos)} de ${fmtN(legis.length)} não ocupavam a mesma cadeira</span></div>
+      <div class="card stat"><small>Mulheres eleitas</small><b>${pctN(mulheres, novos.length)}%</b><span>${fmtN(mulheres)} de ${fmtN(novos.length)}</span></div>
+      <div class="card stat"><small>Patrimônio típico (mediana)</small><b>${moneyCurto(mediana)}</b>${rico ? `<span>Maior: ${esc(rico.nome)} · ${moneyCurto(rico.patrimonio)}</span>` : ''}</div>
+    </div>`;
+  const bancadas = bancTop.length ? `<div class="card pad mt"><h3 style="font-size:18px;margin-bottom:10px">Bancadas na Câmara dos Deputados${uf ? ` (vagas de ${esc(u.nome)})` : ''}</h3>
+      ${bancTop.map(([p, n]) => `<div class="tipo-row" style="cursor:default"><span>${esc(p)}</span><b>${n}</b>${bar(n, bancTop[0][1], 'camara')}</div>`).join('')}</div>` : '';
+  let corpo;
+  if (!uf) {
+    const govs = novos.filter(p => p.cargo === 'GOVERNADOR').sort((a, b) => a.uf.localeCompare(b.uf));
+    corpo = `${stats}${bancadas}
+      <div class="sec-h mt"><div><h2>🏛️ Os 27 governadores eleitos</h2><p>Escolha um estado lá em cima pra ver senadores e deputados.</p></div></div>
+      <div class="grid gcards">${govs.map(card).join('')}</div>`;
+  } else {
+    corpo = `${stats}
+      <div class="toolbar mt"><input class="input" id="nFlt" placeholder="Buscar pelo nome…" aria-label="Buscar pelo nome">
+        <div class="row" id="nSt"><button class="chip on" data-s="">Todos</button><button class="chip" data-s="novo">🆕 Novos no cargo</button><button class="chip" data-s="reeleito">🔁 Reeleitos</button><button class="chip" data-s="muda">↗️ Mudaram de cargo</button></div></div>
+      ${grupos.map((g, i) => { const l = novos.filter(p => g.includes(p.cargo)).sort((a, b) => (a.cargo > b.cargo ? 1 : a.cargo < b.cargo ? -1 : a.nome.localeCompare(b.nome))); return l.length ? `<div class="sec-h mt"><div><h2>${nomes[i]}</h2><p>${l.length} eleito${l.length > 1 ? 's' : ''}</p></div></div><div class="grid gcards" data-grp>${l.map(card).join('')}</div>` : ''; }).join('')}
+      ${bancadas}`;
+  }
+  $('#nBody').innerHTML = corpo + `<p class="fine mt">Fonte: TSE (dados abertos das eleições de 2026, 2022 e 2018). “Reeleito” e “novo no cargo” comparam o nome de urna e o nome completo com os eleitos de 2022 (e de 2018 no Senado). Patrimônio é o que o próprio candidato declarou ao TSE.</p>`;
+  let st = '';
+  const filtra = () => { const q = norm($('#nFlt')?.value); $$('.ncard', $('#nBody')).forEach(c => c.hidden = (st && c.dataset.st !== st) || (q && !c.dataset.n.includes(q))); };
+  $('#nFlt')?.addEventListener('input', filtra);
+  const ns = $('#nSt'); if (ns) ns.onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; st = b.dataset.s; $$('#nSt .chip').forEach(x => x.classList.toggle('on', x === b)); filtra(); };
 }
 
 /* =========================================================
