@@ -1078,8 +1078,8 @@ async function viewState(seq, uf, tab = 'senado', munId) {
   $('#swapUf').onclick = openSearch;
   $('#shareUf').onclick = () => openShare(`#/uf/${uf}/${tab}`, `Quem representa ${u.nome} e o que estão fazendo`, `👀 Você sabe o que os políticos de ${u.nome} estão fazendo?`);
   const pane = $('#pane');
-  const noData = (what) => `<div class="card empty"><div class="big">🗳️</div><h3>Ainda carregando os dados do TSE</h3>
-    <p>${esc(what)} vêm dos dados abertos do Tribunal Superior Eleitoral e ainda não foram importados para a plataforma.</p></div>`;
+  const noData = () => `<div class="card empty"><div class="big">🗳️</div><h3>Nenhum eleito encontrado aqui</h3>
+    <p>Esses dados vêm dos arquivos abertos do Tribunal Superior Eleitoral (TSE). Se a lista estiver vazia, a importação ainda não foi feita ou o TSE não traz esse cargo para este lugar.</p></div>`;
   const people = async (loader, label, target = pane, emptyMsg) => {
     target.innerHTML = `<div class="grid gcards">${skPeople(9)}</div>`;
     let list;

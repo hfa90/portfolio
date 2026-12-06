@@ -8,7 +8,7 @@ Importa os ELEITOS dos dados abertos do TSE para a tabela public.eleitos do Supa
 
 Uso (PowerShell):
   $env:SUPABASE_URL = "https://efscsanwihzgahfhvapw.supabase.co"
-  $env:SUPABASE_SERVICE_ROLE_KEY = "<service_role key: Settings > API>"
+  $env:SUPABASE_SERVICE_ROLE_KEY = "<service_role key: Settings > API>"   # NUNCA salve a chave aqui
   python scripts/importar_tse.py
 
   python scripts/importar_tse.py --dry-run     # só baixa, cruza e mostra os números
