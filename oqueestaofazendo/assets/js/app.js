@@ -977,7 +977,7 @@ async function mountComments(el, target, label) {
   const load = async () => {
     try {
       const { data, error } = await withTimeout(sb.from('comments')
-        .select('id,body,created_at,parent_id,user_id,profiles(display_name,uf),comment_likes(user_id)')
+        .select('id,body,created_at,parent_id,user_id,profiles!comments_user_id_fkey(display_name,uf),comment_likes(user_id)')
         .eq('target', target).order('created_at', { ascending: false }).limit(300), 8000);
       if (error) throw error;
       rows = data || [];
@@ -1702,7 +1702,7 @@ async function viewAdmin(seq, tab = 'destaques') {
     return;
   }
   if (tab === 'denuncias') {
-    const { data } = await sb.from('denuncias').select('id,motivo,detalhe,created_at,comment_id,comments(id,body,target,target_label,created_at,profiles(display_name))').eq('resolvida', false).order('created_at', { ascending: false }).limit(300);
+    const { data } = await sb.from('denuncias').select('id,motivo,detalhe,created_at,comment_id,comments(id,body,target,target_label,created_at,profiles!comments_user_id_fkey(display_name))').eq('resolvida', false).order('created_at', { ascending: false }).limit(300);
     if (stale(seq)) return;
     const by = {}; (data || []).forEach(d => { if (!d.comments) return; (by[d.comment_id] = by[d.comment_id] || { c: d.comments, ds: [] }).ds.push(d); });
     const items = Object.values(by).sort((a, b) => b.ds.length - a.ds.length);
@@ -1998,7 +1998,7 @@ async function openDestaque(force) {
     const d = r.d;
     const titulo = d ? d.titulo : (v.titulo || v.proposicao_sigla || 'Votação apertada no Congresso');
     const chamada = d ? (d.chamada || '') : `${esc((v.ementa || '').slice(0, 200))}${(v.ementa || '').length > 200 ? '…' : ''}`;
-    const kick = d ? (d.uf ? `🔥 Dando o que falar em ${esc(nome)}` : '🔥 Dando o que falar no Brasil') : '⚖️ A votação mais apertada do Congresso';
+    const kick = d ? (d.uf ? `🔥 Dando o que falar ${esc(prepUF(uf))}` : '🔥 Dando o que falar no Brasil') : '⚖️ A votação mais apertada do Congresso';
     const href = v ? votLink(v.id, v.casa === 'assembleia' ? '' : uf) : (d?.link || null);
     const chipsOf = l => l.slice(0, 14).map(x => { const h = parlHref(v.casa, x.parlamentar_id); return h ? `<a class="chip" href="${h}">${esc(x.nome)} <small>${esc(x.partido || '')}</small></a>` : `<span class="chip">${esc(x.nome)}</span>`; }).join('') + (l.length > 14 ? `<span class="chip">+${l.length - 14}</span>` : '');
     const sheet = openModal(`<div class="pop-hero"><button class="x" aria-label="Fechar">×</button>
@@ -2006,7 +2006,7 @@ async function openDestaque(force) {
         <h3>${esc(titulo)}</h3>${chamada ? `<p>${d ? esc(chamada) : chamada}</p>` : ''}</div>
       <div class="pop-b">
         ${v ? `<div class="row" style="justify-content:space-between;font-size:13px;font-weight:700"><span><span class="badge ${v.aprovada ? 'camara' : v.aprovada === false ? 'red' : ''}">${esc(v.resultado || '—')}</span> ${esc(fmtDate(v.data))}</span><span class="muted">${esc(CASA_V[v.casa])}</span></div>` : ''}
-        ${banc ? `<div class="pop-banc"><b>${v.casa === 'assembleia' ? 'Como votaram os deputados estaduais' : `Como votou a bancada de ${esc(nome)}`}</b>
+        ${banc ? `<div class="pop-banc"><b>${v.casa === 'assembleia' ? 'Como votaram os deputados estaduais' : `Como votou a bancada ${esc(prepUF(uf, 'de'))}`}</b>
             <div class="row" style="margin:6px 0;font-weight:800"><span class="v-sim-t">${banc.sim.length} SIM</span><span class="v-nao-t">${banc.nao.length} NÃO</span>${banc.total - banc.sim.length - banc.nao.length ? `<span class="muted">${banc.total - banc.sim.length - banc.nao.length} outros</span>` : ''}</div>
             ${placarBar(banc.sim.length, banc.nao.length, banc.total - banc.sim.length - banc.nao.length)}
             ${banc.sim.length ? `<small class="muted" style="display:block;margin:10px 0 4px;font-weight:700">VOTARAM SIM</small><div class="row pop-chips">${chipsOf(banc.sim)}</div>` : ''}
@@ -2233,6 +2233,215 @@ function viewSobre() {
 }
 
 /* =========================================================
+   Tutorial: como funciona a política (botão amarelo na borda)
+   ========================================================= */
+const CAPITAIS = {
+  AC:'Rio Branco', AL:'Maceió', AP:'Macapá', AM:'Manaus', BA:'Salvador', CE:'Fortaleza', ES:'Vitória', GO:'Goiânia',
+  MA:'São Luís', MT:'Cuiabá', MS:'Campo Grande', MG:'Belo Horizonte', PA:'Belém', PB:'João Pessoa', PR:'Curitiba',
+  PE:'Recife', PI:'Teresina', RJ:'Rio de Janeiro', RN:'Natal', RS:'Porto Alegre', RO:'Porto Velho', RR:'Boa Vista',
+  SC:'Florianópolis', SP:'São Paulo', SE:'Aracaju', TO:'Palmas'
+};
+const ART_UF = { o: 'AC AP AM CE DF ES MA MT MS PA PR PI RJ RN RS TO', a: 'BA PB' };
+// "no Amazonas", "na Bahia", "em São Paulo" / "do Amazonas", "da Bahia", "de São Paulo"
+const prepUF = (uf, p = 'em') => { const n = UF[uf]?.nome || uf; const a = ART_UF.o.includes(uf) ? 'o' : ART_UF.a.includes(uf) ? 'a' : ''; return (p === 'em' ? (a ? 'n' + a : 'em') : 'd' + (a || 'e')) + ' ' + n; };
+const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
+const tutCache = {};
+function dadosTutorial(uf) {
+  if (tutCache[uf]) return tutCache[uf];
+  const cap = CAPITAIS[uf] || null;
+  const q = (fn) => sb ? withTimeout(fn(), 8000).then(r => r.data || []).catch(() => []) : Promise.resolve([]);
+  tutCache[uf] = Promise.all([
+    senadores().then(l => l.filter(p => p.uf === uf)).catch(() => []),
+    deputadosFederais(uf).catch(() => []),
+    q(() => sb.from('eleitos').select('id,nome,partido,cargo,ano').eq('uf', uf).in('cargo', ['GOVERNADOR', 'DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL']).in('ano', [2022, 2026]).limit(400)),
+    cap ? q(() => sb.from('eleitos').select('id,nome,partido,cargo').eq('uf', uf).eq('ano', 2024).eq('municipio_norm', norm(cap)).in('cargo', ['PREFEITO', 'VEREADOR']).limit(200)) : Promise.resolve([]),
+    q(() => sb.from('votacoes').select('id,casa,proposicao_sigla,titulo,ementa,data,sim,nao,resultado').ilike('proposicao_sigla', 'PEC%').order('data', { ascending: false }).limit(1)),
+  ]).then(([sen, dep, est, mun, pec]) => ({
+    uf, nome: UF[uf]?.nome || uf, cap, sen, dep,
+    gov: est.find(x => x.cargo === 'GOVERNADOR' && x.ano === 2022),
+    gov26: est.find(x => x.cargo === 'GOVERNADOR' && x.ano === 2026),
+    depEst: est.filter(x => /DEPUTADO (ESTADUAL|DISTRITAL)/.test(x.cargo) && x.ano === 2022),
+    pref: mun.find(x => x.cargo === 'PREFEITO'),
+    ver: mun.filter(x => x.cargo === 'VEREADOR'),
+    pec: pec[0] || null,
+  }));
+  tutCache[uf].catch(() => delete tutCache[uf]);
+  return tutCache[uf];
+}
+
+function tutSlides(D) {
+  const nm = (p, casa) => {
+    if (!p) return '';
+    const href = casa === 'local' ? `#/p/local/${p.id}` : `#/p/${casa}/${p.id}`;
+    return `<a class="tut-nm" href="${href}">${esc(p.nome)}${p.partido ? ` <small>${esc(p.partido)}</small>` : ''}</a>`;
+  };
+  const alguns = (l, casa, n = 3) => shuffle(l).slice(0, n).map(p => nm(p, casa)).join(' ');
+  const E = esc(D.nome), DF = D.uf === 'DF';
+  const posse26 = new Date() < new Date('2027-01-06T12:00:00');
+  const ex = (html) => html ? `<div class="tut-ex"><span>📍 ${esc(prepUF(D.uf))}</span>${html}</div>` : '';
+  return [
+    { e: '🎓', k: 'Bem-vindo à aula mais curta de política', t: 'Política sem juridiquês', b: `
+      <p>Em 2 minutinhos você vai sacar <b>quem faz o quê</b>, como uma ideia vira lei e por que uma PEC dá tanto trabalho. E com os nomes de verdade de quem manda <b>${esc(prepUF(D.uf))}</b>. 😉</p>
+      <div class="tut-uf"><label for="tUf">Mostrar exemplos de</label>${ufSelect('tUf', D.uf, false)}<button class="btn btn-ghost btn-sm" id="tGeo">📍 Onde estou?</button></div>
+      <p class="muted" style="font-size:14px">Dica: arraste para o lado ou use as setas ➡️</p>` },
+
+    { e: '🏢', k: 'O Brasil é um prédio de 3 andares', t: 'Cada andar tem quem faz as leis e quem executa', b: `
+      <div class="tut-predio">
+        <div><b>🇧🇷 Brasil (União)</b><span>Faz as leis: <i>Congresso</i> = deputados federais + senadores</span><span>Executa: <i>Presidente</i></span></div>
+        <div><b>🗺️ ${E} (Estado)</b><span>Faz as leis: <i>${DF ? 'Câmara Legislativa' : 'Assembleia Legislativa'}</i> = deputados ${DF ? 'distritais' : 'estaduais'}</span><span>Executa: <i>Governador</i></span></div>
+        ${DF ? '' : `<div><b>🏙️ ${esc(D.cap || 'Sua cidade')} (Município)</b><span>Faz as leis: <i>Câmara Municipal</i> = vereadores</span><span>Executa: <i>Prefeito</i></span></div>`}
+      </div>
+      <p>E tem o <b>Judiciário</b> (juízes, tribunais, STF): é o juiz da partida. Ele não cria leis, mas pode dizer que uma lei vai contra a Constituição e derrubá-la.</p>` },
+
+    DF ? { e: '🏘️', k: 'Curiosidade do DF', t: 'Brasília não tem prefeito nem vereador!', b: `
+      <p>O Distrito Federal é especial: não é dividido em municípios. Quem faz o papel de prefeito é o <b>governador</b>, e quem faz o papel de vereador são os <b>deputados distritais</b>.</p>
+      <p>Por isso as leis da “cidade” e do “estado” saem do mesmo lugar: a Câmara Legislativa do DF.</p>` }
+    : { e: '🏘️', k: 'Vereador', t: 'O fiscal da sua cidade', b: `
+      <p>Vereador é quem mais está perto de você. Ele <b>cria leis da cidade</b> (nome de rua, regra pra camelô, horário do comércio, transporte), <b>aprova o orçamento</b> da prefeitura e <b>fiscaliza o prefeito</b>.</p>
+      <p>Buraco na rua não é com ele diretamente: ele cobra a prefeitura. Mandato de 4 anos (os atuais foram eleitos em 2024).</p>
+      ${ex(D.ver.length ? `<p>${esc(D.cap)} tem <b>${D.ver.length} vereadores</b>. Alguns deles: ${alguns(D.ver, 'local')}</p>` : '')}` },
+
+    DF ? null : { e: '🏛️', k: 'Prefeito', t: 'Quem coloca a mão na massa na cidade', b: `
+      <p>O prefeito <b>executa</b>: asfalto, posto de saúde, creche, escola municipal, coleta de lixo, ônibus. Ele não faz lei sozinho: pode <b>propor</b> e depois <b>aprovar (sancionar) ou vetar</b> o que os vereadores votaram.</p>
+      ${ex(D.pref ? `<p>Prefeito(a) de ${esc(D.cap)}: ${nm(D.pref, 'local')}</p>` : '')}` },
+
+    { e: '🗺️', k: DF ? 'Deputado distrital' : 'Deputado estadual', t: 'As leis do seu estado', b: `
+      <p>Eles trabalham na ${DF ? 'Câmara Legislativa' : 'Assembleia Legislativa'}. <b>Criam as leis do estado</b>, aprovam o orçamento e <b>fiscalizam o governador</b>.</p>
+      <p>👀 Sabe o <b>IPVA</b> e o <b>ICMS</b>? São impostos estaduais: quem vota o aumento ou a redução são <b>eles</b>. Por isso vale muito saber como o deputado estadual que você escolheu votou.</p>
+      ${ex(D.depEst.length ? `<p><b>${D.depEst.length} deputados</b> ${DF ? 'distritais' : 'estaduais'}. Alguns: ${alguns(D.depEst, 'local')}</p>` : '')}` },
+
+    { e: '👔', k: 'Governador', t: 'O “prefeito” do estado', b: `
+      <p>Cuida do que é do estado: <b>polícias Militar e Civil</b>, escolas estaduais (ensino médio), hospitais estaduais, estradas estaduais, presídios. Também sanciona ou veta as leis que a ${DF ? 'Câmara Legislativa' : 'Assembleia'} aprovar.</p>
+      ${ex((D.gov ? `<p>Governador(a) atual: ${nm(D.gov, 'local')}</p>` : '') + (D.gov26 && posse26 ? `<p>Eleito(a) em 2026: ${nm(D.gov26, 'local')}, que toma posse em 6 de janeiro de 2027.</p>` : ''))}` },
+
+    { e: '🏢', k: 'Deputado federal', t: 'Representa o povo, lá em Brasília', b: `
+      <p>São <b>513</b> na Câmara dos Deputados. Cada estado tem um número proporcional à população: no mínimo 8, no máximo 70. Eles <b>fazem as leis do país</b>, aprovam o orçamento da União, fiscalizam o governo federal e podem abrir um processo de impeachment. Mandato de 4 anos.</p>
+      ${ex(D.dep.length ? `<p>${E} tem <b>${D.dep.length} deputados federais</b>. Alguns: ${alguns(D.dep, 'camara')}</p>` : '')}` },
+
+    { e: '🎩', k: 'Senador', t: 'Representa o estado', b: `
+      <p>Cada estado tem <b>3 senadores</b>, não importa o tamanho: São Paulo tem 3 e Roraima também. São <b>81</b> no total, com mandato de <b>8 anos</b>.</p>
+      <p>Além de votar as leis (o Senado revisa o que a Câmara aprova e vice-versa), eles aprovam ministros do STF, embaixadores e presidente do Banco Central, e <b>julgam</b> o impeachment.</p>
+      ${ex(D.sen.length ? `<p>Os senadores ${esc(prepUF(D.uf, 'de'))}: ${D.sen.map(p => nm(p, 'senado')).join(' ')}</p>` : '')}` },
+
+    { e: '🛤️', k: 'Projeto de lei', t: 'A jornada de uma ideia até virar lei', b: `
+      <ol class="tut-trilha">
+        <li><b>💡 Alguém propõe</b>Deputado, senador, o presidente… ou até você! Com assinaturas de 1% dos eleitores do país (mais de 1,5 milhão de pessoas), o povo pode apresentar um projeto. A Lei da Ficha Limpa nasceu assim.</li>
+        <li><b>🧐 Passa pelas comissões</b>Grupos menores de parlamentares estudam: é constitucional? Quanto custa? Às vezes a comissão já decide sozinha.</li>
+        <li><b>🗳️ Plenário da Câmara vota</b>Para uma lei comum, basta a maioria de quem está presente (com pelo menos 257 deputados na sessão).</li>
+        <li><b>🔁 Vai para o Senado</b>O Senado revisa. Se mudar algo, volta para a Câmara dar a palavra final. (Se o projeto nasceu no Senado, o caminho é ao contrário.)</li>
+        <li><b>✍️ Presidente sanciona ou veta</b>Tem 15 dias úteis. Sancionou: virou lei. Ficou em silêncio: vira lei também. Vetou: volta pro Congresso.</li>
+        <li><b>💥 O veto pode cair</b>Se a maioria absoluta (257 deputados e 41 senadores) votar contra o veto, a lei sai do jeito que o Congresso queria.</li>
+      </ol>` },
+
+    { e: '📜', k: 'PEC: Proposta de Emenda à Constituição', t: 'O modo difícil: mexer na Constituição', b: `
+      <p>A Constituição é a “regra das regras”. Pra mudar ela, o jogo é bem mais duro:</p>
+      <div class="tut-placar"><div><b>308</b><span>dos 513 deputados</span></div><div><b>49</b><span>dos 81 senadores</span></div></div>
+      <p>Isso é <b>3/5</b> de cada Casa, e a votação acontece <b>duas vezes</b> (dois turnos) na Câmara e duas no Senado. E o presidente <b>não pode vetar</b>: quem promulga é o próprio Congresso.</p>
+      <p>Tem coisa que <b>nem PEC muda</b> (as “cláusulas pétreas”): o voto direto e secreto, a separação dos Poderes, os direitos individuais e a federação.</p>
+      ${D.pec ? `<a class="tut-card" href="${votLink(D.pec.id, D.uf)}"><small>Exemplo fresquinho · ${esc(fmtDate(D.pec.data))}</small><b>${esc(D.pec.titulo || D.pec.proposicao_sigla)}</b><span>${esc((D.pec.ementa || '').slice(0, 120))}${(D.pec.ementa || '').length > 120 ? '…' : ''}</span><em>Ver como ${E} votou →</em></a>` : ''}` },
+
+    { e: '⚖️', k: 'Resumão: quem decide e com quantos votos', t: 'Nem toda lei é igual', b: `
+      <div class="tut-tabela">
+        <div><b>📄 Lei comum</b><span>Maioria de quem estiver presente na votação</span></div>
+        <div><b>📘 Lei complementar</b><span>Maioria absoluta: 257 deputados e 41 senadores</span></div>
+        <div><b>📜 PEC</b><span>3/5: 308 deputados e 49 senadores, duas vezes em cada Casa</span></div>
+        <div><b>⚡ Medida Provisória</b><span>O presidente edita e ela vale <b>na hora</b>. O Congresso tem até 120 dias para aprovar, senão ela cai</span></div>
+      </div>
+      <p>No estado e na cidade é parecido, só que menor: ${DF ? 'os deputados distritais votam e o governador sanciona ou veta' : 'deputados estaduais votam e o governador sanciona ou veta; vereadores votam e o prefeito sanciona ou veta'}.</p>` },
+
+    { e: '🦅', k: 'Agora é com você', t: 'Eles trabalham pra você. Fiscalize!', b: `
+      <p>Você já sabe mais de política do que muita gente por aí. Agora use isso:</p>
+      <div class="tut-acts">
+        <a class="btn btn-dark" href="#/votacoes/${D.uf}">🗳️ Ver como ${E} votou</a>
+        <a class="btn btn-yellow" href="#/uf/${D.uf}">👀 Ver os políticos ${esc(prepUF(D.uf, 'de'))}</a>
+      </div>
+      <p class="muted" style="font-size:14px">Comente, favorite e compartilhe. Político que sabe que está sendo observado se comporta diferente. 😉</p>` },
+  ].filter(Boolean);
+}
+
+async function openTutorial(ufArg) {
+  localStorage.setItem('oqef:tut', '1');
+  $('#tutFab')?.classList.remove('novo');
+  let uf = ufArg || myUf() || 'SP';
+  let i = 0, slides = [], D = null;
+  const sheet = openModal(`<div class="tut">
+      <div class="tut-top"><div class="tut-prog"></div><button class="x" aria-label="Fechar">×</button></div>
+      <div class="tut-stage" aria-live="polite"><div class="sk" style="height:300px;margin:24px;border-radius:18px"></div></div>
+      <div class="tut-nav"><button class="btn btn-ghost" id="tPrev">← Voltar</button><span class="tut-count"></span><button class="btn btn-dark" id="tNext">Próximo →</button></div>
+    </div>`, 'sheet-tut');
+  const stage = $('.tut-stage', sheet);
+  const draw = (dir = 0) => {
+    const s = slides[i];
+    $('.tut-prog', sheet).innerHTML = slides.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('');
+    $('.tut-count', sheet).textContent = `${i + 1} de ${slides.length}`;
+    stage.innerHTML = `<div class="tut-slide ${dir > 0 ? 'in-r' : dir < 0 ? 'in-l' : ''}">
+        <div class="tut-hero"><div class="tut-emoji">${s.e}</div><small class="pop-kick">${esc(s.k)}</small><h3>${esc(s.t)}</h3></div>
+        <div class="tut-body">${s.b}</div></div>`;
+    stage.scrollTop = 0;
+    $('#tPrev', sheet).disabled = i === 0;
+    $('#tNext', sheet).textContent = i === slides.length - 1 ? 'Fechar ✓' : (i === 0 ? 'Bora! →' : 'Próximo →');
+    $$('a[href^="#/"]', stage).forEach(a => a.addEventListener('click', () => closeModal()));
+    const sel = $('#tUf', stage);
+    if (sel) sel.onchange = () => { localStorage.setItem('oqef:uf', sel.value); load(sel.value); };
+    const geo = $('#tGeo', stage);
+    if (geo) geo.onclick = async () => { geo.textContent = 'Procurando… 📍'; try { const r = await ufByGeo(); load(r.uf); } catch (e) { toast(e.message); geo.textContent = '📍 Onde estou?'; } };
+  };
+  const go = d => { if (!slides.length) return; const n = i + d; if (n < 0) return; if (n >= slides.length) return closeModal(); i = n; draw(d); };
+  const load = async u => {
+    uf = u;
+    try { D = await dadosTutorial(uf); } catch { D = { uf, nome: UF[uf]?.nome || uf, cap: CAPITAIS[uf], sen: [], dep: [], depEst: [], ver: [] }; }
+    if (modal.hidden || !sheet.isConnected) return;
+    slides = tutSlides(D); i = Math.min(i, slides.length - 1); draw();
+  };
+  $('#tPrev', sheet).onclick = () => go(-1);
+  $('#tNext', sheet).onclick = () => go(1);
+  const onKey = e => { if (modal.hidden || !sheet.isConnected) return document.removeEventListener('keydown', onKey); if (/select|input/i.test(e.target.tagName)) return; if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
+  document.addEventListener('keydown', onKey);
+  // arrastar para o lado (celular)
+  let x0 = null, y0 = null;
+  stage.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  stage.addEventListener('touchend', e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && !e.target.closest('select')) go(dx < 0 ? 1 : -1);
+  }, { passive: true });
+  load(uf);
+}
+function mountTutorialFab() {
+  const b = document.createElement('button');
+  b.id = 'tutFab'; b.className = 'tut-fab' + (localStorage.getItem('oqef:tut') ? '' : ' novo');
+  b.setAttribute('aria-label', 'Tutorial: entenda como funciona a política');
+  b.innerHTML = `<span class="tut-fab-i">?</span><span class="tut-fab-t">Como funciona?</span>`;
+  b.onclick = () => openTutorial();
+  document.body.appendChild(b);
+}
+
+/* ---------- barra de abas do celular (cara de app) ---------- */
+function mountTabbar() {
+  const nav = document.createElement('nav');
+  nav.className = 'tabbar'; nav.setAttribute('aria-label', 'Navegação principal');
+  const ic = d => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`;
+  nav.innerHTML = `
+    <a href="#/" data-tab="home">${ic('M12 3 2 11h3v9h6v-6h2v6h6v-9h3L12 3Z')}<span>Início</span></a>
+    <a href="#/votacoes" data-tab="votacoes">${ic('M18 13h-.68l-2 2h1.91L19 17H5l1.78-2h2.05l-2-2H6l-3 3v4c0 1.1.89 2 1.99 2H19a2 2 0 0 0 2-2v-4l-3-3Zm-1-5.05-4.95 4.95-3.54-3.54 4.95-4.95L17 7.95Zm-4.24-5.66L6.39 8.66a1 1 0 0 0 0 1.41l4.95 4.95a1 1 0 0 0 1.41 0l6.36-6.36a1 1 0 0 0 0-1.41L14.16 2.3a1 1 0 0 0-1.4-.01Z')}<span>Votações</span></a>
+    <a href="#/uf" data-tab="uf">${ic('M12 2a7 7 0 0 1 7 7c0 5-7 13-7 13S5 14 5 9a7 7 0 0 1 7-7Zm0 4.5A2.5 2.5 0 1 0 12 11.5 2.5 2.5 0 0 0 12 6.5Z')}<span>Meu estado</span></a>
+    <button type="button" data-tab="busca">${ic('M10 2a8 8 0 0 1 6.32 12.9l5.39 5.4-1.42 1.4-5.39-5.38A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z')}<span>Buscar</span></button>
+    <a href="#/perfil" data-tab="perfil">${ic('M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-5 0-9 2.5-9 5.5V22h18v-2.5c0-3-4-5.5-9-5.5Z')}<span>Perfil</span></a>`;
+  document.body.appendChild(nav);
+  $('[data-tab=busca]', nav).onclick = openSearch;
+  $('[data-tab=uf]', nav).onclick = e => { e.preventDefault(); const u = myUf(); if (u && UF[u]) location.hash = `#/uf/${u}`; else locateMe(); };
+  $('[data-tab=perfil]', nav).onclick = e => { if (!session) { e.preventDefault(); openAuth('Entre para ver seus favoritos e comentários.'); } };
+  const sync = () => {
+    const h = location.hash || '#/';
+    const t = h === '#/' || h === '#' ? 'home' : h.startsWith('#/votacoes') || h.startsWith('#/v/') ? 'votacoes' : h.startsWith('#/uf/') ? 'uf' : h.startsWith('#/perfil') ? 'perfil' : '';
+    $$('[data-tab]', nav).forEach(a => a.classList.toggle('on', a.dataset.tab === t));
+  };
+  window.addEventListener('hashchange', sync); sync();
+  // sem zoom de pinça/duplo toque no iPhone (o resto vem do CSS e da meta viewport)
+  ['gesturestart', 'gesturechange'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+}
+
+/* =========================================================
    Boot
    ========================================================= */
 (async () => {
@@ -2246,6 +2455,7 @@ function viewSobre() {
     authLanding = AUTH_RETURN;
     history.replaceState(null, '', BASE + '#/bem-vindo');
   }
+  mountTabbar(); mountTutorialFab();
   window.addEventListener('hashchange', router);
   router();
   setTimeout(() => openDestaque().catch(() => {}), 1400);
