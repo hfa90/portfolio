@@ -1428,7 +1428,7 @@ function viewBemVindo() {
       <div class="big">${icon}</div>
       <h1>${esc(title)}</h1><p class="lead">${esc(text)}</p>${extra}
       ${r.error ? '' : `<div class="steps">
-        <a class="step" href="${my ? `#/uf/${my}` : '#/'}"><b>1</b><span>${my ? `Veja quem manda em ${esc(UF[my]?.nome || my)}` : 'Escolha seu estado'}</span></a>
+        <a class="step" href="${my ? `#/uf/${my}` : '#/'}"><b>1</b><span>${my ? `Veja quem representa ${esc(UF[my]?.nome || my)}` : 'Escolha seu estado'}</span></a>
         <a class="step" href="${my ? `#/uf/${my}/cidade` : '#/'}"><b>2</b><span>Ache sua prefeitura e seus vereadores</span></a>
         <a class="step" href="#/perfil/favoritos"><b>3</b><span>Siga políticos e projetos ⭐</span></a>
       </div>`}
