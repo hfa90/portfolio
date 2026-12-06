@@ -13,7 +13,7 @@ Custo: cerca de R$ 2 por checagem. Há teto por rodada e por dia (CHECA_LIMITE_D
   python scripts/checar_fatos.py                 # processa a fila
   python scripts/checar_fatos.py --teste "frase" # checa e só mostra (não grava)
 """
-import datetime as dt, json, os, sys, urllib.parse
+import datetime as dt, json, os, re, sys, urllib.parse
 from oqef_comum import chave, sb_patch, sb_select
 
 MODELO = "claude-opus-5-5"
@@ -27,7 +27,7 @@ DOMINIOS = [
     "agenciabrasil.ebc.com.br",
     # agências de checagem
     "aosfatos.org", "lupa.news", "projetocomprova.com.br", "boatos.org", "e-farsas.com",
-    "g1.globo.com", "estadao.com.br", "folha.uol.com.br",
+    "g1.globo.com", "folha.uol.com.br",
 ]
 
 VEREDITOS = ["verdade", "falso", "enganoso", "sem_provas", "opiniao", "fora_do_tema"]
@@ -74,9 +74,18 @@ def pesquisar(cliente, frase):
     msgs = [{"role": "user", "content": f"<frase>{frase}</frase>\n\nIsso é verdade?"}]
     fontes, vistas = [], set()
     for _ in range(4):                                   # pause_turn: a API pede pra continuar
-        resp = cliente.beta.messages.create(
-            model=MODELO, max_tokens=6000, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-            output_config={"effort": "low"}, system=SISTEMA.format(hoje=hoje), tools=ferramentas, messages=msgs)
+        try:
+            resp = cliente.beta.messages.create(
+                model=MODELO, max_tokens=6000, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+                output_config={"effort": "low"}, system=SISTEMA.format(hoje=hoje), tools=ferramentas, messages=msgs)
+        except Exception as e:                           # algum site da lista ficou fora do alcance da busca: tira e tenta de novo
+            fora = re.findall(r"'([a-z0-9.-]+)'", str(e)) if "not accessible" in str(e) else []
+            dominios = [d for d in ferramentas[0]["allowed_domains"] if d not in fora]
+            if not fora or len(dominios) == len(ferramentas[0]["allowed_domains"]):
+                raise
+            print(f"    sem acesso a {', '.join(fora)}; sigo sem eles")
+            ferramentas[0]["allowed_domains"] = dominios
+            continue
         for b in resp.content:
             if b.type == "web_search_tool_result" and isinstance(b.content, list):
                 for r in b.content:

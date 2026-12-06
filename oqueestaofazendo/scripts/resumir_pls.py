@@ -165,7 +165,7 @@ if __name__ == "__main__":
         print(f"Teto do dia atingido ({feitos_hoje}/{LIMITE_DIA}). Volto amanhã.")
         sys.exit(0)
 
-    fila = [p["chave"] for p in (sb_select(key, "resumo_pedidos?select=chave&chave=not.like.d:*&order=pedido_em.asc&limit=200")  # d:<ibge> é do resumir_diarios.py or [])]
+    fila = [p["chave"] for p in (sb_select(key, "resumo_pedidos?select=chave&chave=not.like.d:*&order=pedido_em.asc&limit=200") or [])]  # d:<ibge> é do resumir_diarios.py
     # projetos votados nos últimos 7 dias também ganham resumo, mesmo sem ninguém pedir
     desde = (dt.date.today() - dt.timedelta(days=7)).isoformat()
     for v in sb_select(key, f"votacoes?select=id,casa,proposicao_id&data=gte.{desde}&casa=in.(camara,senado)&proposicao_id=not.is.null&order=data.desc&limit=300") or []:
