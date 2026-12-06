@@ -23,6 +23,8 @@ const CAMARA = 'https://dadosabertos.camara.leg.br/api/v2';
 const IBGE   = 'https://servicodados.ibge.gov.br/api/v1/localidades';
 const LEG_START = '2023-02-01';
 const BASE = location.origin + location.pathname.replace(/index\.html$/, '');
+const SHARE_BASE = (CFG.SHARE_BASE || BASE).replace(/\/?$/, '/');
+const shortOf = code => `${SHARE_BASE}s/${code}/`;
 
 const UFS = [
   ['AC','Acre','N'],['AL','Alagoas','NE'],['AP','Amapá','N'],['AM','Amazonas','N'],['BA','Bahia','NE'],
@@ -182,9 +184,16 @@ function localParl(x) {
 async function tseDe(p) {
   if (p.tse) return p.tse;
   if (!sb) return null;
+  if (p._tse) return p._tse;
   const cargo = p.casa === 'senado' ? 'SENADOR' : 'DEPUTADO FEDERAL';
-  const { data } = await withTimeout(sb.from('eleitos').select('*').eq('uf', p.uf).eq('cargo', cargo).eq('nome_norm', norm(p.nome)).order('ano', { ascending: false }).limit(1), 6000);
-  return data?.[0] || null;
+  p._tse = withTimeout(sb.from('eleitos').select('*').eq('uf', p.uf).eq('cargo', cargo).eq('nome_norm', norm(p.nome)).order('ano', { ascending: false }), 6000)
+    .then(({ data }) => {
+      const l = data || [];
+      const atual = l.find(x => x.ano <= 2022) || l[0] || null;
+      if (atual) atual.reeleito2026 = l.some(x => x.ano === 2026);
+      return atual;
+    }).catch(() => null);
+  return p._tse;
 }
 
 async function getParl(casa, id) {
@@ -298,10 +307,12 @@ async function feedNacional() {
    Estado de autenticação
    ========================================================= */
 let session = null, profile = null;
+let isAdmin = false;
 async function loadProfile() {
-  profile = null;
+  profile = null; isAdmin = false;
+  if (sb && session) sb.rpc('is_admin').then(({ data }) => { isAdmin = !!data; }).catch(() => {});
   if (!sb || !session) return;
-  const { data } = await sb.from('profiles').select('display_name,uf').eq('id', session.user.id).maybeSingle();
+  const { data } = await sb.from('profiles').select('display_name,uf,resumo_semanal').eq('id', session.user.id).maybeSingle();
   profile = data || { display_name: session.user.user_metadata?.display_name || session.user.email.split('@')[0] };
 }
 function renderAuthSlot() {
@@ -327,6 +338,7 @@ function toggleUserMenu() {
     <a role="menuitem" href="#/perfil">👤 Meu perfil</a>
     <a role="menuitem" href="#/perfil/favoritos">⭐ Meus favoritos</a>
     <a role="menuitem" href="#/perfil/comentarios">💬 Meus comentários</a>
+    ${isAdmin ? '<a role="menuitem" href="#/admin">🛡️ Moderação</a>' : ''}
     <button role="menuitem" id="mLogout">🚪 Sair</button>`;
   document.body.appendChild(m);
   $('#meBtn').setAttribute('aria-expanded', 'true');
@@ -411,6 +423,7 @@ function openAuth(reason) {
         <div class="field" data-only="signup"><label for="fName">Como quer aparecer?</label><input class="input" id="fName" maxlength="40" placeholder="Ex.: Maria de Campinas" autocomplete="nickname"></div>
         <div class="field"><label for="fEmail">E-mail</label><input class="input" id="fEmail" type="email" required placeholder="voce@email.com" autocomplete="email"></div>
         <div class="field"><label for="fPass">Senha</label><input class="input" id="fPass" type="password" minlength="6" required placeholder="mínimo 6 caracteres" autocomplete="new-password"></div>
+        <label class="check" data-only="signup"><input type="checkbox" id="fTerms"> <span>Li e aceito os <a href="#/termos" target="_blank">Termos de uso</a> e a <a href="#/privacidade" target="_blank">Política de privacidade</a>.</span></label>
         <div class="err" id="authErr"></div>
         <button class="btn btn-dark" style="width:100%" id="authGo">Criar conta e comentar</button>
         <p class="fine center"><button type="button" class="linkbtn" id="magic">Prefiro receber um link mágico por e-mail</button>
@@ -453,10 +466,11 @@ function openAuth(reason) {
     if (!/^\S+@\S+\.\S+$/.test(email)) return err('E-mail inválido.');
     if (password.length < 6) return err('Senha precisa de pelo menos 6 caracteres.');
     if (mode === 'signup' && name.length < 2) return err('Diga como quer aparecer (mín. 2 letras).');
+    if (mode === 'signup' && !$('#fTerms').checked) return err('Para criar a conta, aceite os Termos e a Política de privacidade.');
     const btn = $('#authGo'); btn.disabled = true; err('');
     try {
       if (mode === 'signup') {
-        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { display_name: name, uf: localStorage.getItem('oqef:uf') || '' }, emailRedirectTo: BASE } });
+        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { display_name: name, uf: localStorage.getItem('oqef:uf') || '', aceite_termos: 'true' }, emailRedirectTo: BASE } });
         if (error) throw error;
         closeModal();
         if (data.session) toast(`Bem-vindo(a), ${name.split(' ')[0]}! Agora pode soltar o verbo.`, 4500);
@@ -572,14 +586,14 @@ async function shortUrl(path) {
   if (!sb) return full;
   const ck = 'oqef:sl:' + path;
   const cached = localStorage.getItem(ck);
-  if (cached) return `${BASE}?s=${cached}`;
+  if (cached) return shortOf(cached);
   try {
     const { data } = await withTimeout(sb.from('short_links').select('code').eq('path', path).maybeSingle(), 5000);
-    if (data?.code) { localStorage.setItem(ck, data.code); return `${BASE}?s=${data.code}`; }
+    if (data?.code) { localStorage.setItem(ck, data.code); return shortOf(data.code); }
     for (let i = 0; i < 3; i++) {
       const code = randCode(6);
       const { error } = await withTimeout(sb.from('short_links').insert({ code, path }), 5000);
-      if (!error) { localStorage.setItem(ck, code); return `${BASE}?s=${code}`; }
+      if (!error) { localStorage.setItem(ck, code); return shortOf(code); }
       if (!/duplicate|unique/i.test(error.message)) break;
     }
   } catch {}
@@ -743,6 +757,7 @@ async function mountFicha(el, p, target) {
       : `<p class="muted" style="font-size:13px;margin:10px 0 0">Nenhuma investigação ou processo cadastrado pela nossa curadoria até agora.</p>`}
     <p class="fine" style="margin-top:12px"><b>Investigação não é condenação.</b> Só publicamos o que tem fonte oficial. Consulte você mesmo:</p>
     ${links}
+    <p class="fine" style="margin-top:10px">Algo errado ou desatualizado? <a href="#/correcao/${target.replace(/:/g, '/')}">Peça correção ou direito de resposta</a>.</p>
   </div>`;
 }
 
@@ -803,6 +818,113 @@ async function mountPromessas(el, p, target) {
   };
   await draw();
   authListeners.add(draw); onLeave(() => authListeners.delete(draw));
+}
+
+/* ---------- Denúncia ---------- */
+function openReport(commentId) {
+  const sheet = openModal(`<div class="sheet-h"><h3>Denunciar comentário 🚩</h3><button class="x" aria-label="Fechar">×</button></div>
+    <form class="sheet-b" id="repForm">
+      <p class="muted" style="margin:0 0 12px">A moderação analisa e remove o que fere as regras. Discordar não é motivo de denúncia 😉</p>
+      <div class="radios">${[['ofensa', 'Ofensa ou ataque pessoal'], ['odio', 'Discurso de ódio ou discriminação'], ['fake', 'Desinformação / fake news'], ['spam', 'Spam ou propaganda'], ['dados_pessoais', 'Expõe dados pessoais de alguém'], ['outro', 'Outro motivo']]
+        .map(([v, t], i) => `<label class="radio"><input type="radio" name="mot" value="${v}" ${i ? '' : 'checked'}> ${t}</label>`).join('')}</div>
+      <div class="field mt"><label for="repD">Detalhes (opcional)</label><textarea class="input" id="repD" maxlength="500" rows="2"></textarea></div>
+      <div class="err" id="repErr"></div><button class="btn btn-red" style="width:100%">Enviar denúncia</button></form>`, 'sheet-sm');
+  $('#repForm', sheet).onsubmit = async e => {
+    e.preventDefault();
+    const motivo = $('input[name=mot]:checked', sheet).value, detalhe = $('#repD').value.trim() || null;
+    const { error } = await sb.from('denuncias').insert({ comment_id: commentId, motivo, detalhe, user_id: session.user.id });
+    if (error && !/duplicate|unique/i.test(error.message)) return $('#repErr').textContent = 'Não foi possível enviar agora.';
+    closeModal(); uiAlert({ icon: '🛡️', title: 'Denúncia recebida', text: 'Obrigado! A moderação vai analisar esse comentário.' });
+  };
+}
+
+/* ---------- Patrimônio ---------- */
+async function mountPatrimonio(el, p) {
+  const t = await tseDe(p);
+  const h = (t?.patrimonio_hist || []).filter(x => x.valor != null);
+  if (!h.length) { el.innerHTML = ''; return; }
+  const max = Math.max(...h.map(x => x.valor), 1);
+  const first = h[0], last = h[h.length - 1];
+  const growth = h.length > 1 && first.valor > 0 ? Math.round((last.valor / first.valor - 1) * 100) : null;
+  el.innerHTML = `<div class="card pad patri">
+    <h3>💰 Patrimônio declarado</h3>
+    <div class="bigmoney">${money(last.valor)}</div>
+    <p class="muted" style="margin:0 0 12px;font-size:13px">declarado ao TSE em ${last.ano}${growth != null ? ` · <b class="${growth >= 0 ? 'up' : 'down'}">${growth >= 0 ? '+' : ''}${growth.toLocaleString('pt-BR')}%</b> desde ${first.ano}` : ''}</p>
+    <div class="patri-bars">${h.map(x => `<div class="pb"><span class="pv">${money(x.valor).replace(/,\d\d$/, '')}</span><i style="height:${Math.max(4, Math.round(x.valor / max * 100))}%"></i><small>${x.ano}</small><em>${esc(x.cargo)}</em></div>`).join('')}</div>
+    <p class="fine">Valores informados pelo próprio candidato à Justiça Eleitoral, sem correção pela inflação.</p></div>`;
+}
+
+/* ---------- Como votou ---------- */
+const votoCls = v => /^sim/i.test(v) ? 'v-sim' : /^(n[ãa]o|obstru)/i.test(v) ? 'v-nao' : 'v-out';
+async function showVotos(el, p, seq) {
+  el.innerHTML = `<div class="feed">${skItems(3)}</div>`;
+  if (!sb) { el.innerHTML = errorBox(); return; }
+  const [a, v] = await Promise.all([
+    withTimeout(sb.from('alinhamento').select('*').eq('casa', p.casa).eq('parlamentar_id', String(p.id)).maybeSingle(), 8000).catch(() => ({})),
+    withTimeout(sb.from('votos').select('voto,data,com_governo,com_maioria,votacoes(id,proposicao_id,proposicao_sigla,descricao,ementa,resultado,orient_governo,sim,nao)')
+      .eq('casa', p.casa).eq('parlamentar_id', String(p.id)).order('data', { ascending: false }).limit(80), 8000).catch(() => ({}))
+  ]);
+  if (stale(seq)) return;
+  const al = a?.data, rows = v?.data || [];
+  if (!rows.length) {
+    el.innerHTML = `<div class="card empty"><div class="big">🗳️</div><h3>Nenhum voto nominal registrado ainda</h3><p>As votações nominais do plenário são importadas diariamente. Se ${esc(p.nome)} está no mandato, os votos aparecem aqui em breve.</p></div>`;
+    return;
+  }
+  const pg = al?.com_orientacao ? Math.round(al.com_governo / al.com_orientacao * 100) : null;
+  const pm = al?.validos ? Math.round(al.com_maioria / al.validos * 100) : null;
+  el.innerHTML = `<div class="card pad votesum">
+      ${pg != null ? `<div><div class="bigmoney">${pg}%</div><small>votou <b>com o governo</b><br>(${al.com_governo} de ${al.com_orientacao} votações com orientação)</small></div>` : ''}
+      ${pm != null ? `<div><div class="bigmoney">${pm}%</div><small>votou <b>com a maioria</b> do plenário<br>(${al.com_maioria} de ${al.validos})</small></div>` : ''}
+      <div><div class="bigmoney">${al?.votos ?? rows.length}</div><small>votos nominais<br>registrados nesta legislatura</small></div>
+    </div>
+    <div class="row" style="margin:14px 0 10px">
+      <button class="chip on" data-vf="">Todos</button>
+      ${p.casa === 'camara' ? '<button class="chip" data-vf="gov">🔥 Votou contra o governo</button>' : ''}
+      <button class="chip" data-vf="maioria">Votou contra a maioria</button>
+    </div>
+    <div class="feed" id="vlist"></div>`;
+  const draw = f => {
+    const list = f === 'gov' ? rows.filter(r => r.com_governo === false) : f === 'maioria' ? rows.filter(r => r.com_maioria === false) : rows;
+    $('#vlist', el).innerHTML = list.length ? list.map(r => { const t = r.votacoes || {}; return `<a class="card item" href="${t.proposicao_id ? `#/m/${p.casa}/${t.proposicao_id}` : '#'}">
+        <div class="item-top"><span class="vote-badge ${votoCls(r.voto)}">${esc(r.voto)}</span>${t.proposicao_sigla ? `<span class="badge">${esc(t.proposicao_sigla)}</span>` : ''}
+          ${t.resultado ? `<span class="badge ${t.resultado === 'Aprovada' ? 'camara' : 'red'}">${esc(t.resultado)}</span>` : ''}${r.com_governo === false ? '<span class="badge yellow">contra o governo</span>' : ''}<span class="when">${esc(fmtDate(r.data))}</span></div>
+        <p>${esc(t.ementa || t.descricao || '')}</p>
+        <div class="item-foot"><span>Placar: ${t.sim ?? '–'} sim × ${t.nao ?? '–'} não${t.orient_governo ? ` · governo orientou <b>${esc(t.orient_governo)}</b>` : ''}</span></div></a>`; }).join('')
+      : '<div class="card empty">Nada nesse filtro. 👏</div>';
+  };
+  $$('[data-vf]', el).forEach(b => b.onclick = () => { $$('[data-vf]', el).forEach(x => x.classList.toggle('on', x === b)); draw(b.dataset.vf); });
+  draw('');
+}
+
+/* ---------- Votações de uma proposta ---------- */
+async function mountVotacoes(el, casa, id) {
+  if (!sb || casa === 'local') { el.remove(); return; }
+  const { data } = await withTimeout(sb.from('votacoes').select('*').eq('casa', casa).eq('proposicao_id', String(id)).order('data', { ascending: false }), 8000).catch(() => ({}));
+  if (!data?.length) { el.innerHTML = ''; return; }
+  const my = profile?.uf || localStorage.getItem('oqef:uf') || '';
+  el.innerHTML = `<div class="card pad"><h3 style="font-size:18px;margin-bottom:12px">🗳️ Como votaram no plenário</h3>
+    ${data.map(v => { const tot = Math.max(1, v.sim + v.nao + v.outros); return `<div class="vt">
+      <div class="item-top"><span class="badge ${v.aprovada ? 'camara' : v.aprovada === false ? 'red' : ''}">${esc(v.resultado || '—')}</span><span class="when">${esc(fmtDate(v.data))}</span></div>
+      <p>${esc(v.descricao || '')}</p>
+      <div class="placar"><span class="ps" style="flex:${v.sim}"></span><span class="pn" style="flex:${v.nao}"></span><span class="po" style="flex:${v.outros}"></span></div>
+      <div class="row" style="font-size:13px;font-weight:700;margin:6px 0"><span class="v-sim-t">${v.sim} sim (${Math.round(v.sim / tot * 100)}%)</span><span class="v-nao-t">${v.nao} não</span><span class="muted">${v.outros} outros</span>${v.orient_governo ? `<span class="badge">governo orientou ${esc(v.orient_governo)}</span>` : ''}</div>
+      <button class="btn btn-ghost btn-sm" data-vid="${esc(v.id)}">Ver como cada um votou</button><div class="vwho" hidden></div></div>`; }).join('')}</div>`;
+  $$('[data-vid]', el).forEach(b => b.onclick = async () => {
+    const box = b.nextElementSibling;
+    if (!box.hidden) { box.hidden = true; return; }
+    box.hidden = false; box.innerHTML = '<div class="sk" style="height:80px"></div>';
+    const { data: vs } = await sb.from('votos').select('parlamentar_id,nome,partido,uf,voto').eq('votacao_id', b.dataset.vid).order('nome').limit(600);
+    const ufs = [...new Set((vs || []).map(x => x.uf))].sort();
+    const draw = uf => {
+      const l = (vs || []).filter(x => !uf || x.uf === uf);
+      const groups = {}; l.forEach(x => (groups[x.voto] = groups[x.voto] || []).push(x));
+      box.querySelector('.vg').innerHTML = Object.entries(groups).sort((a, b) => b[1].length - a[1].length).map(([voto, ps]) => `<div class="vgrp"><b class="vote-badge ${votoCls(voto)}">${esc(voto)} · ${ps.length}</b>
+        <div class="row">${ps.map(x => `<a class="chip" href="#/p/${casa}/${x.parlamentar_id}">${esc(x.nome)} <small>${esc(x.partido || '')}-${esc(x.uf || '')}</small></a>`).join('')}</div></div>`).join('') || '<p class="muted">Ninguém dessa UF votou.</p>';
+    };
+    box.innerHTML = `<div class="row" style="margin:10px 0"><label class="muted" style="font-size:13px">Filtrar por estado</label><select class="input" style="max-width:200px;padding:8px">${['', ...ufs].map(u => `<option value="${u}" ${u === my ? 'selected' : ''}>${u ? (UF[u]?.nome || u) : 'Todos'}</option>`).join('')}</select></div><div class="vg"></div>`;
+    const sel = box.querySelector('select'); sel.onchange = () => draw(sel.value);
+    draw(ufs.includes(my) ? my : '');
+  });
 }
 
 /* ---------- Termômetro ---------- */
@@ -871,7 +993,8 @@ async function mountComments(el, target, label) {
         <div class="cmt-a">
           <button data-like class="${liked ? 'on' : ''}">${ICON.heart} ${likes || ''} Curtir</button>
           ${c.parent_id ? '' : '<button data-reply>↩ Responder</button>'}
-          ${mine ? '<button data-del>Apagar</button>' : ''}
+          ${mine || isAdmin ? '<button data-del>Apagar</button>' : ''}
+          ${mine ? '' : '<button data-report title="Denunciar comentário">🚩 Denunciar</button>'}
         </div>
         ${replyTo === c.id ? `<form class="reply-box composer" data-reply-form><textarea class="input" maxlength="1000" placeholder="Responder a ${esc(n)}…" required></textarea><div class="row"><small></small><span class="row"><button type="button" class="btn btn-ghost btn-sm" data-cancel>Cancelar</button><button class="btn btn-dark btn-sm">Responder</button></span></div></form>` : ''}
       </div></div>`;
@@ -922,6 +1045,10 @@ async function mountComments(el, target, label) {
         if (!requireAuth('Cadastre-se para responder outras pessoas.')) return;
         replyTo = id; draw(); $(`.cmt[data-id="${id}"] textarea`, el)?.focus();
       });
+      b('data-report') && (b('data-report').onclick = () => {
+        if (!requireAuth('Entre para denunciar comentários abusivos.')) return;
+        openReport(id);
+      });
       b('data-del') && (b('data-del').onclick = async () => {
         if (!await uiConfirm({ icon: '🗑️', title: 'Apagar comentário?', text: 'Ele some pra todo mundo e não dá pra desfazer.', ok: 'Apagar', cancel: 'Manter' })) return;
         const { error } = await sb.from('comments').delete().eq('id', id);
@@ -962,6 +1089,9 @@ const routes = [
   [/^#\/uf\/([A-Z]{2})(?:\/(senado|camara|governo|estadual|cidade|vereadores))?(?:\/(\d+))?$/, viewState],
   [/^#\/perfil(?:\/(favoritos|comentarios|editar))?$/, viewPerfil],
   [/^#\/bem-vindo$/, viewBemVindo],
+  [/^#\/admin(?:\/(promessas|denuncias|ocorrencias|pedidos))?$/, viewAdmin],
+  [/^#\/(termos|privacidade)$/, viewLegal],
+  [/^#\/correcao(?:\/([pm])\/(camara|senado|local)\/([\w-]+))?$/, viewCorrecao],
   [/^#\/p\/(senado|camara|local)\/([\w-]+)$/, viewParl],
   [/^#\/m\/(senado|camara|local)\/([\w-]+)$/, viewMateria],
   [/^#\/sobre$/, viewSobre]
@@ -1019,6 +1149,7 @@ async function viewHome(seq) {
       <div class="layout" style="margin:0">
         <div class="feed" id="feed">${skItems(5)}</div>
         <aside class="side"><div id="trending"></div>
+          <div id="lastVotes"></div>
           <div class="card pad"><h3 style="font-size:18px;margin-bottom:6px">Como funciona</h3>
             <p class="muted" style="margin:0;font-size:14px">1. Escolha seu estado.<br>2. Veja quem te representa e o que propôs.<br>3. Comente, vote no termômetro e compartilhe com link curto.</p></div>
         </aside>
@@ -1045,6 +1176,13 @@ async function viewHome(seq) {
   loadFeed();
   const iv = setInterval(loadFeed, 120000); onLeave(() => clearInterval(iv));
   loadTrending(seq);
+  if (sb) withTimeout(sb.from('votacoes').select('id,casa,data,proposicao_id,proposicao_sigla,ementa,descricao,resultado,aprovada,sim,nao').order('data', { ascending: false }).limit(6), 8000)
+    .then(({ data }) => {
+      if (stale(seq) || !data?.length) return;
+      $('#lastVotes').innerHTML = `<div class="card"><div class="pad" style="padding-bottom:6px"><h3 style="font-size:18px">🗳️ Votado no plenário</h3></div>
+        ${data.map(v => `<a class="trend" href="${v.proposicao_id ? `#/m/${v.casa}/${v.proposicao_id}` : '#'}"><span class="badge ${v.aprovada ? 'camara' : 'red'}">${v.aprovada ? '✔' : '✖'}</span>
+          <span>${esc(v.proposicao_sigla || '')} <small class="muted" style="display:block;font-weight:500">${esc((v.ementa || v.descricao || '').slice(0, 90))}…</small></span><span class="badge">${v.sim}×${v.nao}</span></a>`).join('')}</div>`;
+    }).catch(() => {});
 }
 function interleave(a, b) { const out = []; for (let i = 0; i < Math.max(a.length, b.length); i++) { a[i] && out.push(a[i]); b[i] && out.push(b[i]); } return out; }
 async function loadTrending(seq) {
@@ -1104,10 +1242,13 @@ async function viewState(seq, uf, tab = 'senado', munId) {
   };
   if (tab === 'senado') return people(async () => (await senadores()).filter(p => p.uf === uf), 'senadores');
   if (tab === 'camara') return people(() => deputadosFederais(uf), 'deputados');
-  if (tab === 'governo') return people(() => eleitos({ uf }, ['GOVERNADOR', 'VICE-GOVERNADOR']), 'Governador(a) e vice');
-  if (tab === 'estadual') {
-    await people(() => eleitos({ uf }, ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL']), 'deputados');
-    if (!stale(seq)) pane.insertAdjacentHTML('beforeend', `<p class="fine mt">Eleitos em 2022 (fonte: TSE). Projetos e votações ficam no site da Assembleia:
+  if (tab === 'governo' || tab === 'estadual') {
+    const ano = Number(munId) === 2026 ? 2026 : 2022;
+    pane.innerHTML = `<div class="row" style="margin-bottom:14px"><a class="chip ${ano === 2022 ? 'on' : ''}" href="#/uf/${uf}/${tab}">Mandato atual (eleitos em 2022)</a><a class="chip ${ano === 2026 ? 'on' : ''}" href="#/uf/${uf}/${tab}/2026">🗳️ Eleitos em 2026 · posse em 2027</a></div><div id="yrPane"></div>`;
+    const yp = $('#yrPane');
+    if (tab === 'governo') return people(() => eleitos({ uf, ano }, ['GOVERNADOR', 'VICE-GOVERNADOR']), 'Governador(a) e vice', yp);
+    await people(() => eleitos({ uf, ano }, ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL']), 'deputados', yp);
+    if (!stale(seq)) pane.insertAdjacentHTML('beforeend', `<p class="fine mt">Eleitos em ${ano} (fonte: TSE). Projetos e votações ficam no site da Assembleia:
       <a target="_blank" rel="noopener" href="${ASSEMBLEIAS[uf]}">${esc(ASSEMBLEIAS[uf].replace('https://', ''))}</a>.</p>`);
     return;
   }
@@ -1157,7 +1298,7 @@ async function viewParl(seq, casa, id) {
   const backTab = casa === 'senado' ? 'senado' : casa === 'camara' ? 'camara'
     : ['GOVERNADOR', 'VICE-GOVERNADOR'].includes(p.cargoTSE) ? 'governo'
     : ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL'].includes(p.cargoTSE) ? 'estadual' : 'cidade';
-  const tabs = [['props', casa === 'local' ? 'Atuação' : 'Projetos e propostas'], ...(casa === 'camara' ? [['gastos', 'Gastos (cota)']] : [])];
+  const tabs = [['props', casa === 'local' ? 'Atuação' : 'Projetos e propostas'], ...(casa !== 'local' ? [['votos', '🗳️ Como votou']] : []), ...(casa !== 'local' ? [['gastos', 'Gastos (cota)']] : [])];
   app.innerHTML = `<div class="wrap">
     <nav class="crumbs"><a href="#/">Início</a> / ${u ? `<a href="#/uf/${p.uf}/${backTab}">${esc(u.nome)}</a> / ` : ''}${p.municipio && p.municipioId ? `<a href="#/uf/${p.uf}/cidade/${p.municipioId}">${esc(p.municipio)}</a> / ` : ''}<span>${esc(p.nome)}</span></nav>
     <div class="card profile">
@@ -1181,12 +1322,14 @@ async function viewParl(seq, casa, id) {
         <div id="prom" class="mt"></div>
         <div id="cmts" class="mt"></div>
       </div>
-      <aside class="side"><div id="thermo"></div><div id="ficha"></div><div id="stats"></div></aside>
+      <aside class="side"><div id="thermo"></div><div id="ficha"></div><div id="patri"></div><div id="stats"></div></aside>
     </div></div>`;
   $('#shareP').onclick = () => openShare(`#/p/${casa}/${id}`, label, `👀 Você sabe o que ${p.nome} está fazendo com o seu voto?`);
   mountFav($('#favP'), target, label);
   mountThermo($('#thermo'), target, label, `Você aprova a atuação de ${p.nome}?`);
   mountFicha($('#ficha'), p, target);
+  mountPatrimonio($('#patri'), p);
+  if (casa !== 'local') tseDe(p).then(t => { if (t?.reeleito2026 && !stale(seq)) $('.profile .meta')?.insertAdjacentHTML('beforeend', '<span class="badge yellow">🗳️ Reeleito(a) em 2026</span>'); });
   mountPromessas($('#prom'), p, target);
   mountComments($('#cmts'), target, label);
 
@@ -1229,7 +1372,28 @@ async function viewParl(seq, casa, id) {
     $$('[data-k]', el).forEach(b => b.onclick = () => { $$('[data-k]', el).forEach(x => x.classList.toggle('on', x === b)); drawList(!!b.dataset.k); });
     if (!nLeis) $$('[data-k]', el)[1].click(); else drawList(true);
   };
+  const showGastosSenado = async () => {
+    const el = $('#ptab');
+    el.innerHTML = `<div class="sk" style="height:300px;border-radius:18px"></div>`;
+    const year = new Date().getFullYear();
+    let rows = [], yr = year;
+    for (const y of [year, year - 1]) {
+      const { data } = await withTimeout(sb.from('despesas_senado').select('*').eq('cod_senador', String(id)).eq('ano', y).order('data', { ascending: false }).limit(1000), 8000).catch(() => ({}));
+      if (data?.length) { rows = data; yr = y; break; }
+    }
+    if (stale(seq)) return;
+    if (!rows.length) { el.innerHTML = `<div class="card empty"><div class="big">🧾</div><h3>Sem gastos registrados</h3><p>Os gastos da cota (CEAPS) são importados diariamente do Senado.</p></div>`; return; }
+    const tot = rows.reduce((s, x) => s + Number(x.valor || 0), 0);
+    const byType = {}; rows.forEach(x => byType[x.tipo] = (byType[x.tipo] || 0) + Number(x.valor || 0));
+    el.innerHTML = `<div class="card pad">
+      <small class="muted">Gastos da cota parlamentar (CEAPS) em ${yr} · ${rows.length} despesas</small>
+      <div class="bigmoney">${money(tot)}</div>
+      <div class="row" style="margin:8px 0 14px">${Object.entries(byType).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t, v]) => `<span class="badge" title="${esc(t)}">${esc(t.split(/[,.(]/)[0].toLowerCase().slice(0, 50))} · ${money(v)}</span>`).join('')}</div>
+      ${rows.slice(0, 40).map(x => `<div class="exp"><span>${esc(x.tipo.split(/[,(]/)[0])}<small>${esc(x.fornecedor || '')} · ${esc(fmtDate(x.data))}</small></span><b>${money(x.valor)}</b></div>`).join('')}
+      <p class="fine">Fonte: Senado Federal — Cota para o Exercício da Atividade Parlamentar dos Senadores (CEAPS).</p></div>`;
+  };
   const showGastos = async () => {
+    if (casa === 'senado') return showGastosSenado();
     const el = $('#ptab');
     el.innerHTML = `<div class="sk" style="height:300px;border-radius:18px"></div>`;
     try {
@@ -1249,7 +1413,7 @@ async function viewParl(seq, casa, id) {
         <p class="fine">Fonte: Câmara dos Deputados — Cota para o Exercício da Atividade Parlamentar.</p></div>`;
     } catch { if (!stale(seq)) el.innerHTML = errorBox(); }
   };
-  $$('.tabs [data-t]').forEach(b => b.onclick = () => { $$('.tabs [data-t]').forEach(x => x.classList.toggle('on', x === b)); b.dataset.t === 'gastos' ? showGastos() : showProps(); });
+  $$('.tabs [data-t]').forEach(b => b.onclick = () => { $$('.tabs [data-t]').forEach(x => x.classList.toggle('on', x === b)); b.dataset.t === 'gastos' ? showGastos() : b.dataset.t === 'votos' ? showVotos($('#ptab'), p, seq) : showProps(); });
   showProps();
 }
 
@@ -1287,6 +1451,7 @@ async function viewMateria(seq, casa, id) {
         </div>
         ${m.despacho ? `<div class="card pad mt"><h3 style="font-size:18px;margin-bottom:6px">Último despacho</h3><p style="margin:0">${esc(m.despacho)}</p></div>` : ''}
         ${m.tramitacoes?.length ? `<div class="card pad mt"><h3 style="font-size:18px;margin-bottom:14px">🧭 Por onde andou</h3><ol class="timeline">${m.tramitacoes.map(t => `<li><small>${esc(fmtDate(t.data))} · ${esc(t.orgao || '')}</small><p><b>${esc(t.titulo || '')}</b></p>${t.texto ? `<p class="muted">${esc(t.texto)}</p>` : ''}</li>`).join('')}</ol></div>` : ''}
+        <div id="votac" class="mt"></div>
         <div id="cmts" class="mt"></div>
       </div>
       <aside class="side"><div id="thermo"></div>
@@ -1297,6 +1462,7 @@ async function viewMateria(seq, casa, id) {
   const sh = () => openShare(`#/m/${casa}/${id}`, label, `👀 Olha o que estão fazendo: ${m.sigla}`);
   $('#shareM').onclick = sh; $('#shareM2').onclick = sh;
   mountFav($('#favM'), target, label);
+  mountVotacoes($('#votac'), casa, id);
   mountThermo($('#thermo'), target, label, 'Você apoia esta proposta?');
   mountComments($('#cmts'), target, label);
 }
@@ -1376,17 +1542,41 @@ async function viewPerfil(seq, tab = 'favoritos') {
   pane.innerHTML = `<form class="card pad" id="editP" style="max-width:520px">
     <div class="field"><label for="eName">Como você aparece nos comentários</label><input class="input" id="eName" maxlength="40" value="${esc(profile?.display_name || '')}" required></div>
     <div class="field"><label for="eUf">Seu estado</label><select class="input" id="eUf"><option value="">Prefiro não dizer</option>${UFS.map(u => `<option value="${u.sigla}" ${profile?.uf === u.sigla ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>
+    <label class="check"><input type="checkbox" id="eDigest" ${profile?.resumo_semanal ? 'checked' : ''}> <span><b>📬 Resumo semanal por e-mail</b><br><small class="muted">Toda segunda, o que fizeram os políticos e projetos que você segue.</small></span></label>
     <div class="err" id="eErr"></div>
     <div class="row"><button class="btn btn-dark">Salvar</button><button type="button" class="btn btn-ghost" id="ePass">Trocar senha</button></div>
-  </form>`;
+  </form>
+  <div class="card pad danger mt" style="max-width:520px">
+    <h3 style="font-size:18px">Zona de perigo</h3>
+    <p class="muted" style="font-size:14px">Excluir a conta apaga seu perfil, comentários, votos no termômetro e favoritos. Não dá para desfazer.</p>
+    <div class="row"><button class="btn btn-red" id="eDel">Excluir minha conta</button><a class="btn btn-ghost" href="#/privacidade">Seus direitos (LGPD)</a></div>
+  </div>`;
+  $('#eDel').onclick = async () => {
+    const sheet = openModal(`<div class="dialog"><div class="dialog-ico">⚠️</div><h3>Excluir sua conta?</h3>
+      <p>Tudo o que você publicou será apagado para sempre. Digite <b>EXCLUIR</b> para confirmar.</p>
+      <input class="input" id="delTxt" autocomplete="off" style="text-align:center;margin-bottom:14px">
+      <div class="dialog-b"><button class="btn btn-ghost" data-c>Cancelar</button><button class="btn btn-red" data-ok disabled>Excluir para sempre</button></div></div>`, 'sheet-sm');
+    const ok = $('[data-ok]', sheet);
+    $('#delTxt', sheet).oninput = e => ok.disabled = e.target.value.trim().toUpperCase() !== 'EXCLUIR';
+    $('[data-c]', sheet).onclick = closeModal;
+    ok.onclick = async () => {
+      ok.disabled = true;
+      const { error } = await sb.rpc('excluir_minha_conta');
+      if (error) { ok.disabled = false; return toast('Não foi possível excluir agora. Tente de novo.'); }
+      closeModal(); await sb.auth.signOut().catch(() => {});
+      localStorage.removeItem('oqef:uf');
+      location.hash = '#/';
+      uiAlert({ icon: '👋', title: 'Conta excluída', text: 'Seus dados foram apagados. Você pode continuar fiscalizando sem conta quando quiser.' });
+    };
+  };
   $('#ePass').onclick = () => openNewPassword(false);
   $('#editP').onsubmit = async e => {
     e.preventDefault();
-    const display_name = $('#eName').value.trim(), uf = $('#eUf').value || null;
+    const display_name = $('#eName').value.trim(), uf = $('#eUf').value || null, resumo_semanal = $('#eDigest').checked;
     if (display_name.length < 2) return $('#eErr').textContent = 'Nome precisa de pelo menos 2 letras.';
-    const { error } = await sb.from('profiles').update({ display_name, uf }).eq('id', uid);
+    const { error } = await sb.from('profiles').update({ display_name, uf, resumo_semanal }).eq('id', uid);
     if (error) return $('#eErr').textContent = 'Não foi possível salvar.';
-    profile = { ...profile, display_name, uf }; if (uf) localStorage.setItem('oqef:uf', uf);
+    profile = { ...profile, display_name, uf, resumo_semanal }; if (uf) localStorage.setItem('oqef:uf', uf);
     renderAuthSlot(); toast('Perfil atualizado ✅'); location.hash = '#/perfil/favoritos';
   };
 }
@@ -1448,6 +1638,208 @@ function viewBemVindo() {
   if (r.type === 'recovery' && session) setTimeout(() => openNewPassword(true), 400);
 }
 
+/* ---------- Moderação ---------- */
+const PED = { correcao: 'Correção', resposta: 'Direito de resposta', remocao: 'Remoção', privacidade: 'Privacidade (LGPD)', outro: 'Outro' };
+const MOT = { ofensa: 'Ofensa', odio: 'Discurso de ódio', fake: 'Desinformação', spam: 'Spam', dados_pessoais: 'Dados pessoais', outro: 'Outro' };
+const targetFromText = t => { const m = String(t || '').match(/#?\/?(p|m)\/(camara|senado|local)\/([\w-]+)/) || String(t || '').match(/^(p|m):(camara|senado|local):([\w-]+)$/); return m ? `${m[1]}:${m[2]}:${m[3]}` : null; };
+const targetLink = t => { const [k, c, i] = String(t || '').split(':'); return k && c && i ? `#/${k}/${c}/${i}` : null; };
+async function viewAdmin(seq, tab = 'promessas') {
+  setTitle('Moderação');
+  if (!session) { app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🛡️</div><h3>Área da moderação</h3><p>Entre com uma conta de moderação para continuar.</p><button class="btn btn-dark" data-login>Entrar</button></div></div>`; $('[data-login]').onclick = () => openAuth('Entre com sua conta de moderação.'); return; }
+  const { data: ok } = await sb.rpc('is_admin');
+  if (stale(seq)) return;
+  if (!ok) { app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🛡️</div><h3>Área da moderação</h3><p>Sua conta não tem acesso. Peça para um administrador te adicionar.</p></div></div>`; return; }
+  app.innerHTML = `<div class="wrap"><nav class="crumbs"><a href="#/">Início</a> / <span>Moderação</span></nav>
+    <div class="sec-h"><div><h2>🛡️ Moderação</h2><p>Aprove promessas, trate denúncias, registre ocorrências e responda pedidos.</p></div></div>
+    <div class="tabs">${[['promessas', '📜 Promessas'], ['denuncias', '🚩 Denúncias'], ['ocorrencias', '⚖️ Ocorrências'], ['pedidos', '✉️ Pedidos']].map(([k, v]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/admin/${k}">${v}<span class="n" data-an="${k}"></span></a>`).join('')}</div>
+    <div id="aPane"><div class="sk" style="height:200px;border-radius:18px"></div></div></div>`;
+  const pane = $('#aPane');
+  Promise.all([
+    sb.from('promessas').select('id', { count: 'exact', head: true }).eq('aprovada', false),
+    sb.from('denuncias').select('id', { count: 'exact', head: true }).eq('resolvida', false),
+    sb.from('pedidos').select('id', { count: 'exact', head: true }).eq('status', 'aberto')
+  ]).then(([a, b, c]) => { if (stale(seq)) return; $('[data-an=promessas]').textContent = a.count || ''; $('[data-an=denuncias]').textContent = b.count || ''; $('[data-an=pedidos]').textContent = c.count || ''; }).catch(() => {});
+  const reload = () => router();
+
+  if (tab === 'promessas') {
+    const { data } = await sb.from('promessas').select('*').order('aprovada').order('created_at', { ascending: false }).limit(200);
+    if (stale(seq)) return;
+    pane.innerHTML = data?.length ? `<div class="feed">${data.map(r => `<form class="card pad adm" data-id="${r.id}">
+      <div class="row"><span class="badge ${r.aprovada ? 'camara' : 'yellow'}">${r.aprovada ? 'Publicada' : '⏳ Aguardando aprovação'}</span><a class="chip" href="${targetLink(r.target)}">${esc(r.target)}</a><small class="muted">${esc(ago(r.created_at))}</small></div>
+      <b style="display:block;margin:8px 0 2px">${esc(r.titulo)}</b>${r.descricao ? `<p class="muted" style="margin:0 0 6px">${esc(r.descricao)}</p>` : ''}
+      <a href="${esc(r.fonte_url)}" target="_blank" rel="noopener">Conferir fonte ${ICON.ext}</a>
+      <div class="adm-grid">
+        <label>Status<select class="input" name="status">${Object.entries(PROM).map(([k, v]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${v[2]} ${v[0]}</option>`).join('')}</select></label>
+        <label>Link que comprova o status<input class="input" name="status_fonte" type="url" value="${esc(r.status_fonte || '')}" placeholder="https://…"></label>
+        <label class="full">Nota (aparece para o público)<input class="input" name="status_nota" maxlength="500" value="${esc(r.status_nota || '')}"></label>
+      </div>
+      <div class="row"><label class="check" style="margin:0"><input type="checkbox" name="aprovada" ${r.aprovada ? 'checked' : ''}> Publicar</label><button class="btn btn-dark btn-sm">Salvar</button><button type="button" class="btn btn-ghost btn-sm" data-del>Apagar</button></div>
+    </form>`).join('')}</div>` : `<div class="card empty"><div class="big">📜</div><h3>Nenhuma promessa enviada</h3></div>`;
+    $$('form.adm', pane).forEach(f => {
+      f.onsubmit = async e => {
+        e.preventDefault();
+        const fd = new FormData(f);
+        const upd = { status: fd.get('status'), status_fonte: fd.get('status_fonte') || null, status_nota: fd.get('status_nota') || null, aprovada: !!fd.get('aprovada'), atualizado_em: new Date().toISOString() };
+        const { error } = await sb.from('promessas').update(upd).eq('id', f.dataset.id);
+        toast(error ? 'Erro ao salvar: ' + error.message : 'Promessa atualizada ✅');
+      };
+      $('[data-del]', f).onclick = async () => {
+        if (!await uiConfirm({ icon: '🗑️', title: 'Apagar promessa?', ok: 'Apagar' })) return;
+        await sb.from('promessas').delete().eq('id', f.dataset.id); f.remove(); toast('Apagada.');
+      };
+    });
+    return;
+  }
+  if (tab === 'denuncias') {
+    const { data } = await sb.from('denuncias').select('id,motivo,detalhe,created_at,comment_id,comments(id,body,target,target_label,created_at,profiles(display_name))').eq('resolvida', false).order('created_at', { ascending: false }).limit(300);
+    if (stale(seq)) return;
+    const by = {}; (data || []).forEach(d => { if (!d.comments) return; (by[d.comment_id] = by[d.comment_id] || { c: d.comments, ds: [] }).ds.push(d); });
+    const items = Object.values(by).sort((a, b) => b.ds.length - a.ds.length);
+    pane.innerHTML = items.length ? `<div class="feed">${items.map(({ c, ds }) => `<div class="card pad" data-cid="${c.id}">
+      <div class="row"><span class="badge red">🚩 ${ds.length} denúncia${ds.length > 1 ? 's' : ''}</span>${[...new Set(ds.map(d => d.motivo))].map(m => `<span class="badge">${MOT[m] || m}</span>`).join('')}<a class="chip" href="${targetLink(c.target)}">${esc(c.target_label || c.target)}</a></div>
+      <blockquote class="quote"><b>${esc(c.profiles?.display_name || 'Usuário')}</b> · ${esc(ago(c.created_at))}<br>${esc(c.body)}</blockquote>
+      ${ds.filter(d => d.detalhe).map(d => `<small class="muted">“${esc(d.detalhe)}”</small><br>`).join('')}
+      <div class="row mt"><button class="btn btn-red btn-sm" data-rm>Remover comentário</button><button class="btn btn-ghost btn-sm" data-keep>Manter (descartar denúncias)</button></div></div>`).join('')}</div>`
+      : `<div class="card empty"><div class="big">🕊️</div><h3>Nenhuma denúncia pendente</h3></div>`;
+    $$('[data-cid]', pane).forEach(card => {
+      const cid = card.dataset.cid;
+      $('[data-rm]', card).onclick = async () => {
+        if (!await uiConfirm({ icon: '🗑️', title: 'Remover comentário?', text: 'Ele some para todos.', ok: 'Remover' })) return;
+        const { error } = await sb.from('comments').delete().eq('id', cid);
+        if (error) return toast('Erro: ' + error.message);
+        card.remove(); toast('Comentário removido.');
+      };
+      $('[data-keep]', card).onclick = async () => {
+        const { error } = await sb.from('denuncias').update({ resolvida: true }).eq('comment_id', cid);
+        if (error) return toast('Erro: ' + error.message);
+        card.remove(); toast('Denúncias descartadas.');
+      };
+    });
+    return;
+  }
+  if (tab === 'ocorrencias') {
+    const { data } = await sb.from('ocorrencias').select('*').order('created_at', { ascending: false }).limit(200);
+    if (stale(seq)) return;
+    pane.innerHTML = `<form class="card pad adm" id="ocForm"><h3 style="font-size:18px;margin-bottom:10px">Nova ocorrência</h3>
+      <p class="fine" style="margin-top:0">Só cadastre o que tiver <b>fonte oficial</b> (tribunal, MP, TSE, diário oficial). Use linguagem neutra: “é investigado”, “foi denunciado”, “foi condenado em 1ª instância (cabe recurso)”.</p>
+      <div class="adm-grid">
+        <label class="full">Político (cole o link da página dele aqui)<input class="input" name="target" required placeholder="https://…/#/p/camara/204528"></label>
+        <label>Tipo<select class="input" name="tipo">${Object.entries(OCORR).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label>Órgão<input class="input" name="orgao" placeholder="STF, TRE-SP, MPF…"></label>
+        <label class="full">Título<input class="input" name="titulo" required maxlength="200" placeholder="Ex.: Denunciado pelo MPF por peculato"></label>
+        <label>Nº do processo<input class="input" name="numero_processo"></label>
+        <label>Situação<input class="input" name="situacao" placeholder="em andamento, cabe recurso…"></label>
+        <label>Data<input class="input" name="data" type="date"></label>
+        <label>Fonte oficial<input class="input" name="fonte_url" type="url" required placeholder="https://…"></label>
+        <label class="full">Descrição<textarea class="input" name="descricao" rows="3"></textarea></label>
+      </div><div class="err" id="ocErr"></div><button class="btn btn-dark">Cadastrar</button></form>
+      <h3 class="sub">Cadastradas</h3>
+      <div class="feed">${(data || []).map(o => `<div class="card pad" data-oid="${o.id}"><div class="row"><span class="badge">${esc(OCORR[o.tipo] || o.tipo)}</span><a class="chip" href="${targetLink(o.target)}">${esc(o.target)}</a>${o.orgao ? `<span class="badge">${esc(o.orgao)}</span>` : ''}</div>
+        <b style="display:block;margin:8px 0">${esc(o.titulo)}</b><a href="${esc(o.fonte_url)}" target="_blank" rel="noopener">fonte</a> · <button class="linkbtn" data-odel>apagar</button></div>`).join('') || '<p class="muted">Nenhuma ainda.</p>'}</div>`;
+    $('#ocForm').onsubmit = async e => {
+      e.preventDefault();
+      const fd = Object.fromEntries(new FormData(e.target));
+      const target = targetFromText(fd.target);
+      if (!target || !target.startsWith('p:')) return $('#ocErr').textContent = 'Cole o link da página do político (…#/p/camara/123).';
+      Object.keys(fd).forEach(k => { if (fd[k] === '') fd[k] = null; });
+      const { error } = await sb.from('ocorrencias').insert({ ...fd, target });
+      if (error) return $('#ocErr').textContent = 'Erro: ' + error.message;
+      toast('Ocorrência cadastrada ⚖️'); reload();
+    };
+    $$('[data-odel]', pane).forEach(b => b.onclick = async () => {
+      const card = b.closest('[data-oid]');
+      if (!await uiConfirm({ icon: '🗑️', title: 'Apagar ocorrência?', ok: 'Apagar' })) return;
+      await sb.from('ocorrencias').delete().eq('id', card.dataset.oid); card.remove(); toast('Apagada.');
+    });
+    return;
+  }
+  // pedidos
+  const { data } = await sb.from('pedidos').select('*').order('created_at', { ascending: false }).limit(200);
+  if (stale(seq)) return;
+  pane.innerHTML = data?.length ? `<div class="feed">${data.map(r => `<form class="card pad adm" data-pid="${r.id}">
+    <div class="row"><span class="badge ${r.status === 'aberto' ? 'yellow' : ''}">${esc(r.status)}</span><span class="badge">${esc(PED[r.tipo] || r.tipo)}</span>${r.target ? `<a class="chip" href="${targetLink(r.target)}">${esc(r.target)}</a>` : ''}<small class="muted">${esc(ago(r.created_at))}</small></div>
+    <p style="margin:8px 0 4px"><b>${esc(r.nome)}</b> · <a href="mailto:${esc(r.email)}?subject=${encodeURIComponent('Seu pedido no O que estão Fazendo?')}">${esc(r.email)}</a></p>
+    <blockquote class="quote">${esc(r.mensagem)}</blockquote>
+    <div class="adm-grid"><label>Status<select class="input" name="status">${['aberto', 'em_analise', 'atendido', 'recusado'].map(k => `<option ${r.status === k ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
+      <label class="full">Anotação interna / resposta<textarea class="input" name="resposta" rows="2">${esc(r.resposta || '')}</textarea></label></div>
+    <button class="btn btn-dark btn-sm">Salvar</button></form>`).join('')}</div>` : `<div class="card empty"><div class="big">✉️</div><h3>Nenhum pedido</h3></div>`;
+  $$('form[data-pid]', pane).forEach(f => f.onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(f);
+    const { error } = await sb.from('pedidos').update({ status: fd.get('status'), resposta: fd.get('resposta') || null }).eq('id', f.dataset.pid);
+    toast(error ? 'Erro: ' + error.message : 'Pedido atualizado ✅');
+  });
+}
+
+/* ---------- Termos e privacidade ---------- */
+function viewLegal(seq, which) {
+  const termos = which === 'termos';
+  setTitle(termos ? 'Termos de uso' : 'Política de privacidade');
+  app.innerHTML = `<div class="wrap section prose legal">
+    <nav class="crumbs" style="margin-top:0"><a href="#/">Início</a> / <span>${termos ? 'Termos de uso' : 'Política de privacidade'}</span></nav>
+    ${termos ? `<h1>Termos de uso</h1><p class="muted">Última atualização: dezembro de 2026</p>
+    <h2>1. O que é a plataforma</h2><p>O <b>O que estão Fazendo?</b> reúne dados públicos oficiais sobre parlamentares e governantes (Câmara dos Deputados, Senado Federal, TSE e IBGE) e oferece um espaço para cidadãos comentarem e acompanharem o trabalho deles. É uma iniciativa apartidária.</p>
+    <h2>2. Uso sem conta</h2><p>Qualquer pessoa pode consultar tudo sem cadastro. Para comentar, curtir, votar no termômetro, seguir políticos e sugerir promessas é preciso criar uma conta.</p>
+    <h2>3. Regras para comentar</h2><ul>
+      <li>Critique ideias, votos e atos públicos. Não ataque pessoas pela aparência, origem, religião, gênero, orientação sexual ou qualquer característica pessoal.</li>
+      <li>Proibido discurso de ódio, ameaças, incitação à violência, conteúdo sexual, spam e propaganda.</li>
+      <li>Não publique dados pessoais de ninguém (endereço, telefone, documentos).</li>
+      <li>Não acuse ninguém de crime sem fonte. Investigação não é condenação: vale a presunção de inocência.</li>
+      <li>Não divulgue informações sabidamente falsas.</li></ul>
+    <h2>4. Moderação</h2><p>Comentários podem ser denunciados por qualquer usuário. A moderação pode remover conteúdos e suspender contas que violem estas regras. Promessas sugeridas só são publicadas depois de conferida a fonte.</p>
+    <h2>5. Responsabilidade pelo conteúdo</h2><p>Cada usuário responde pelo que publica. Os dados oficiais são exibidos como recebidos das fontes públicas e podem conter atrasos ou erros das próprias fontes; sempre indicamos a origem para conferência.</p>
+    <h2>6. Correções e direito de resposta</h2><p>Se você é citado em alguma página ou encontrou uma informação errada, use o formulário de <a href="#/correcao">pedido de correção ou direito de resposta</a>. Respondemos o mais rápido possível.</p>
+    <h2>7. Conta</h2><p>Você pode excluir sua conta a qualquer momento em <a href="#/perfil/editar">Meu perfil › Editar</a>.</p>
+    <h2>8. Mudanças</h2><p>Estes termos podem ser atualizados; a data acima indica a versão vigente.</p>`
+    : `<h1>Política de privacidade</h1><p class="muted">Última atualização: dezembro de 2026 · em conformidade com a LGPD (Lei 13.709/2018)</p>
+    <h2>1. Quais dados coletamos</h2><ul>
+      <li><b>Sem conta:</b> nenhum dado pessoal. Guardamos no seu próprio navegador (localStorage) o estado/cidade escolhidos e links já gerados, só para facilitar a navegação.</li>
+      <li><b>Com conta:</b> e-mail, nome de exibição, estado (opcional), seus comentários, curtidas, votos no termômetro, favoritos, promessas sugeridas e denúncias feitas.</li>
+      <li><b>Localização:</b> só quando você toca em “Usar minha localização”. As coordenadas vão direto do seu navegador ao serviço BigDataCloud para descobrir o estado; não as armazenamos.</li>
+      <li><b>Pedidos de correção:</b> nome, e-mail e mensagem que você enviar.</li></ul>
+    <h2>2. Para que usamos</h2><p>Para permitir a participação (comentar, votar, seguir), moderar abusos, responder pedidos e, se você ativar, enviar o resumo semanal por e-mail. Não vendemos dados e não exibimos publicidade.</p>
+    <h2>3. Base legal</h2><p>Execução do serviço que você solicitou ao criar a conta (art. 7º, V), consentimento para o resumo semanal (art. 7º, I) e legítimo interesse para segurança e moderação (art. 7º, IX).</p>
+    <h2>4. Com quem compartilhamos</h2><p>Os dados ficam no Supabase (banco de dados e autenticação), que atua como operador. O site é hospedado no GitHub Pages. O e-mail do resumo semanal é enviado por um provedor SMTP. Seu nome de exibição e seus comentários são públicos.</p>
+    <h2>5. Dados de políticos</h2><p>Informações sobre agentes políticos vêm de bases públicas oficiais (Câmara, Senado, TSE) e são tratadas para fins de transparência e controle social. Não publicamos CPF, título de eleitor ou contatos pessoais de candidatos.</p>
+    <h2>6. Seus direitos</h2><p>Você pode confirmar, acessar, corrigir, exportar e excluir seus dados, e revogar consentimentos. A exclusão é imediata em <a href="#/perfil/editar">Meu perfil › Editar › Excluir minha conta</a>. Para os demais pedidos, use o <a href="#/correcao">formulário</a> escolhendo “Privacidade (LGPD)”.</p>
+    <h2>7. Retenção</h2><p>Mantemos os dados enquanto a conta existir. Ao excluir a conta, apagamos perfil, comentários, votos, favoritos e denúncias feitas por você.</p>
+    <h2>8. Segurança</h2><p>Acesso controlado por regras de segurança no banco (RLS), conexões criptografadas (HTTPS) e senhas armazenadas apenas de forma criptografada pelo provedor de autenticação.</p>
+    <h2>9. Menores de idade</h2><p>O cadastro é destinado a maiores de 16 anos.</p>`}
+  </div>`;
+}
+
+/* ---------- Pedido de correção / direito de resposta ---------- */
+async function viewCorrecao(seq, k, casa, id) {
+  setTitle('Correção e direito de resposta');
+  const target = k ? `${k}:${casa}:${id}` : '';
+  app.innerHTML = `<div class="wrap section" style="max-width:720px">
+    <nav class="crumbs" style="margin-top:0"><a href="#/">Início</a> / <span>Correção e direito de resposta</span></nav>
+    <h1 style="font-size:clamp(28px,4vw,40px)">Encontrou algo errado? ✍️</h1>
+    <p class="muted" style="font-size:17px">Se você é citado em alguma página, quer exercer seu direito de resposta, apontar um erro ou fazer um pedido sobre seus dados (LGPD), fale com a gente. Não precisa de conta.</p>
+    <form class="card pad" id="corrForm">
+      <div class="field"><label for="cTipo">Tipo de pedido</label><select class="input" id="cTipo">${Object.entries(PED).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>
+      <div class="field"><label for="cAlvo">Página em questão (opcional)</label><input class="input" id="cAlvo" value="${target ? esc(BASE + targetLink(target)) : ''}" placeholder="Cole o link da página"></div>
+      <div class="field"><label for="cNome">Seu nome</label><input class="input" id="cNome" required maxlength="120" autocomplete="name"></div>
+      <div class="field"><label for="cEmail">Seu e-mail (para respondermos)</label><input class="input" id="cEmail" type="email" required maxlength="160" autocomplete="email"></div>
+      <div class="field"><label for="cMsg">Mensagem</label><textarea class="input" id="cMsg" rows="6" required minlength="10" maxlength="3000" placeholder="Explique o que está errado e, se possível, envie links de documentos oficiais."></textarea></div>
+      <label class="check"><input type="checkbox" id="cOk" required> <span>Concordo que meus dados sejam usados só para responder este pedido (<a href="#/privacidade" target="_blank">privacidade</a>).</span></label>
+      <div class="err" id="cErr"></div>
+      <button class="btn btn-dark">Enviar pedido</button>
+    </form></div>`;
+  $('#corrForm').onsubmit = async e => {
+    e.preventDefault();
+    const row = { tipo: $('#cTipo').value, target: targetFromText($('#cAlvo').value), nome: $('#cNome').value.trim(), email: $('#cEmail').value.trim(), mensagem: $('#cMsg').value.trim() };
+    if (row.nome.length < 2) return $('#cErr').textContent = 'Informe seu nome.';
+    if (!/^\S+@\S+\.\S+$/.test(row.email)) return $('#cErr').textContent = 'E-mail inválido.';
+    if (row.mensagem.length < 10) return $('#cErr').textContent = 'Escreva um pouco mais (mín. 10 caracteres).';
+    if (!$('#cOk').checked) return $('#cErr').textContent = 'Marque a concordância para enviarmos.';
+    const { error } = await sb.from('pedidos').insert(row);
+    if (error) return $('#cErr').textContent = 'Não foi possível enviar agora. Tente de novo.';
+    e.target.reset();
+    uiAlert({ icon: '✉️', title: 'Pedido enviado!', text: 'Recebemos sua mensagem e vamos responder no e-mail informado.' });
+  };
+}
+
 /* ---------- Sobre ---------- */
 function viewSobre() {
   setTitle('Sobre');
@@ -1485,5 +1877,6 @@ function viewSobre() {
   }
   window.addEventListener('hashchange', router);
   router();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 })();

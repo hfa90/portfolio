@@ -1,0 +1,98 @@
+name: O que estão Fazendo? — dados
+
+# Atualiza os dados do site oqueestaofazendo/ automaticamente.
+# Segredos (Settings > Secrets and variables > Actions):
+#   OQEF_SUPABASE_SERVICE_ROLE_KEY   (obrigatório para votações, gastos, TSE e resumo)
+#   OQEF_SMTP_HOST, OQEF_SMTP_PORT, OQEF_SMTP_USER, OQEF_SMTP_PASS, OQEF_SMTP_FROM   (só para o resumo semanal)
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'   # prévias dos links curtos
+    - cron: '15 9 * * *'     # votações e gastos (06:15 de Brasília)
+    - cron: '0 8 * * 0'      # TSE (domingo)
+    - cron: '0 11 * * 1'     # resumo semanal (segunda, 08:00 de Brasília)
+  workflow_dispatch:
+    inputs:
+      tarefa:
+        description: 'O que rodar'
+        type: choice
+        options: [previas, diario, tse, resumo]
+        default: previas
+
+concurrency:
+  group: oqef-dados
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  SUPABASE_URL: https://efscsanwihzgahfhvapw.supabase.co
+  SITE_URL: https://haydenfernandes.com.br/oqueestaofazendo/
+  PYTHONUNBUFFERED: '1'
+
+jobs:
+  previas:
+    if: github.event.schedule == '*/30 * * * *' || inputs.tarefa == 'previas'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install pillow && sudo apt-get install -y -qq fonts-dejavu-core
+      - run: python oqueestaofazendo/scripts/gerar_previas.py
+      - name: Publicar prévias novas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add oqueestaofazendo/s
+          if git diff --cached --quiet; then echo "Nenhuma prévia nova."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "oqueestaofazendo: prévias de links curtos"
+          git pull --rebase && git push
+          gh workflow run deploy.yml --ref main   # push feito pelo GITHUB_TOKEN não dispara o deploy sozinho
+
+  diario:
+    if: github.event.schedule == '15 9 * * *' || inputs.tarefa == 'diario'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.OQEF_SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: oqueestaofazendo/scripts }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python oqueestaofazendo/scripts/importar_votacoes.py
+      - run: python oqueestaofazendo/scripts/importar_despesas_senado.py
+
+  tse:
+    if: github.event.schedule == '0 8 * * 0' || inputs.tarefa == 'tse'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.OQEF_SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: oqueestaofazendo/scripts }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python oqueestaofazendo/scripts/importar_tse.py
+
+  resumo:
+    if: github.event.schedule == '0 11 * * 1' || inputs.tarefa == 'resumo'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.OQEF_SUPABASE_SERVICE_ROLE_KEY }}
+      SMTP_HOST: ${{ secrets.OQEF_SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.OQEF_SMTP_PORT }}
+      SMTP_USER: ${{ secrets.OQEF_SMTP_USER }}
+      SMTP_PASS: ${{ secrets.OQEF_SMTP_PASS }}
+      SMTP_FROM: ${{ secrets.OQEF_SMTP_FROM }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: oqueestaofazendo/scripts }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python oqueestaofazendo/scripts/resumo_semanal.py

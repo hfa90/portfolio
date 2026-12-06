@@ -4,6 +4,8 @@ Importa os ELEITOS dos dados abertos do TSE para a tabela public.eleitos do Supa
   - 2024: prefeitos, vice-prefeitos e vereadores
   - 2022: governadores, vices, senadores, deputados federais, estaduais e distritais
   - 2018: senadores (mandato até jan/2027)
+  - 2026: eleitos que tomam posse em 2027 (governadores, senadores, deputados)
+  + patrimônio declarado em cada eleição (2018 a 2026), ligado pela mesma pessoa
   + motivos de cassação/indeferimento registrados pelo TSE para cada candidato
 
 Uso (PowerShell):
@@ -26,7 +28,9 @@ CARGOS = {
     2024: {"PREFEITO", "VICE-PREFEITO", "VEREADOR"},
     2022: {"GOVERNADOR", "VICE-GOVERNADOR", "SENADOR", "DEPUTADO FEDERAL", "DEPUTADO ESTADUAL", "DEPUTADO DISTRITAL"},
     2018: {"SENADOR"},
+    2026: {"GOVERNADOR", "VICE-GOVERNADOR", "SENADOR", "DEPUTADO FEDERAL", "DEPUTADO ESTADUAL", "DEPUTADO DISTRITAL"},
 }
+ANOS_PATRIMONIO = [2018, 2020, 2022, 2024, 2026]
 MUNICIPAIS = {"PREFEITO", "VICE-PREFEITO", "VEREADOR"}
 PEQUENAS = {"da", "de", "do", "das", "dos", "e"}
 
@@ -82,6 +86,52 @@ APELIDOS = {
 }
 
 
+def pessoa(x):
+    # o TSE mascarou o CPF em 2024, então a mesma pessoa é reconhecida por nome completo + data de nascimento
+    nasc = (x.get("DT_NASCIMENTO") or "").strip()
+    return f"{norm(x.get('NM_CANDIDATO'))}|{nasc}" if len(nasc) >= 8 else ""
+
+
+def valor(v):
+    try:
+        return float((v or "0").replace(".", "").replace(",", "."))
+    except ValueError:
+        return 0.0
+
+
+def patrimonio(registros, cpf_de):
+    """Soma os bens declarados por candidatura e monta o histórico da mesma pessoa entre eleições."""
+    print("Patrimônio declarado:")
+    alvo = {c for c in cpf_de.values() if c}
+    historico = {}  # cpf -> [{ano, cargo, valor}]
+    for ano in ANOS_PATRIMONIO:
+        try:
+            zc = baixar(f"consulta_cand/consulta_cand_{ano}.zip")
+            zb = baixar(f"bem_candidato/bem_candidato_{ano}.zip")
+        except urllib.error.HTTPError:
+            print(f"  {ano}: sem arquivos"); continue
+        sq_info = {}
+        for x in ler_csv(zc, f"_{ano}_BRASIL.csv"):
+            cpf = pessoa(x)
+            if cpf in alvo:
+                sq_info[x["SQ_CANDIDATO"].strip()] = (cpf, titulo(x["DS_CARGO"]))
+        soma = {}
+        for b in ler_csv(zb, f"_{ano}_BRASIL.csv"):
+            sq = b["SQ_CANDIDATO"].strip()
+            if sq in sq_info:
+                soma[sq] = soma.get(sq, 0.0) + valor(b.get("VR_BEM_CANDIDATO"))
+        for sq, (cpf, cargo) in sq_info.items():
+            lst = historico.setdefault(cpf, [])
+            if not any(h["ano"] == ano for h in lst):  # 2º turno repete a pessoa
+                lst.append({"ano": ano, "cargo": cargo, "valor": round(soma.get(sq, 0.0), 2)})
+        print(f"  {ano}: {len(soma)} candidaturas com bens ligadas a eleitos")
+    for sq, r in registros.items():
+        hist = sorted(historico.get(cpf_de.get(sq), []), key=lambda h: h["ano"])
+        r["patrimonio_hist"] = hist
+        atual = next((h["valor"] for h in hist if h["ano"] == r["ano"]), None)
+        r["patrimonio"] = atual
+
+
 def main():
     dry = "--dry-run" in sys.argv
     url = os.environ.get("SUPABASE_URL", "https://efscsanwihzgahfhvapw.supabase.co").rstrip("/")
@@ -94,6 +144,7 @@ def main():
     sem_match = set()
 
     registros = {}
+    cpf_de = {}  # SQ_CANDIDATO -> chave pessoa (nome completo + nascimento), só em memória; NUNCA é gravada
     for ano, cargos in CARGOS.items():
         print(f"Eleição {ano}:")
         try:
@@ -107,6 +158,7 @@ def main():
                 continue
             sq = x["SQ_CANDIDATO"].strip()
             uf = x["SG_UF"].strip()
+            cpf_de[sq] = pessoa(x)
             mun_id = mun_nome = None
             if cargo in MUNICIPAIS:
                 k = (uf, norm(x["NM_UE"]))
@@ -138,6 +190,7 @@ def main():
         except urllib.error.HTTPError:
             print("  sem arquivo de motivos")
 
+    patrimonio(registros, cpf_de)
     linhas = list(registros.values())
     por_cargo = {}
     for r in linhas:
