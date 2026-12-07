@@ -1145,6 +1145,8 @@ const routes = [
   [/^#\/gastos(?:\/([A-Z]{2}))?$/, viewGastos],
   [/^#\/checa$/, viewChecaHome],
   [/^#\/checa\/([0-9a-f-]{36})$/, viewChecagem],
+  [/^#\/dinheiro$/, viewDinheiroEscolha],
+  [/^#\/dinheiro\/([A-Z]{2})\/(\d{7})$/, viewDinheiro],
   [/^#\/diario$/, viewDiarioEscolha],
   [/^#\/diario\/([A-Z]{2})\/(\d{7})$/, viewDiario],
   [/^#\/novos(?:\/([A-Z]{2}))?$/, viewNovos]
@@ -1332,6 +1334,7 @@ async function viewState(seq, uf, tab = 'senado', munId) {
   const res = $('#cityRes');
   res.innerHTML = `<div class="sec-h"><div><h2>🏛️ Prefeitura de ${esc(cn)}</h2><p>Eleitos em 2024 · mandato 2025–2028</p></div>
       <button class="chip" id="shareCity">${ICON.share} Compartilhar</button></div>
+    <a class="card pad diario-link dl-dinheiro" href="#/dinheiro/${uf}/${munId}"><span class="tool-e">💸</span><span><b>Siga o dinheiro de ${esc(cn)}</b><small>Saúde, educação, emendas Pix e contratos da prefeitura</small></span><span class="chip">Abrir →</span></a>
     <a class="card pad diario-link" href="#/diario/${uf}/${munId}"><span class="tool-e">📰</span><span><b>O que a prefeitura publicou no Diário Oficial</b><small>Compras, contratos, obras e leis, explicados sem juridiquês</small></span><span class="chip">Abrir →</span></a>
     <div id="pref"></div>
     <div class="sec-h mt"><div><h2>🪑 Câmara Municipal</h2><p>Vereadores eleitos em 2024</p></div></div>
@@ -1355,7 +1358,7 @@ async function viewParl(seq, casa, id) {
     : ['GOVERNADOR', 'VICE-GOVERNADOR'].includes(p.cargoTSE) ? 'governo'
     : ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL'].includes(p.cargoTSE) ? 'estadual' : 'cidade';
   const estadual = ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL'].includes(p.cargoTSE);
-  const tabs = [['props', casa === 'local' ? 'Atuação' : 'Projetos e propostas'], ...(casa !== 'local' || estadual ? [['votos', '🗳️ Como votou']] : []), ...(casa !== 'local' ? [['gastos', 'Gastos (cota)']] : [])];
+  const tabs = [['props', casa === 'local' ? 'Atuação' : 'Projetos e propostas'], ...(casa !== 'local' || estadual ? [['votos', '🗳️ Como votou']] : []), ...(casa !== 'local' ? [['gastos', 'Gastos (cota)'], ['pix', '💸 Emendas Pix']] : [])];
   app.innerHTML = `<div class="wrap">
     <nav class="crumbs"><a href="#/">Início</a> / ${u ? `<a href="#/uf/${p.uf}/${backTab}">${esc(u.nome)}</a> / ` : ''}${p.municipio && p.municipioId ? `<a href="#/uf/${p.uf}/cidade/${p.municipioId}">${esc(p.municipio)}</a> / ` : ''}<span>${esc(p.nome)}</span></nav>
     <div class="card profile">
@@ -1477,7 +1480,7 @@ async function viewParl(seq, casa, id) {
       gastoRank(el, 'camara', id, yr);
     } catch { if (!stale(seq)) el.innerHTML = errorBox(); }
   };
-  $$('.tabs [data-t]').forEach(b => b.onclick = () => { $$('.tabs [data-t]').forEach(x => x.classList.toggle('on', x === b)); b.dataset.t === 'gastos' ? showGastos() : b.dataset.t === 'votos' ? showVotos($('#ptab'), p, seq) : showProps(); });
+  $$('.tabs [data-t]').forEach(b => b.onclick = () => { $$('.tabs [data-t]').forEach(x => x.classList.toggle('on', x === b)); b.dataset.t === 'gastos' ? showGastos() : b.dataset.t === 'pix' ? mountPixParl($('#ptab'), p, seq) : b.dataset.t === 'votos' ? showVotos($('#ptab'), p, seq) : showProps(); });
   showProps();
 }
 
@@ -3038,9 +3041,231 @@ const moneyCurto = v => {
 };
 const bar = (v, max, cls = '') => `<span class="hbar ${cls}"><i style="width:${max ? Math.max(2, Math.round(v * 100 / max)) : 0}%"></i></span>`;
 
+/* =========================================================
+   💸 Siga o dinheiro: emendas Pix, contratos e contas da prefeitura
+   Fontes públicas, sem chave e sem IA:
+   - Transferegov (emendas Pix)      → direto do navegador
+   - PNCP (contratos)                → direto do navegador
+   - Siconfi / Tesouro (contas)      → pela função "buscar" do Supabase (o Tesouro não libera CORS)
+   ========================================================= */
+const PIX = 'https://api.transferegov.gestao.gov.br/transferenciasespeciais';
+const PNCP_BUSCA = 'https://pncp.gov.br/api/search/';
+const PIX_COLS = 'id_plano_acao,ano_plano_acao,situacao_plano_acao,nome_beneficiario_plano_acao,uf_beneficiario_plano_acao,nome_parlamentar_emenda_plano_acao,codigo_descricao_areas_politicas_publicas_plano_acao,valor_custeio_plano_acao,valor_investimento_plano_acao';
+const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+// padrão do PostgREST: letras com acento viram "_" (qualquer letra), assim acha com ou sem acento
+const padraoNome = s => String(s || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '_');
+const pixValor = r => Number(r.valor_custeio_plano_acao || 0) + Number(r.valor_investimento_plano_acao || 0);
+const pixImpedido = r => /IMPEDIDO/.test(r.situacao_plano_acao || '');
+const pixArea = r => [...new Set(String(r.codigo_descricao_areas_politicas_publicas_plano_acao || '').split(',').map(a => a.split('/')[0].replace(/^\s*\d+-/, '').trim()).filter(Boolean))].slice(0, 2).join(', ');
+const nomeCidadePix = s => String(s || '').replace(/^MUNICIPIO DE /, '').toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/ (De|Da|Do|Das|Dos|E) /g, x => x.toLowerCase());
+const frase = s => { s = String(s || '').replace(/\s+/g, ' ').trim(); const L = s.replace(/[^A-Za-zÀ-ú]/g, ''); return L && L.replace(/[^A-ZÀ-Ý]/g, '').length / L.length > .6 ? s.charAt(0) + s.slice(1).toLowerCase() : s; };
+
+async function pixDaCidade(uf, nome) {
+  return getJSON(`${PIX}/plano_acao_especial?select=${PIX_COLS}&uf_beneficiario_plano_acao=eq.${uf}&nome_beneficiario_plano_acao=ilike.${encodeURIComponent(padraoNome('MUNICIPIO DE ' + semAcento(nome)))}&order=ano_plano_acao.desc&limit=3000`, 21600);
+}
+async function pixDoParlamentar(nome) {
+  const l = await getJSON(`${PIX}/plano_acao_especial?select=${PIX_COLS}&nome_parlamentar_emenda_plano_acao=ilike.${encodeURIComponent('*' + padraoNome(nome).trim().replace(/ +/g, '*') + '*')}&order=ano_plano_acao.desc&limit=3000`, 21600);
+  const nomes = [...new Set(l.map(r => r.nome_parlamentar_emenda_plano_acao))];
+  if (nomes.length <= 1) return l;
+  const exato = nomes.filter(n => norm(n) === norm(nome));
+  return exato.length ? l.filter(r => exato.includes(r.nome_parlamentar_emenda_plano_acao)) : l;
+}
+async function pixObjetos(ids) {
+  if (!ids.length) return {};
+  const l = await getJSON(`${PIX}/executor_especial?select=id_plano_acao,objeto_executor&id_plano_acao=in.(${ids.join(',')})`, 21600).catch(() => []);
+  const o = {}; l.forEach(x => { if (x.objeto_executor && !o[x.id_plano_acao]) o[x.id_plano_acao] = frase(x.objeto_executor); }); return o;
+}
+function resumoPix(l) {
+  const ok = l.filter(r => !pixImpedido(r)), imp = l.filter(pixImpedido);
+  const soma = a => a.reduce((s, r) => s + pixValor(r), 0);
+  const porAno = {}; ok.forEach(r => porAno[r.ano_plano_acao] = (porAno[r.ano_plano_acao] || 0) + pixValor(r));
+  const agrupa = campo => { const m = {}; ok.forEach(r => { const k = campo(r); const x = m[k] = m[k] || { nome: k, total: 0, n: 0, anos: new Set(), uf: r.uf_beneficiario_plano_acao }; x.total += pixValor(r); x.n++; x.anos.add(r.ano_plano_acao); }); return Object.values(m).sort((a, b) => b.total - a.total); };
+  return { ok, imp, total: soma(ok), totalImp: soma(imp), porAno, agrupa };
+}
+const anosTxt = s => { const a = [...s].sort(); return a.length > 1 ? `${a[0]} a ${a[a.length - 1]}` : String(a[0] || ''); };
+const pixAnos = porAno => { const anos = Object.keys(porAno).sort(); const max = Math.max(...Object.values(porAno), 1);
+  return `<div class="pix-anos">${anos.map(a => `<div class="pix-ano"><i style="height:${Math.max(4, Math.round(porAno[a] * 100 / max))}%" title="${esc(money(porAno[a]))}"></i><small>${a}</small><b>${esc(moneyCurto(porAno[a]))}</b></div>`).join('')}</div>`; };
+const PIX_EXPLICA = `<details class="explica"><summary>O que é emenda Pix?</summary><p>É um dinheiro do Orçamento federal que deputados e senadores escolhem mandar direto para uma prefeitura ou governo, sem convênio. A cidade pode usar em obras e serviços. O valor mostrado é o que o político <b>indicou</b>; “impedida” quer dizer que a transferência foi barrada e o dinheiro não sai.</p></details>`;
+
+async function chamaBuscar(params) {
+  if (!CFG.SUPABASE_URL) throw new Error('sem config');
+  const k = CFG.SUPABASE_ANON_KEY;
+  const r = await withTimeout(fetch(`${CFG.SUPABASE_URL}/functions/v1/buscar?${params}`, { headers: { apikey: k, Authorization: `Bearer ${k}` } }), 30000);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+const contasCache = new Map();
+const contasDaCidade = ibge => { if (!contasCache.has(ibge)) contasCache.set(ibge, chamaBuscar(`contas=${ibge}`).catch(e => { contasCache.delete(ibge); throw e; })); return contasCache.get(ibge); };
+
+async function viewDinheiroEscolha(seq) {
+  setTitle('Siga o dinheiro');
+  const my = localStorage.getItem('oqef:uf');
+  const last = my && localStorage.getItem('oqef:city:' + my);
+  app.innerHTML = `<div class="wrap section">
+    <nav class="crumbs"><a href="#/">Início</a> / <span>Siga o dinheiro</span></nav>
+    <div class="pagehero ph-dinheiro">
+      <span class="eyebrow">💸 Siga o dinheiro</span>
+      <h1>Pra onde vai o dinheiro da sua cidade?</h1>
+      <p class="lead">Quanto a prefeitura arrecadou e gastou, se cumpriu o mínimo em saúde e educação, que empresas ganharam contratos e quanto cada deputado e senador mandou em emendas. Tudo com dados oficiais.</p>
+    </div>
+    ${last ? `<a class="card pad mt cob-banner" href="#/dinheiro/${my}/${last}" style="text-decoration:none"><div><h2>📍 Continuar na sua cidade</h2><p>Ver o dinheiro da última cidade que você abriu.</p></div><span class="btn btn-yellow">Abrir →</span></a>` : ''}
+    <div class="card pad mt"><div class="field" style="margin:0"><label for="dUf">Estado</label>
+      <select class="input" id="dUf"><option value="">Escolha…</option>${UFS.map(u => `<option value="${u.sigla}" ${u.sigla === my ? 'selected' : ''}>${esc(u.nome)}</option>`).join('')}</select></div>
+      <div class="field" style="margin:12px 0 0"><label for="dCity">Cidade</label>
+      <input class="input" id="dCity" placeholder="Digite o nome da cidade…" autocomplete="off" list="dCities"><datalist id="dCities"></datalist></div></div>
+    <div class="grid g3 mt">
+      <div class="card pad"><h3>🏥 Contas da prefeitura</h3><p class="muted" style="margin:0;font-size:14px">Quanto arrecadou, quanto gastou e em quê. A lei manda aplicar no mínimo 15% em saúde e 25% em educação.</p></div>
+      <div class="card pad"><h3>💸 Emendas Pix</h3><p class="muted" style="margin:0;font-size:14px">O dinheiro que deputados e senadores mandaram direto para a cidade.</p></div>
+      <div class="card pad"><h3>📄 Contratos</h3><p class="muted" style="margin:0;font-size:14px">O que a prefeitura comprou e contratou, de quem e por quanto.</p></div>
+    </div>
+    <p class="fine">Fontes: Tesouro Nacional (Siconfi), Transferegov e Portal Nacional de Contratações Públicas (PNCP).</p>
+  </div>`;
+  let cities = [];
+  const carrega = async uf => { cities = uf ? await municipios(uf).catch(() => []) : []; if (!stale(seq)) $('#dCities').innerHTML = cities.map(c => `<option value="${esc(c.nome)}">`).join(''); };
+  $('#dUf').onchange = e => { $('#dCity').value = ''; carrega(e.target.value); };
+  const go = () => { const uf = $('#dUf').value; const c = cities.find(c => norm(c.nome) === norm($('#dCity').value)); if (uf && c) location.hash = `#/dinheiro/${uf}/${c.id}`; };
+  $('#dCity').addEventListener('change', go);
+  $('#dCity').addEventListener('keydown', e => e.key === 'Enter' && go());
+  if (my) carrega(my);
+}
+
+async function viewDinheiro(seq, uf, ibge) {
+  const u = UF[uf]; if (!u) { location.hash = '#/dinheiro'; return; }
+  localStorage.setItem('oqef:uf', uf); localStorage.setItem('oqef:city:' + uf, ibge);
+  app.innerHTML = `<div class="wrap section"><div class="sk" style="height:260px;border-radius:18px"></div></div>`;
+  const cidade = (await municipios(uf).catch(() => [])).find(c => String(c.id) === String(ibge));
+  if (stale(seq)) return;
+  if (!cidade) { location.hash = '#/dinheiro'; return; }
+  const cn = cidade.nome;
+  setTitle(`Siga o dinheiro de ${cn} - ${uf}`);
+  const sk = h => `<div class="sk" style="height:${h}px;border-radius:18px"></div>`;
+  app.innerHTML = `<div class="wrap section">
+    <nav class="crumbs"><a href="#/">Início</a> / <a href="#/dinheiro">Siga o dinheiro</a> / <span>${esc(cn)}</span></nav>
+    <div class="pagehero ph-dinheiro"><span class="eyebrow">💸 Siga o dinheiro · ${esc(uf)}</span><h1>Pra onde vai o dinheiro de ${esc(cn)}</h1>
+      <div class="row" style="margin-top:12px"><a class="chip" href="#/uf/${uf}/cidade/${ibge}">🏛️ Prefeito e vereadores</a><a class="chip" href="#/diario/${uf}/${ibge}">📰 Diário oficial</a><button class="chip" id="dShare">${ICON.share} Compartilhar</button></div></div>
+    <div class="row mt dn-nav"><a class="chip" href="#dn-contas">🏥 Contas</a><a class="chip" href="#dn-pix">💸 Emendas Pix</a><a class="chip" href="#dn-cont">📄 Contratos</a></div>
+    <section id="dn-contas" class="mt"><div class="sec-h"><div><h2>🏥 Contas da prefeitura</h2><p>Quanto entrou, quanto saiu e onde foi gasto.</p></div></div><div id="dContas">${sk(220)}</div></section>
+    <section id="dn-pix" class="mt"><div class="sec-h"><div><h2>💸 Emendas Pix que a cidade recebeu</h2><p>Dinheiro que deputados e senadores mandaram direto para a prefeitura.</p></div></div><div id="dPix">${sk(220)}</div></section>
+    <section id="dn-cont" class="mt"><div class="sec-h"><div><h2>📄 Contratos da prefeitura</h2><p>O que a prefeitura comprou e contratou, de quem e por quanto.</p></div></div>
+      <div class="card pad"><div class="row" style="justify-content:space-between;gap:10px">
+        <div class="row" id="cOrd"><button class="chip on" data-o="-data">🕒 Mais recentes</button><button class="chip" data-o="-valor_global">💰 Maiores valores</button></div>
+        <form id="cBusca" class="row" style="flex:1;min-width:220px;justify-content:flex-end"><input class="input" id="cQ" placeholder="Buscar: merenda, asfalto, ônibus…" style="max-width:280px;padding:9px 12px"><button class="btn btn-dark" style="padding:9px 14px">Buscar</button></form></div>
+        <div id="dCont" class="mt">${sk(200)}</div></div></section>
+    <p class="fine">Fontes oficiais: Tesouro Nacional (Siconfi), Transferegov (emendas Pix) e Portal Nacional de Contratações Públicas (PNCP). Os números são os que a própria prefeitura e o governo federal declararam. Mostrar um gasto ou contrato não quer dizer que haja algo errado: é informação pública para você acompanhar.</p>
+  </div>`;
+  $('.dn-nav').onclick = e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); $(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' }); };
+  $('#dShare').onclick = () => openShare(`#/dinheiro/${uf}/${ibge}`, `Siga o dinheiro de ${cn}`, `💸 Você sabe pra onde vai o dinheiro de ${cn}?`,
+    { resumo: 'Contas da prefeitura, emendas Pix e contratos, com dados oficiais.', card: { kicker: `Siga o dinheiro · ${cn}-${uf}`, title: `Pra onde vai o dinheiro de ${cn}`, body: 'Saúde, educação, emendas e contratos da prefeitura com dados oficiais.', foot: '💸 Dinheiro público é dinheiro seu' } });
+
+  // ---- 1) Contas (Siconfi) ----
+  contasDaCidade(ibge).then(c => {
+    if (stale(seq)) return;
+    const el = $('#dContas');
+    if (!c || (!c.ano && !(c.areas || []).length)) { el.innerHTML = `<div class="card empty"><div class="big">📭</div><h3>A prefeitura ainda não entregou as contas</h3><p>Toda prefeitura é obrigada a mandar as contas para o Tesouro Nacional. Não achamos as de ${esc(cn)} dos últimos anos.</p></div>`; return; }
+    const ind = (t, x, emoji) => x?.pct == null ? '' : `<div class="card stat ${x.pct >= x.min ? 'stat-ok' : 'stat-no'}"><small>${emoji} ${t}</small><b>${x.pct.toLocaleString('pt-BR')}%</b><span>${x.pct >= x.min ? `✅ Cumpriu o mínimo de ${x.min}%` : `❌ Abaixo do mínimo de ${x.min}%`}</span></div>`;
+    const tot = c.total_areas || c.areas.reduce((s, a) => s + a.valor, 0);
+    const max = Math.max(...c.areas.map(a => a.valor), 1);
+    el.innerHTML = `<div class="stats">
+        ${c.receita != null ? `<div class="card stat"><small>💰 Arrecadou em ${c.ano}</small><b>${esc(moneyCurto(c.receita))}</b><span>impostos, repasses e outras receitas</span></div>` : ''}
+        ${c.despesa != null ? `<div class="card stat"><small>🧾 Gastou em ${c.ano}</small><b>${esc(moneyCurto(c.despesa))}</b><span>${c.receita ? (c.despesa > c.receita ? '⚠️ gastou mais do que arrecadou' : 'dentro do que arrecadou') : ''}</span></div>` : ''}
+        ${ind('Saúde', c.saude, '🏥')}${ind('Educação', c.educacao, '🎒')}
+      </div>
+      ${c.saude?.pct != null || c.educacao?.pct != null ? `<p class="fine">A Constituição manda a prefeitura aplicar pelo menos <b>15% dos impostos em saúde</b> e <b>25% em educação</b>. ${c.fundeb?.pct != null ? `Do Fundeb, ${c.fundeb.pct.toLocaleString('pt-BR')}% foi para pagar professores (mínimo: ${c.fundeb.min}%).` : ''}</p>` : ''}
+      ${c.areas.length ? `<div class="card pad mt"><h3>Onde o dinheiro foi gasto em ${c.ano_areas}</h3>
+        ${c.areas.slice(0, 10).map(a => `<div class="tipo-row"><span>${esc(a.nome)}</span><b>${esc(moneyCurto(a.valor))} <small class="muted">· ${pctN(a.valor, tot)}%</small></b>${bar(a.valor, max)}</div>`).join('')}</div>` : ''}
+      <p class="fine">Fonte: Tesouro Nacional (Siconfi): relatório do 6º bimestre (RREO) e Declaração de Contas Anuais (DCA) de ${esc(c.ano || c.ano_areas)}, enviados pela prefeitura.</p>`;
+  }).catch(() => { if (!stale(seq)) $('#dContas').innerHTML = `<div class="card empty"><div class="big">🔌</div><h3>Não deu pra buscar as contas agora</h3><p>O sistema do Tesouro Nacional não respondeu. Tente de novo daqui a pouco.</p>
+    <a class="btn btn-ghost" target="_blank" rel="noopener" href="https://siconfi.tesouro.gov.br/siconfi/pages/public/consulta_finbra/finbra_list.jsf">Ver no site do Tesouro ${ICON.ext}</a></div>`; });
+
+  // ---- 2) Emendas Pix (Transferegov) ----
+  pixDaCidade(uf, cn).then(async l => {
+    if (stale(seq)) return;
+    const el = $('#dPix');
+    const r = resumoPix(l);
+    if (!l.length) { el.innerHTML = `<div class="card empty"><div class="big">🤷</div><h3>${esc(cn)} não recebeu emendas Pix</h3><p>Nenhum deputado ou senador mandou emenda Pix para a prefeitura desde 2020 (quando esse tipo de emenda começou).</p></div>${PIX_EXPLICA}`; return; }
+    const pol = r.agrupa(x => x.nome_parlamentar_emenda_plano_acao);
+    const maxP = pol[0]?.total || 1;
+    const top = [...r.ok].sort((a, b) => pixValor(b) - pixValor(a)).slice(0, 8);
+    el.innerHTML = `<div class="stats">
+        <div class="card stat stat-fun"><small>💸 Total indicado</small><b>${esc(moneyCurto(r.total))}</b><span>${fmtN(r.ok.length)} emendas desde ${Math.min(...r.ok.map(x => x.ano_plano_acao)) || '—'}</span></div>
+        <div class="card stat"><small>🙋 Políticos que mandaram</small><b>${pol.length}</b><span>deputados e senadores</span></div>
+        ${r.imp.length ? `<div class="card stat stat-no"><small>⛔ Impedidas</small><b>${esc(moneyCurto(r.totalImp))}</b><span>${r.imp.length} emendas barradas</span></div>` : ''}
+      </div>
+      ${Object.keys(r.porAno).length > 1 ? `<div class="card pad mt"><h3>Por ano</h3>${pixAnos(r.porAno)}</div>` : ''}
+      <div class="grid g2 mt">
+        <div class="card pad"><h3>Quem mandou</h3><div class="rank">${pol.slice(0, 12).map((p, i) => `<div class="rank-row"><span class="pos">${i + 1}</span><span class="rank-mid"><b>${esc(p.nome)}</b><small>${p.n} emenda${p.n > 1 ? 's' : ''} · ${esc(anosTxt(p.anos))}</small>${bar(p.total, maxP)}</span><span class="rank-v">${esc(moneyCurto(p.total))}</span></div>`).join('')}</div></div>
+        <div class="card pad"><h3>Maiores emendas e pra quê</h3><div id="pixTop">${top.map(x => `<div class="pix-item" data-id="${x.id_plano_acao}"><div class="row" style="justify-content:space-between"><b>${esc(money(pixValor(x)))}</b><small class="muted">${x.ano_plano_acao}</small></div><small>${esc(x.nome_parlamentar_emenda_plano_acao)}${pixArea(x) ? ` · ${esc(pixArea(x))}` : ''}</small><p class="obj muted"></p></div>`).join('')}</div></div>
+      </div>${PIX_EXPLICA}
+      <p class="fine">Fonte: Transferegov (Ministério da Gestão), transferências especiais. <a target="_blank" rel="noopener" href="https://especiais.transferegov.sistema.gov.br/transferencia-especial/consulta">Consultar no site oficial ${ICON.ext}</a></p>`;
+    const obj = await pixObjetos(top.map(x => x.id_plano_acao));
+    if (stale(seq)) return;
+    $$('#pixTop .pix-item').forEach(d => { const t = obj[d.dataset.id]; if (t) $('.obj', d).textContent = '🎯 ' + (t.length > 160 ? t.slice(0, 157) + '…' : t); });
+  }).catch(() => { if (!stale(seq)) $('#dPix').innerHTML = errorBox(); });
+
+  // ---- 3) Contratos (PNCP) ----
+  let ordem = '-data', q = '', pagina = 1;
+  const contrato = c => `<a class="cont-item" href="https://pncp.gov.br/app${esc(c.item_url || '')}" target="_blank" rel="noopener">
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px"><b>${esc(frase(c.description || c.title).slice(0, 180))}${(c.description || '').length > 180 ? '…' : ''}</b><span class="rank-v">${c.valor_global != null ? esc(money(c.valor_global)) : '—'}</span></div>
+      <small>🏢 ${c.fornecedor_tipo_pessoa === 'PF' ? 'Pessoa física' : esc(c.fornecedor_nome || 'Fornecedor não informado')} · ${esc(fmtDate(c.data_assinatura))}${c.unidade_nome ? ` · ${esc(frase(c.unidade_nome))}` : ''}</small>
+      ${c.possui_emenda_parlamentar ? '<span class="badge yellow">💸 Pago com emenda parlamentar</span>' : ''}</a>`;
+  const carregaCont = async (mais = false) => {
+    const el = $('#dCont');
+    if (!mais) { pagina = 1; el.innerHTML = sk(200); }
+    try {
+      const d = await getJSON(`${PNCP_BUSCA}?tipos_documento=contrato&ordenacao=${ordem}&pagina=${pagina}&tam_pagina=10&status=todos&municipios=${ibge}&esferas=M${q ? `&q=${encodeURIComponent(q)}` : ''}`, 3600);
+      if (stale(seq)) return;
+      const it = d.items || [];
+      const html = it.map(contrato).join('');
+      if (!mais) el.innerHTML = it.length ? `<small class="muted">${fmtN(d.total)} contratos${q ? ` com “${esc(q)}”` : ''} publicados pela prefeitura e órgãos da cidade</small><div id="cLista">${html}</div>${d.total > 10 ? '<button class="btn btn-ghost mt" id="cMais">Ver mais</button>' : ''}`
+        : `<div class="empty"><div class="big">📄</div><h3>${q ? `Nenhum contrato com “${esc(q)}”` : 'Nenhum contrato publicado'}</h3><p>${q ? 'Tente outra palavra.' : `A prefeitura de ${esc(cn)} ainda não publicou contratos no Portal Nacional de Contratações Públicas.`}</p></div>`;
+      else { $('#cLista').insertAdjacentHTML('beforeend', html); if (pagina * 10 >= d.total || !it.length) $('#cMais')?.remove(); }
+      const b = $('#cMais'); if (b) b.onclick = () => { pagina++; b.disabled = true; carregaCont(true).finally(() => { if ($('#cMais')) $('#cMais').disabled = false; }); };
+    } catch { if (!stale(seq) && !mais) el.innerHTML = errorBox(); }
+  };
+  $('#cOrd').onclick = e => { const b = e.target.closest('[data-o]'); if (!b) return; $$('#cOrd .chip').forEach(x => x.classList.toggle('on', x === b)); ordem = b.dataset.o; carregaCont(); };
+  $('#cBusca').onsubmit = e => { e.preventDefault(); q = $('#cQ').value.trim(); carregaCont(); };
+  carregaCont();
+}
+
+// Aba "Emendas Pix" no perfil de deputados e senadores
+async function mountPixParl(el, p, seq) {
+  el.innerHTML = `<div class="sk" style="height:260px;border-radius:18px"></div>`;
+  try {
+    const l = await pixDoParlamentar(p.nome);
+    if (stale(seq)) return;
+    const r = resumoPix(l);
+    if (!l.length) { el.innerHTML = `<div class="card empty"><div class="big">💸</div><h3>Nenhuma emenda Pix encontrada</h3><p>Não achamos emendas Pix (transferências especiais) indicadas por ${esc(p.nome)} desde 2020.</p></div>${PIX_EXPLICA}`; return; }
+    const cid = r.agrupa(x => `${x.nome_beneficiario_plano_acao}|${x.uf_beneficiario_plano_acao}`);
+    const maxC = cid[0]?.total || 1;
+    el.innerHTML = `<div class="card pad">
+      <small class="muted">Emendas Pix indicadas por ${esc(p.nome)}</small>
+      <div class="bigmoney">${esc(money(r.total))}</div>
+      <p class="muted" style="margin:0 0 10px;font-size:14px">${fmtN(r.ok.length)} emendas para ${cid.length} ${cid.length > 1 ? 'lugares' : 'lugar'}${r.imp.length ? ` · ⛔ ${r.imp.length} impedidas (${esc(moneyCurto(r.totalImp))})` : ''}</p>
+      ${Object.keys(r.porAno).length > 1 ? pixAnos(r.porAno) : ''}
+      <h3 class="mt">Pra onde foi</h3>
+      <div class="rank" id="pixCid">${cid.slice(0, 25).map((c, i) => { const [nome, cuf] = c.nome.split('|');
+        return `<div class="rank-row" data-n="${esc(nome)}" data-uf="${esc(cuf)}"><span class="pos">${i + 1}</span><span class="rank-mid"><b><span class="cn">${esc(nomeCidadePix(nome))}</span> <small class="muted" style="display:inline">${esc(cuf)}</small></b><small>${c.n} emenda${c.n > 1 ? 's' : ''} · ${esc(anosTxt(c.anos))}</small>${bar(c.total, maxC)}</span><span class="rank-v">${esc(moneyCurto(c.total))}</span></div>`; }).join('')}</div>
+      ${cid.length > 25 ? `<p class="fine">E mais ${cid.length - 25} lugares.</p>` : ''}
+      ${PIX_EXPLICA}
+      <p class="fine">Fonte: Transferegov (transferências especiais). O valor é o indicado pelo parlamentar.</p></div>`;
+    // liga cada cidade à página "Siga o dinheiro" dela
+    const ufs = [...new Set(cid.slice(0, 25).map(c => c.nome.split('|')[1]))].filter(x => UF[x]);
+    for (const cuf of ufs) {
+      const lista = await municipios(cuf).catch(() => []);
+      if (stale(seq)) return;
+      $$(`#pixCid .rank-row[data-uf="${cuf}"]`).forEach(row => {
+        const m = lista.find(c => 'MUNICIPIO DE ' + semAcento(c.nome) === row.dataset.n);
+        if (!m) return;
+        const a = document.createElement('a'); a.className = row.className; a.href = `#/dinheiro/${cuf}/${m.id}`; a.innerHTML = row.innerHTML; $('.cn', a).textContent = m.nome; row.replaceWith(a);
+      });
+    }
+  } catch { if (!stale(seq)) el.innerHTML = errorBox(); }
+}
+
 /* ---------- atalhos na página inicial ---------- */
 function toolsHtml() {
   return `<div class="tools">
+    <a class="card tool t-dinheiro" href="#/dinheiro"><span class="tool-e">🔎</span><b>Siga o dinheiro</b><small>Contas, emendas e contratos da sua cidade</small></a>
     <a class="card tool t-gastos" href="#/gastos"><span class="tool-e">💸</span><b>Gastos dos políticos</b><small>Quem mais gasta a cota do gabinete</small></a>
     <a class="card tool t-checa" href="#/checa"><span class="tool-e">🕵️</span><b>Isso é verdade?</b><small>Cole a mensagem do zap e veja os sinais de boato</small></a>
     <a class="card tool t-diario" href="#/diario"><span class="tool-e">📰</span><b>Diário oficial</b><small>O que a prefeitura publicou, sem juridiquês</small></a>

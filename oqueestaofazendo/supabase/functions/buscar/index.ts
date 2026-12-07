@@ -1,6 +1,6 @@
-// "Isso é verdade?" — pesquisa na internet SEM IA.
-// Busca a frase no Google Notícias (jornais e agências de checagem) e na Agência Lupa.
-// Só acessa esses endereços fixos (não é um proxy aberto). Grátis, sem chave.
+// Pesquisas do site, SEM IA. Grátis, sem chave. Só acessa endereços fixos (não é um proxy aberto).
+//  ?q=frase      → "Isso é verdade?": Google Notícias (jornais e checadores) + Agência Lupa
+//  ?contas=IBGE  → "Siga o dinheiro": contas da prefeitura no Tesouro Nacional (Siconfi)
 //
 // Como publicar (uma vez): Supabase > Edge Functions > Deploy a new function > Via Editor
 //   nome: buscar   ·   cole este arquivo inteiro   ·   Deploy
@@ -60,8 +60,57 @@ async function lupa(q: string): Promise<Item[]> {
   } catch { return []; }
 }
 
+// ---------- Contas da cidade (Siconfi / Tesouro Nacional) ----------
+const SICONFI = 'https://apidatalake.tesouro.gov.br/ords/siconfi/tt/';
+type Linha = { cod_conta: string; conta: string; coluna: string; valor: number };
+async function siconfi(q: string): Promise<Linha[]> {
+  const t = await pega(SICONFI + q, 25000);
+  try { return (JSON.parse(t).items || []) as Linha[]; } catch { return []; }
+}
+async function contas(ibge: string) {
+  const ano = new Date().getFullYear();
+  // Resumo do ano fechado (6º bimestre): receita, despesa e % aplicado em saúde e educação
+  let rreo: Linha[] = [], anoR = 0;
+  for (const a of [ano - 1, ano - 2]) {
+    rreo = await siconfi(`rreo?an_exercicio=${a}&nr_periodo=6&co_tipo_demonstrativo=RREO&no_anexo=${encodeURIComponent('RREO-Anexo 14')}&id_ente=${ibge}`);
+    if (rreo.length) { anoR = a; break; }
+  }
+  const v = (cod: string, col: RegExp) => rreo.find(r => r.cod_conta === cod && col.test(r.coluna))?.valor ?? null;
+  // Gasto por área (função) do mesmo ano, pela Declaração de Contas Anuais
+  let dca: Linha[] = [], anoD = 0;
+  for (const a of [anoR || ano - 1, (anoR || ano - 1) - 1]) {
+    dca = await siconfi(`dca?an_exercicio=${a}&no_anexo=${encodeURIComponent('DCA-Anexo I-E')}&id_ente=${ibge}`);
+    if (dca.length) { anoD = a; break; }
+  }
+  const areas = dca.filter(r => r.coluna === 'Despesas Liquidadas' && /^\d{2} - /.test(r.conta))
+    .map(r => ({ nome: r.conta.replace(/^\d{2} - /, ''), valor: r.valor }))
+    .sort((a, b) => b.valor - a.valor);
+  const totalD = dca.find(r => r.coluna === 'Despesas Liquidadas' && /Despesas Exceto Intra/i.test(r.conta))?.valor ?? null;
+  return {
+    ibge, ano: anoR || null, ano_areas: anoD || null,
+    receita: v('ReceitasRealizadasDemonstrativoSimplificadoBalancoOrcamentario', /Até o Bimestre/),
+    despesa: v('DespesasLiquidadasDemonstrativoSimplificadoBalancoOrcamentario', /Até o Bimestre/),
+    saude: { pct: v('AplicacaoTotalDasDespesasComAcoesEServicosPublicosDeSaude', /% Aplicado/), min: v('AplicacaoTotalDasDespesasComAcoesEServicosPublicosDeSaude', /% Mínimo/) },
+    educacao: { pct: v('MinimoAnualDasReceitasDeImpostosNaManutencaoEDesenvolvimentoDoEnsinoDemonstrativoSimplificado', /% Aplicado/), min: v('MinimoAnualDasReceitasDeImpostosNaManutencaoEDesenvolvimentoDoEnsinoDemonstrativoSimplificado', /% Mínimo/) },
+    fundeb: { pct: v('MinimoAnualDoFUNDEBNaRemuneracaoDoMagisterioComEducacaoInfantilEnsinoFundamentalEMedioDemonstrativoSimplificado', /% Aplicado/), min: v('MinimoAnualDoFUNDEBNaRemuneracaoDoMagisterioComEducacaoInfantilEnsinoFundamentalEMedioDemonstrativoSimplificado', /% Mínimo/) },
+    total_areas: totalD, areas,
+  };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const json0 = (v: unknown, s = 200, idade = 900) => new Response(JSON.stringify(v), {
+    status: s, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${idade}` },
+  });
+  const ibge = new URL(req.url).searchParams.get('contas') || '';
+  if (ibge) {
+    if (!/^\d{7}$/.test(ibge)) return json0({ erro: 'código IBGE inválido' }, 400);
+    const k = 'contas:' + ibge, h = cache.get(k);
+    if (h && Date.now() - h.t < 12 * 3600 * 1000) return json0(h.v, 200, 21600);
+    const v = await contas(ibge);
+    if (v.ano || v.areas.length) cache.set(k, { t: Date.now(), v });
+    return json0(v, 200, v.ano ? 21600 : 600);
+  }
   const q = (new URL(req.url).searchParams.get('q') || '').replace(/[^\p{L}\p{N} .,'"-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
   const json = (v: unknown, s = 200) => new Response(JSON.stringify(v), {
     status: s, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=900' },
