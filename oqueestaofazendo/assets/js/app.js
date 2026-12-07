@@ -3190,7 +3190,7 @@ async function viewDinheiro(seq, uf, ibge) {
     if (!l.length) { el.innerHTML = `<div class="card empty"><div class="big">🤷</div><h3>${esc(cn)} não recebeu emendas Pix</h3><p>Nenhum deputado ou senador mandou emenda Pix para a prefeitura desde 2020 (quando esse tipo de emenda começou).</p></div>${PIX_EXPLICA}`; return; }
     const pol = r.agrupa(x => x.nome_parlamentar_emenda_plano_acao);
     const maxP = pol[0]?.total || 1;
-    const top = [...r.ok].sort((a, b) => pixValor(b) - pixValor(a)).slice(0, 8);
+    const todas = [...l].sort((a, b) => pixImpedido(a) - pixImpedido(b) || pixValor(b) - pixValor(a));
     el.innerHTML = `<div class="stats">
         <div class="card stat stat-fun"><small>💸 Total indicado</small><b>${esc(moneyCurto(r.total))}</b><span>${fmtN(r.ok.length)} emendas desde ${Math.min(...r.ok.map(x => x.ano_plano_acao)) || '—'}</span></div>
         <div class="card stat"><small>🙋 Políticos que mandaram</small><b>${pol.length}</b><span>deputados e senadores</span></div>
@@ -3199,13 +3199,20 @@ async function viewDinheiro(seq, uf, ibge) {
       ${Object.keys(r.porAno).length > 1 ? `<div class="card pad mt"><h3>Por ano</h3>${pixAnos(r.porAno)}</div>` : ''}
       <div class="grid g2 mt">
         <div class="card pad"><h3>Quem mandou</h3><div class="rank" id="pixPol">${pol.slice(0, 12).map((p, i) => `<div class="rank-row"><span class="pos">${i + 1}</span><span class="rank-mid"><b>${esc(p.nome)}</b><small>${p.n} emenda${p.n > 1 ? 's' : ''} · ${esc(anosTxt(p.anos))}</small>${bar(p.total, maxP)}<button class="chip gasto-btn" data-pol="${esc(p.nome)}">🔍 Como foi gasto</button></span><span class="rank-v">${esc(moneyCurto(p.total))}</span></div>`).join('')}</div></div>
-        <div class="card pad"><h3>Maiores emendas e pra quê</h3><div id="pixTop">${top.map(x => `<div class="pix-item" data-id="${x.id_plano_acao}"><div class="row" style="justify-content:space-between"><b>${esc(money(pixValor(x)))}</b><small class="muted">${x.ano_plano_acao}</small></div><small>${esc(x.nome_parlamentar_emenda_plano_acao)}${pixArea(x) ? ` · ${esc(pixArea(x))}` : ''}</small><p class="obj muted"></p></div>`).join('')}</div></div>
+        <div class="card pad"><h3>As emendas e pra quê</h3><div id="pixTop">${todas.map((x, i) => `<div class="pix-item ${pixImpedido(x) ? 'imp' : ''}" data-id="${x.id_plano_acao}" ${i >= 8 ? 'hidden' : ''}><div class="row" style="justify-content:space-between"><b>${esc(money(pixValor(x)))}${pixImpedido(x) ? ' <span class="badge">⛔ impedida</span>' : ''}</b><small class="muted">${x.ano_plano_acao}</small></div><small>${esc(x.nome_parlamentar_emenda_plano_acao)}${pixArea(x) ? ` · ${esc(pixArea(x))}` : ''}</small><p class="obj muted"></p><button class="chip gasto-btn" data-em="${x.id_plano_acao}">🔍 Como foi gasto</button></div>`).join('')}</div>
+          ${todas.length > 8 ? `<button class="btn btn-ghost mt" id="pixTodas">Ver todas as ${todas.length} emendas</button>` : ''}</div>
       </div>${PIX_EXPLICA}
       <p class="fine">Fonte: Transferegov (Ministério da Gestão), transferências especiais. <a target="_blank" rel="noopener" href="https://especiais.transferegov.sistema.gov.br/transferencia-especial/consulta">Consultar no site oficial ${ICON.ext}</a></p>`;
     $('#pixPol').onclick = e => { const b = e.target.closest('[data-pol]'); if (b) abrirComoGastou({ politico: b.dataset.pol, cidade: cn, uf, ibge, rows: l.filter(x => x.nome_parlamentar_emenda_plano_acao === b.dataset.pol) }); };
-    const obj = await pixObjetos(top.map(x => x.id_plano_acao));
-    if (stale(seq)) return;
-    $$('#pixTop .pix-item').forEach(d => { const t = obj[d.dataset.id]; if (t) $('.obj', d).textContent = '🎯 ' + (t.length > 160 ? t.slice(0, 157) + '…' : t); });
+    $('#pixTop').onclick = e => { const b = e.target.closest('[data-em]'); if (!b) return; const x = l.find(y => String(y.id_plano_acao) === b.dataset.em); if (x) abrirComoGastou({ politico: x.nome_parlamentar_emenda_plano_acao, cidade: cn, uf, ibge, rows: [x] }); };
+    const poeObjetos = async lista => {
+      const obj = {}; for (let i = 0; i < lista.length; i += 40) Object.assign(obj, await pixObjetos(lista.slice(i, i + 40).map(x => x.id_plano_acao)));
+      if (stale(seq)) return;
+      $$('#pixTop .pix-item').forEach(d => { const t = obj[d.dataset.id]; if (t) $('.obj', d).textContent = '🎯 ' + (t.length > 160 ? t.slice(0, 157) + '…' : t); });
+    };
+    const mais = $('#pixTodas');
+    if (mais) mais.onclick = () => { $$('#pixTop .pix-item[hidden]').forEach(d => d.hidden = false); mais.remove(); poeObjetos(todas.slice(8)); };
+    await poeObjetos(todas.slice(0, 8));
   }).catch(() => { if (!stale(seq)) $('#dPix').innerHTML = errorBox(); });
 
   // ---- 3) Contratos (PNCP) ----
