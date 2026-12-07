@@ -1140,9 +1140,7 @@ const routes = [
   [/^#\/sobre$/, viewSobre],
   [/^#\/pautas$/, viewPautas],
   [/^#\/pauta\/([0-9a-f-]{36})$/, viewPauta],
-  [/^#\/cobre(?:\/([A-Z]{2}))?(?:\/(\d{7}))?$/, viewCobre],
-  [/^#\/cobrar$/, viewNovaCobranca],
-  [/^#\/cobranca\/([0-9a-f-]{36})$/, viewCobranca],
+  [/^#\/(?:cobre|cobrar|cobranca)\b/, viewCobreRetirado],
   [/^#\/verificacao(?:\/(senado|camara|local)\/([\w-]+))?$/, viewVerificacao],
   [/^#\/gastos(?:\/([A-Z]{2}))?$/, viewGastos],
   [/^#\/checa$/, viewChecaHome],
@@ -1334,7 +1332,6 @@ async function viewState(seq, uf, tab = 'senado', munId) {
   const res = $('#cityRes');
   res.innerHTML = `<div class="sec-h"><div><h2>🏛️ Prefeitura de ${esc(cn)}</h2><p>Eleitos em 2024 · mandato 2025–2028</p></div>
       <button class="chip" id="shareCity">${ICON.share} Compartilhar</button></div>
-    <a class="cob-banner card" href="#/cobre/${uf}/${munId}" style="text-decoration:none"><div><h2>📣 Cobre a prefeitura de ${esc(cn)}</h2><p>Veja as cobranças da cidade, a nota da prefeitura e faça a sua com foto.</p></div><span class="btn btn-yellow">Ver cobranças →</span></a>
     <a class="card pad diario-link" href="#/diario/${uf}/${munId}"><span class="tool-e">📰</span><span><b>O que a prefeitura publicou no Diário Oficial</b><small>Compras, contratos, obras e leis, explicados sem juridiquês</small></span><span class="chip">Abrir →</span></a>
     <div id="pref"></div>
     <div class="sec-h mt"><div><h2>🪑 Câmara Municipal</h2><p>Vereadores eleitos em 2024</p></div></div>
@@ -1718,8 +1715,8 @@ async function viewAdmin(seq, tab = 'destaques') {
   if (stale(seq)) return;
   if (!ok) { app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🛡️</div><h3>Área da moderação</h3><p>Sua conta não tem acesso. Peça para um administrador te adicionar.</p></div></div>`; return; }
   app.innerHTML = `<div class="wrap"><nav class="crumbs"><a href="#/">Início</a> / <span>Moderação</span></nav>
-    <div class="sec-h"><div><h2>🛡️ Moderação</h2><p>Pautas, cobranças, perfis oficiais, promessas, denúncias e pedidos.</p></div></div>
-    <div class="tabs">${[['destaques', '🔥 Destaques'], ['pautas', '📰 Pautas'], ['cobrancas', '📣 Cobranças'], ['verificacoes', '🏛️ Perfis oficiais'], ['contatos', '✉️ E-mails das prefeituras'], ['promessas', '📜 Promessas'], ['denuncias', '🚩 Denúncias'], ['ocorrencias', '⚖️ Ocorrências'], ['pedidos', '✉️ Pedidos']].map(([k, v]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/admin/${k}">${v}<span class="n" data-an="${k}"></span></a>`).join('')}</div>
+    <div class="sec-h"><div><h2>🛡️ Moderação</h2><p>Pautas, perfis oficiais, promessas, denúncias e pedidos.</p></div></div>
+    <div class="tabs">${[['destaques', '🔥 Destaques'], ['pautas', '📰 Pautas'], ['verificacoes', '🏛️ Perfis oficiais'], ['promessas', '📜 Promessas'], ['denuncias', '🚩 Denúncias'], ['ocorrencias', '⚖️ Ocorrências'], ['pedidos', '✉️ Pedidos']].map(([k, v]) => `<a class="tab ${k === tab ? 'on' : ''}" href="#/admin/${k}">${v}<span class="n" data-an="${k}"></span></a>`).join('')}</div>
     <div id="aPane"><div class="sk" style="height:200px;border-radius:18px"></div></div></div>`;
   const pane = $('#aPane');
   Promise.all([
@@ -2422,7 +2419,7 @@ async function viewVerificacao(seq, casaPre, idPre) {
   setTitle('Perfil oficial');
   if (!session) {
     app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">🏛️</div><h3>Você é político(a) ou trabalha numa prefeitura?</h3>
-      <p>Crie uma conta e peça o selo de perfil oficial: você responde eleitores, fixa comentários e responde cobranças com transparência.</p><button class="btn btn-dark" id="vLogin">Entrar ou criar conta</button></div></div>`;
+      <p>Crie uma conta e peça o selo de perfil oficial: você responde eleitores e fixa comentários com transparência.</p><button class="btn btn-dark" id="vLogin">Entrar ou criar conta</button></div></div>`;
     $('#vLogin').onclick = () => openAuth('Crie a conta que vai representar o perfil oficial.');
     const again = () => { if (session && location.hash.startsWith('#/verificacao')) router(); };
     authListeners.add(again); onLeave(() => authListeners.delete(again));
@@ -2435,9 +2432,9 @@ async function viewVerificacao(seq, casaPre, idPre) {
   app.innerHTML = `<div class="wrap legal">
     <nav class="crumbs"><a href="#/">Início</a> / <span>Perfil oficial</span></nav>
     <h1>🏛️ Perfil oficial</h1>
-    <p class="lead">Político(a) ou prefeitura com selo <span class="badge oficial">✔ Verificado</span> conversa com o eleitor às claras: responde comentários, <b>fixa</b> até 3 comentários na própria página e dá <b>resposta oficial</b> às cobranças da cidade. Tudo público.</p>
+    <p class="lead">Político(a) ou prefeitura com selo <span class="badge oficial">✔ Verificado</span> conversa com o eleitor às claras: responde comentários e <b>fixa</b> até 3 comentários na própria página. Tudo público.</p>
     ${m ? `<div class="card pad"><div class="row"><span class="badge ${stTxt[1]}">${stTxt[0]}</span><b>${esc(m.nome)}</b><span class="muted">${esc(m.cargo)}</span></div><p>${stTxt[2]}</p>
-        ${m.status === 'aprovado' ? `<a class="btn btn-dark" href="${m.casa === 'prefeitura' ? `#/cobre/${m.uf}/${m.parl_id}` : `#/p/${m.casa}/${m.parl_id}`}">Ir para minha página</a>` : `<button class="btn btn-ghost" id="vDel">Apagar pedido</button>`}</div>`
+        ${m.status === 'aprovado' ? `<a class="btn btn-dark" href="${m.casa === 'prefeitura' ? `#/uf/${m.uf}/cidade/${m.parl_id}` : `#/p/${m.casa}/${m.parl_id}`}">Ir para minha página</a>` : `<button class="btn btn-ghost" id="vDel">Apagar pedido</button>`}</div>`
     : `<form class="card pad" id="vForm">
       <div class="adm-grid">
         <label>Quem você representa?<select class="input" id="vTipo">
@@ -3005,18 +3002,21 @@ async function adminContatos(seq, pane) {
   $$('[data-del]', pane).forEach(b => b.onclick = async () => { await sb.from('contatos_oficiais').delete().eq('id', b.closest('.adm').dataset.id); router(); });
 }
 
-/* ---------- Home: pautas e cobranças ---------- */
+/* ---------- "Cobre a prefeitura" foi retirado do site (o código fica guardado, sem rota) ---------- */
+function viewCobreRetirado() {
+  setTitle('Página retirada');
+  app.innerHTML = `<div class="wrap section"><div class="card empty"><div class="big">📭</div><h3>Essa função foi retirada do site</h3>
+    <p>O “Cobre a prefeitura” não está mais disponível. Você ainda pode ver o que a prefeitura publica no Diário Oficial e quem governa a sua cidade.</p>
+    <div class="row" style="justify-content:center"><a class="btn btn-yellow" href="#/diario">📰 Diário oficial da cidade</a><a class="btn btn-ghost" href="#/">Voltar ao início</a></div></div></div>`;
+}
+
+/* ---------- Home: pautas ---------- */
 async function homeExtras(seq) {
   const el = $('#homeExtra'); if (!el || !sb) return;
-  const [{ data: ps }, { data: cs }] = await Promise.all([
-    withTimeout(sb.from('pautas').select('*').eq('ativo', true).eq('destaque', true).not('status', 'in', `(${FINAL_PAUTA.join(',')})`).order('atualizado_em', { ascending: false }).limit(4), 6000).catch(() => ({})),
-    withTimeout(sb.from('cobrancas').select('id,titulo,categoria,status,fotos,bairro,municipio_nome,uf,apoios,created_at').eq('oculta', false).order('created_at', { ascending: false }).limit(4), 6000).catch(() => ({}))
-  ]);
+  const { data: ps } = await withTimeout(sb.from('pautas').select('*').eq('ativo', true).eq('destaque', true).not('status', 'in', `(${FINAL_PAUTA.join(',')})`).order('atualizado_em', { ascending: false }).limit(4), 6000).catch(() => ({}));
   if (stale(seq)) return;
   el.innerHTML = `${toolsHtml()}${ps?.length ? `<div class="sec-h"><div><h2>📰 Em pauta agora</h2><p>O que está nas notícias e ainda não foi decidido.</p></div><a class="chip" href="#/pautas">Ver tudo →</a></div>
-      <div class="hscroll">${ps.map(pautaCard).join('')}</div>` : ''}
-    <div class="cob-banner card"><div><h2>📣 Cobre a prefeitura</h2><p>Buraco, lixo, poste apagado? Tire foto, publique e a cobrança vai para o e-mail oficial da prefeitura.</p></div><a class="btn btn-yellow btn-big" href="#/cobrar">📸 Fazer uma cobrança</a></div>
-    ${cs?.length ? `<div class="sec-h"><div><h2>Cobranças recentes</h2></div><a class="chip" href="#/cobre">Ver todas →</a></div><div class="hscroll">${cs.map(cobCard).join('')}</div>` : ''}`;
+      <div class="hscroll">${ps.map(pautaCard).join('')}</div>` : ''}`;
   fillCommentCounts(el);
 }
 
@@ -3422,7 +3422,7 @@ async function viewDiario(seq, uf, ibge) {
   if (!erro && (!d || velho)) pedir();
   const topo = `<nav class="crumbs"><a href="#/">Início</a> / <a href="#/diario">Diário oficial</a> / <span>${esc(cn)}</span></nav>
     <div class="pagehero ph-diario"><span class="eyebrow">📰 Diário oficial · ${esc(uf)}</span><h1>O que a prefeitura de ${esc(cn)} publicou</h1>
-      <div class="row" style="margin-top:12px"><a class="chip" href="#/uf/${uf}/cidade/${ibge}">🏛️ Prefeito e vereadores</a><a class="chip" href="#/cobre/${uf}/${ibge}">📣 Cobranças da cidade</a><button class="chip" id="dShare">${ICON.share} Compartilhar</button></div></div>`;
+      <div class="row" style="margin-top:12px"><a class="chip" href="#/uf/${uf}/cidade/${ibge}">🏛️ Prefeito e vereadores</a><button class="chip" id="dShare">${ICON.share} Compartilhar</button></div></div>`;
   let corpo;
   if (erro) corpo = semTabela(erro) ? emBreve('📰', 'Essa função está sendo ligada. Volte daqui a pouco.') : errorBox();
   else if (!d) corpo = `<div class="card empty"><div class="big">⏳</div><h3>Nosso robô está lendo o diário oficial de ${esc(cn)}</h3><p>Isso leva uns 5 a 10 minutos. Esta página se atualiza sozinha.</p></div>`;
@@ -3992,7 +3992,7 @@ function mountTabbar() {
   nav.innerHTML = `
     <a href="#/" data-tab="home">${ic('M12 3 2 11h3v9h6v-6h2v6h6v-9h3L12 3Z')}<span>Início</span></a>
     <a href="#/pautas" data-tab="pautas">${ic('M4 4h13v2H4V4Zm0 4h16v2H4V8Zm0 4h16v2H4v-2Zm0 4h10v2H4v-2ZM19 3h2v4h-2V3Z')}<span>Em pauta</span></a>
-    <a href="#/cobrar" data-tab="cobrar" class="tab-big"><b>${ic('M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm8-3h-3.2L15 3H9L7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm-8 13a5 5 0 1 1 0-10 5 5 0 0 1 0 10Z')}</b><span>Cobrar</span></a>
+    <a href="#/checa" data-tab="checa" class="tab-big"><b>${ic('M10 2a8 8 0 0 1 6.32 12.9l5.39 5.4-1.42 1.4-5.39-5.38A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z')}</b><span>É verdade?</span></a>
     <a href="#/votacoes" data-tab="votacoes">${ic('M18 13h-.68l-2 2h1.91L19 17H5l1.78-2h2.05l-2-2H6l-3 3v4c0 1.1.89 2 1.99 2H19a2 2 0 0 0 2-2v-4l-3-3Zm-1-5.05-4.95 4.95-3.54-3.54 4.95-4.95L17 7.95Zm-4.24-5.66L6.39 8.66a1 1 0 0 0 0 1.41l4.95 4.95a1 1 0 0 0 1.41 0l6.36-6.36a1 1 0 0 0 0-1.41L14.16 2.3a1 1 0 0 0-1.4-.01Z')}<span>Votações</span></a>
     <a href="#/perfil" data-tab="perfil">${ic('M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-5 0-9 2.5-9 5.5V22h18v-2.5c0-3-4-5.5-9-5.5Z')}<span>Perfil</span></a>`;
   document.body.appendChild(nav);
@@ -4000,7 +4000,7 @@ function mountTabbar() {
   const sync = () => {
     const h = location.hash || '#/';
     const t = h === '#/' || h === '#' ? 'home' : h.startsWith('#/votacoes') || h.startsWith('#/v/') ? 'votacoes' : /^#\/(pautas?)/.test(h) ? 'pautas'
-      : /^#\/(cobr)/.test(h) ? 'cobrar' : h.startsWith('#/perfil') ? 'perfil' : '';
+      : h.startsWith('#/checa') ? 'checa' : h.startsWith('#/perfil') ? 'perfil' : '';
     $$('[data-tab]', nav).forEach(a => a.classList.toggle('on', a.dataset.tab === t));
   };
   window.addEventListener('hashchange', sync); sync();
