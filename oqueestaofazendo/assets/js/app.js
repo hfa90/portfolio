@@ -1358,7 +1358,7 @@ async function viewParl(seq, casa, id) {
     : ['GOVERNADOR', 'VICE-GOVERNADOR'].includes(p.cargoTSE) ? 'governo'
     : ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL'].includes(p.cargoTSE) ? 'estadual' : 'cidade';
   const estadual = ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL'].includes(p.cargoTSE);
-  const tabs = [['props', casa === 'local' ? 'Atuação' : 'Projetos e propostas'], ...(casa !== 'local' || estadual ? [['votos', '🗳️ Como votou']] : []), ...(casa !== 'local' ? [['gastos', 'Gastos (cota)'], ['pix', '💸 Emendas Pix']] : []), ...(casa === 'local' && p.municipioId && ['PREFEITO', 'VICE-PREFEITO', 'VEREADOR'].includes(p.cargoTSE) ? [['dinheiro', '💸 Dinheiro da cidade']] : [])];
+  const tabs = [['props', casa === 'local' ? 'Atuação' : 'Projetos e propostas'], ...(casa !== 'local' || estadual ? [['votos', '🗳️ Como votou']] : []), ...(estadual ? [['emest', '💸 Emendas']] : []), ...(casa !== 'local' ? [['gastos', 'Gastos (cota)'], ['pix', '💸 Emendas Pix']] : []), ...(casa === 'local' && p.municipioId && ['PREFEITO', 'VICE-PREFEITO', 'VEREADOR'].includes(p.cargoTSE) ? [['dinheiro', '💸 Dinheiro da cidade']] : [])];
   app.innerHTML = `<div class="wrap">
     <nav class="crumbs"><a href="#/">Início</a> / ${u ? `<a href="#/uf/${p.uf}/${backTab}">${esc(u.nome)}</a> / ` : ''}${p.municipio && p.municipioId ? `<a href="#/uf/${p.uf}/cidade/${p.municipioId}">${esc(p.municipio)}</a> / ` : ''}<span>${esc(p.nome)}</span></nav>
     <div class="card profile">
@@ -1480,7 +1480,7 @@ async function viewParl(seq, casa, id) {
       gastoRank(el, 'camara', id, yr);
     } catch { if (!stale(seq)) el.innerHTML = errorBox(); }
   };
-  $$('.tabs [data-t]').forEach(b => b.onclick = () => { $$('.tabs [data-t]').forEach(x => x.classList.toggle('on', x === b)); b.dataset.t === 'gastos' ? showGastos() : b.dataset.t === 'pix' ? mountPixParl($('#ptab'), p, seq) : b.dataset.t === 'dinheiro' ? mountDinheiroLocal($('#ptab'), p, seq) : b.dataset.t === 'votos' ? showVotos($('#ptab'), p, seq) : showProps(); });
+  $$('.tabs [data-t]').forEach(b => b.onclick = () => { $$('.tabs [data-t]').forEach(x => x.classList.toggle('on', x === b)); b.dataset.t === 'gastos' ? showGastos() : b.dataset.t === 'pix' ? mountPixParl($('#ptab'), p, seq) : b.dataset.t === 'dinheiro' ? mountDinheiroLocal($('#ptab'), p, seq) : b.dataset.t === 'emest' ? mountEmendasEstaduais($('#ptab'), p, seq) : b.dataset.t === 'votos' ? showVotos($('#ptab'), p, seq) : showProps(); });
   showProps();
 }
 
@@ -3391,6 +3391,100 @@ async function mountPixParl(el, p, seq) {
         $('.row', row).insertAdjacentHTML('beforeend', `<a class="chip" href="#/dinheiro/${cuf}/${m.id}">💸 Dinheiro da cidade</a>`);
       });
     }
+  } catch { if (!stale(seq)) el.innerHTML = errorBox(); }
+}
+
+// ---------- Emendas dos deputados estaduais (só estados que publicam dados abertos) ----------
+// Os arquivos são gerados toda semana pelo scripts/gerar_emendas_estaduais.py a partir dos portais oficiais.
+const EMEST = {
+  MG: { fonte: 'Portal de Dados Abertos de Minas Gerais (emendas estaduais e execução)', url: 'https://dados.mg.gov.br/dataset/portal_emendas_estaduais' },
+  ES: { fonte: 'Portal de Dados Abertos do Espírito Santo (emendas parlamentares do Estado)', url: 'https://dados.es.gov.br/dataset/portal-da-transparencia-emendas-parlamentares-do-estado' },
+  PE: { fonte: 'Portal de Dados Abertos de Pernambuco (emendas parlamentares estaduais)', url: 'https://dados.pe.gov.br/dataset/emendasparlamentaresestaduais', nota: 'Pernambuco só informa o nome do deputado nas emendas do ano atual.' }
+};
+const ABREV_NOME = { dr: 'doutor', dra: 'doutora', del: 'delegado', dela: 'delegada', cel: 'coronel', prof: 'professor', profa: 'professora', sgt: 'sargento', cap: 'capitao', ten: 'tenente', pr: 'pastor' };
+const tokensNome = s => norm(s).replace(/\(.*?\)/g, ' ').replace(/^dep\.?\s+/, '').split(/[^a-z0-9]+/).filter(w => w && !['de', 'da', 'do', 'dos', 'das', 'e'].includes(w)).map(w => ABREV_NOME[w] || w);
+function acharAutorEmenda(autores, p) {
+  const lista = Object.values(autores);
+  const igual = (a, b) => a.length === b.length && a.every((w, i) => w === b[i]);
+  const contem = (grande, peq) => peq.length && peq.every(w => grande.includes(w));
+  const n = tokensNome(p.nome), f = tokensNome(p.nomeCompleto || '');
+  const unico = l => l.length === 1 ? l[0] : null;
+  return unico(lista.filter(a => igual(tokensNome(a.nome), n)))
+    || unico(lista.filter(a => f.length && igual(tokensNome(a.nome), f)))
+    || unico(lista.filter(a => contem(f, tokensNome(a.nome))))
+    || unico(lista.filter(a => n.length && contem(tokensNome(a.nome), n)))
+    || unico(lista.filter(a => tokensNome(a.nome).length > 1 && contem(n, tokensNome(a.nome))));
+}
+const PUBLICO_RE = /^(MUNICIPIO|MUNICÍPIO|PREFEITURA|PM |FUNDO|FMS|CX\.? ?ESC|CAIXA ESC|ESTADO D|SECRETARIA|CONSORCIO|CONSÓRCIO)/i;
+const emestStatus = e => e.p > 0 && e.p >= (e.e || e.v) * 0.99 ? ['✅', 'Pago'] : e.p > 0 ? ['💸', 'Pago em parte'] : e.e > 0 ? ['🏦', 'Reservado (empenhado)'] : ['📝', 'Só indicado'];
+function abrirComoGastouEstadual(e, p, uf, ibge) {
+  const [ico, st] = emestStatus(e);
+  const base = Math.max(e.v, e.e, e.p, 1);
+  const linha = (rot, v) => `<div class="gasto-meta"><span>${rot}</span><b>${esc(money(v))}</b></div>${bar(v, base)}`;
+  const praPrefeitura = e.cr.some(c => /^(MUNICIPIO|MUNICÍPIO|PREFEITURA|PM |FUNDO MUNICIPAL|FMS)/i.test(c.n)) || /munic/i.test(e.bt);
+  openModal(`<div class="sheet-h"><h3>🔍 Como foi gasto</h3><button class="x" aria-label="Fechar">×</button></div>
+    <div class="sheet-b gasto-b">
+      <p class="gasto-topo"><b>${esc(p.nome)}</b> → <b>${esc(e.c || 'Estado')}</b> ${esc(uf)}<br><span class="bigmoney" style="font-size:30px">${esc(money(e.v || e.e))}</span> <small class="muted">emenda ${esc(e.id)} · ${e.a}</small></p>
+      <div class="gasto-em">
+        ${e.o ? `<p><b>🎯 Pra quê:</b> ${esc(frase(e.o))}</p>` : ''}
+        ${e.b ? `<p><b>🏛️ Quem ia receber:</b> ${esc(e.b)}${e.bt ? ` <small class="muted">(${esc(e.bt.toLowerCase())})</small>` : ''}</p>` : ''}
+        <div class="row gasto-sit"><span class="badge">${ico} ${st}</span>${e.ar ? `<span class="badge">${esc(e.ar)}</span>` : ''}${e.t ? `<span class="badge">${esc(frase(e.t))}</span>` : ''}${e.st && e.st.toLowerCase() !== st.toLowerCase() ? `<span class="badge">📋 Situação: ${esc(e.st.toLowerCase())}</span>` : ''}</div>
+      </div>
+      <h4 class="mt">💰 O caminho do dinheiro</h4>
+      <div class="gasto-em">${linha('📝 Indicado pelo deputado', e.v)}${linha('🏦 Reservado pelo governo (empenhado)', e.e)}${linha('✅ Pago de verdade', e.p)}</div>
+      <h4 class="mt">🏢 Quem recebeu o dinheiro</h4>
+      ${e.cr.length ? `${e.cc > 1 ? `<div class="alert" style="margin-bottom:10px">⚠️ Esse pagamento foi feito num instrumento que junta <b>${e.cc} emendas</b>. Os valores abaixo são do conjunto, não só desta.</div>` : ''}
+        ${e.cr.map(c => `<div class="gasto-empresa"><summary style="cursor:default"><span><b>${PUBLICO_RE.test(c.n) ? '🏛️' : '🏢'} ${esc(c.n)}</b><small>${c.d ? `CNPJ ${esc(c.d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'))} · ` : ''}reservado ${esc(moneyCurto(c.e))}</small></span><b>${esc(moneyCurto(c.p))} <small class="muted" style="display:block;font-weight:400">pago</small></b></summary></div>`).join('')}`
+        : `<p class="muted">O governo do estado ainda não registrou pagamento ligado a essa emenda.</p>`}
+      ${praPrefeitura && ibge ? `<div class="alert mt">🏛️ Quando o dinheiro vai para a <b>prefeitura</b>, é ela quem contrata as empresas. <a href="#/dinheiro/${uf}/${ibge}" onclick="document.querySelector('.sheet .x')?.click()">Ver os contratos da prefeitura de ${esc(e.c)} →</a></div>` : ''}
+      <p class="fine">Fonte: ${esc(EMEST[uf].fonte)}. <a target="_blank" rel="noopener" href="${esc(EMEST[uf].url)}">Conferir no site oficial ${ICON.ext}</a> Mostrar um pagamento não quer dizer que haja algo errado.</p>
+    </div>`, 'sheet-gasto');
+}
+async function mountEmendasEstaduais(el, p, seq) {
+  const uf = p.uf, cfg = EMEST[uf], nomeUF = UF[uf]?.nome || uf;
+  if (!cfg) {
+    el.innerHTML = `<div class="card empty"><div class="big">💸</div><h3>Ainda não temos as emendas de ${esc(nomeUF)}</h3>
+      <p>Não achamos as emendas dos deputados estaduais de ${esc(nomeUF)} em dados abertos que a gente consiga ler automaticamente. Por enquanto mostramos <b>Minas Gerais, Espírito Santo e Pernambuco</b>, que publicam quem indicou, pra onde foi e quem recebeu.</p>
+      <p>Você pode procurar no Portal da Transparência do estado e cobrar que publiquem em dados abertos.</p>
+      <a class="btn btn-ghost" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(`emendas parlamentares estaduais ${nomeUF} portal da transparência`)}">Procurar o portal de ${esc(nomeUF)} ${ICON.ext}</a></div>`;
+    return;
+  }
+  el.innerHTML = `<div class="sk" style="height:260px;border-radius:18px"></div>`;
+  try {
+    const ix = await getJSON(`dados/emendas/${uf}/index.json`, 21600);
+    if (stale(seq)) return;
+    const aut = acharAutorEmenda(ix.autores, p);
+    if (!aut) { el.innerHTML = `<div class="card empty"><div class="big">💸</div><h3>Nenhuma emenda encontrada</h3><p>Não achamos emendas indicadas por ${esc(p.nome)} nos dados de ${esc(nomeUF)} (${esc(ix.anos.join(', '))}). Quem acabou de ser eleito só começa a indicar emendas depois da posse.</p><a class="chip" target="_blank" rel="noopener" href="${esc(cfg.url)}">Ver a fonte oficial ${ICON.ext}</a></div>`; return; }
+    const d = await getJSON(`dados/emendas/${uf}/${aut.arq}.json`, 21600);
+    if (stale(seq)) return;
+    const l = d.emendas;
+    const total = l.reduce((s, e) => s + (e.v || e.e), 0), pago = l.reduce((s, e) => s + e.p, 0);
+    const porAno = {}; l.forEach(e => porAno[e.a] = (porAno[e.a] || 0) + (e.v || e.e));
+    const muns = await municipios(uf).catch(() => []);
+    const ibgeDe = e => { const c = String(e.ibge || ''); if (c.length >= 6) { const m = muns.find(x => String(x.id).startsWith(c.slice(0, 6))); if (m) return m.id; } const m = muns.find(x => semAcento(x.nome) === semAcento(e.c || '')); return m?.id || null; };
+    const cidade = e => { const id = ibgeDe(e); return (id && muns.find(x => x.id === id)?.nome) || e.c || 'Estado (sem cidade)'; };
+    let filtro = '', mostrar = 20;
+    const lista = () => { const q = semAcento(filtro); return q ? l.filter(e => semAcento(`${cidade(e)} ${e.o} ${e.b} ${e.ar}`).includes(q)) : l; };
+    const item = (e, i) => { const [ico, st] = emestStatus(e);
+      return `<div class="pix-item"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px"><b>${esc(cidade(e))} <small class="muted" style="display:inline">${e.a}</small></b><span class="rank-v">${esc(moneyCurto(e.v || e.e))}</span></div>
+        <small>${esc(frase(e.o || e.b || '').slice(0, 170))}${(e.o || '').length > 170 ? '…' : ''}</small>
+        <span class="row" style="gap:6px;margin-top:8px"><span class="badge">${ico} ${st}${e.p > 0 && st !== 'Pago' ? ` ${esc(moneyCurto(e.p))}` : ''}</span><button class="chip gasto-btn" data-e="${i}">🔍 Como foi gasto</button></span></div>`; };
+    const desenha = () => { const f = lista();
+      $('#emLista', el).innerHTML = f.length ? f.slice(0, mostrar).map(e => item(e, l.indexOf(e))).join('') + (f.length > mostrar ? `<button class="btn btn-ghost mt" id="emMais">Ver mais (${f.length - mostrar})</button>` : '') : '<p class="muted">Nada com essa palavra.</p>';
+      const b = $('#emMais', el); if (b) b.onclick = () => { mostrar += 30; desenha(); }; };
+    el.innerHTML = `<div class="card pad">
+      <small class="muted">Emendas indicadas por ${esc(p.nome)} no orçamento do estado (${esc(nomeUF)})</small>
+      <div class="bigmoney">${esc(money(total))}</div>
+      <p class="muted" style="margin:0 0 10px;font-size:14px">${fmtN(l.length)} emendas · ✅ ${esc(moneyCurto(pago))} já pagos (${pctN(pago, total)}%)</p>
+      ${Object.keys(porAno).length > 1 ? pixAnos(porAno) : ''}
+      <h3 class="mt">As emendas</h3><p class="muted" style="margin:-4px 0 8px;font-size:14px">Toque em <b>🔍 Como foi gasto</b> pra ver quanto foi pago e quem recebeu o dinheiro.</p>
+      <input class="input" id="emQ" placeholder="Filtrar por cidade ou assunto: saúde, ambulância, Uberlândia…" style="padding:9px 12px;margin-bottom:6px">
+      <div id="emLista"></div>
+      ${cfg.nota ? `<p class="fine">ℹ️ ${esc(cfg.nota)}</p>` : ''}
+      <p class="fine">Fonte: ${esc(cfg.fonte)}, atualizado em ${esc(fmtDate(ix.atualizado))}. O valor é o indicado pelo deputado. <a target="_blank" rel="noopener" href="${esc(cfg.url)}">Conferir ${ICON.ext}</a></p></div>`;
+    desenha();
+    let t; $('#emQ', el).oninput = e => { clearTimeout(t); t = setTimeout(() => { filtro = e.target.value.trim(); mostrar = 20; desenha(); }, 200); };
+    $('#emLista', el).onclick = e => { const b = e.target.closest('[data-e]'); if (!b) return; const em = l[+b.dataset.e]; abrirComoGastouEstadual(em, p, uf, ibgeDe(em)); };
   } catch { if (!stale(seq)) el.innerHTML = errorBox(); }
 }
 

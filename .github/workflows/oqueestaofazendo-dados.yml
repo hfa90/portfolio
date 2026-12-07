@@ -13,12 +13,13 @@ on:
     - cron: '15 9 * * *'     # votações e gastos (06:15 de Brasília)
     - cron: '0 8 * * 0'      # TSE (domingo)
     - cron: '0 11 * * 1'     # resumo semanal (segunda, 08:00 de Brasília)
+    - cron: '30 7 * * 3'     # emendas dos deputados estaduais MG/ES/PE (quarta)
   workflow_dispatch:
     inputs:
       tarefa:
         description: 'O que rodar'
         type: choice
-        options: [previas, resumos, diario, gastos, tse, resumo]
+        options: [previas, resumos, diario, gastos, tse, resumo, emendas]
         default: previas
       meses:
         description: 'Só para "diario": refazer estes meses (ex.: 2025-10,2026-09). Vazio = normal'
@@ -115,6 +116,27 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: python oqueestaofazendo/scripts/importar_tse.py
+
+  emendas:
+    if: github.event.schedule == '30 7 * * 3' || inputs.tarefa == 'emendas'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python oqueestaofazendo/scripts/gerar_emendas_estaduais.py oqueestaofazendo/dados/emendas
+      - name: Publicar emendas atualizadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A oqueestaofazendo/dados/emendas
+          if git diff --cached --quiet; then echo "Nada mudou."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "oqueestaofazendo: emendas dos deputados estaduais"
+          git pull --rebase && git push
+          gh workflow run deploy.yml --ref main
 
   resumo:
     if: github.event.schedule == '0 11 * * 1' || inputs.tarefa == 'resumo'
