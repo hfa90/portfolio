@@ -1,6 +1,6 @@
 // Service worker: deixa o site instalável e abre a "casca" mesmo com internet ruim.
 // Dados (APIs e Supabase) sempre vêm da rede; só arquivos do próprio site ficam em cache.
-const CACHE = 'oqef-v16';
+const CACHE = 'oqef-v17';
 const SHELL = ['./', 'index.html', 'assets/css/style.css', 'assets/js/app.js', 'assets/js/config.js', 'assets/img/icon.svg', 'assets/img/logo.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
