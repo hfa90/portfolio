@@ -3185,7 +3185,7 @@ const SINAIS_BOATO = [
 ];
 const RE_PROJ = /\b(PLP|PL|PEC|MPV?|PDL|PLV|PLN)\s*(?:n[º°o.]*\s*)?([\d.]{1,6})(?:\s*\/\s*|\s+de\s+)?((?:19|20)?\d{2})?\b/gi;
 const RE_LEI_CIT = /\blei(?: complementar)?\s*(?:federal\s*)?(?:n[º°o.]*\s*)?([\d]{1,2}\.?\d{3})(?:\s*\/\s*|\s*,?\s*de\s+[^,.;]{0,30}?)?((?:19|20)\d{2})?\b/gi;
-const STOP_CHECA = new Set('a o os as um uma de da do das dos e é que em no na nos nas para pra por com sem se sua seu suas seus ao aos à às mais muito isso esse essa este esta foi vai ser ter tem já não nao sim todo todos toda todas como quando onde quem qual eles elas ele ela gente agora hoje vocês você voce vcs vc pq porque também tambem mas ou só so até ate pelo pela pelos pelas lhe meu minha nosso nossa vao vão ter vai urgente atencao atenção alerta aprovaram aprovado aprovada repasse repassem compartilhe apaguem antes midia mídia mostra ninguem falando absurdo verdade mentira acorda brasil agora amanha amanhã'.split(' '));
+const STOP_CHECA = new Set('a o os as um uma de da do das dos e é que em no na nos nas para pra por com sem se sua seu suas seus ao aos à às mais muito isso esse essa este esta foi vai ser ter tem já não nao sim todo todos toda todas como quando onde quem qual eles elas ele ela gente agora hoje vocês você voce vcs vc pq porque também tambem mas ou só so até ate pelo pela pelos pelas lhe meu minha nosso nossa vao vão ter vai urgente atencao atenção alerta aprovaram aprovado aprovada repasse repassem compartilhe apaguem antes midia mídia mostra ninguem falando absurdo verdade mentira acorda brasil agora amanha amanhã pessoas pessoa gente amigo amiga amigos contou contaram disse disseram falou falaram trabalha trabalhava sabia sabiam vejam veja olha olhem sobre coisa coisas partir dessa desse disso nisso aqui ali tudo nada nunca sempre ainda depois quer querem pode podem deve devem estão esta está estao estava fazer feito fez vez vezes ano anos dia dias'.split(' '));
 // Palavras mais importantes da frase: nomes próprios e números primeiro, depois as palavras mais longas
 function termosBusca(t) {
   const ws = String(t).replace(/https?:\/\/\S+/g, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
@@ -3193,9 +3193,11 @@ function termosBusca(t) {
   ws.forEach((w, i) => {
     const n = norm(w);
     if (n.length < 3 || STOP_CHECA.has(n)) return;
-    let p = Math.min(n.length, 10) / 10;
+    // quem vem primeiro costuma ser o assunto; nomes próprios e números pesam mais; verbos pesam menos
+    let p = 1 - (i / ws.length) * .6 + (n.length >= 4 ? .3 : 0);
     if (i > 0 && /^\p{Lu}\p{Ll}/u.test(w)) p += 1;
     if (/\d/.test(n)) p += .8;
+    if (n.length > 4 && /(?:ar|er|ir|ou|aram|eram|iram|ando|endo|indo|ava|avam)$/.test(n)) p -= .6;
     if (m.has(n)) m.get(n).p += .4; else m.set(n, { w: w.toLowerCase(), n, p, i });
   });
   return [...m.values()].sort((a, b) => b.p - a.p || a.i - b.i).slice(0, 7);
