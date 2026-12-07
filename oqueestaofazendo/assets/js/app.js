@@ -3050,18 +3050,23 @@ const bar = (v, max, cls = '') => `<span class="hbar ${cls}"><i style="width:${m
    ========================================================= */
 const PIX = 'https://api.transferegov.gestao.gov.br/transferenciasespeciais';
 const PNCP_BUSCA = 'https://pncp.gov.br/api/search/';
-const PIX_COLS = 'id_plano_acao,ano_plano_acao,situacao_plano_acao,nome_beneficiario_plano_acao,uf_beneficiario_plano_acao,nome_parlamentar_emenda_plano_acao,codigo_descricao_areas_politicas_publicas_plano_acao,valor_custeio_plano_acao,valor_investimento_plano_acao';
+const PIX_COLS = 'id_plano_acao,ano_plano_acao,situacao_plano_acao,nome_beneficiario_plano_acao,cnpj_beneficiario_plano_acao,uf_beneficiario_plano_acao,nome_parlamentar_emenda_plano_acao,codigo_descricao_areas_politicas_publicas_plano_acao,valor_custeio_plano_acao,valor_investimento_plano_acao';
 const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 // padrão do PostgREST: letras com acento viram "_" (qualquer letra), assim acha com ou sem acento
 const padraoNome = s => String(s || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '_');
 const pixValor = r => Number(r.valor_custeio_plano_acao || 0) + Number(r.valor_investimento_plano_acao || 0);
 const pixImpedido = r => /IMPEDIDO/.test(r.situacao_plano_acao || '');
 const pixArea = r => [...new Set(String(r.codigo_descricao_areas_politicas_publicas_plano_acao || '').split(',').map(a => a.split('/')[0].replace(/^\s*\d+-/, '').trim()).filter(Boolean))].slice(0, 2).join(', ');
-const nomeCidadePix = s => String(s || '').replace(/^MUNICIPIO DE /, '').toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/ (De|Da|Do|Das|Dos|E) /g, x => x.toLowerCase());
+const semPrefixo = s => String(s || '').replace(/^(?:MUNICIPIO|PREFEITURA MUNICIPAL) DE /, '');
+const nomeCidadePix = s => semPrefixo(s).toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/ (De|Da|Do|Das|Dos|E) /g, x => x.toLowerCase());
 const frase = s => { s = String(s || '').replace(/\s+/g, ' ').trim(); const L = s.replace(/[^A-Za-zÀ-ú]/g, ''); return L && L.replace(/[^A-ZÀ-Ý]/g, '').length / L.length > .6 ? s.charAt(0) + s.slice(1).toLowerCase() : s; };
 
 async function pixDaCidade(uf, nome) {
-  return getJSON(`${PIX}/plano_acao_especial?select=${PIX_COLS}&uf_beneficiario_plano_acao=eq.${uf}&nome_beneficiario_plano_acao=ilike.${encodeURIComponent(padraoNome('MUNICIPIO DE ' + semAcento(nome)))}&order=ano_plano_acao.desc&limit=3000`, 21600);
+  const n = padraoNome(semAcento(nome)), campo = 'nome_beneficiario_plano_acao';
+  const or = `(${campo}.ilike."MUNICIPIO DE ${n}",${campo}.ilike."PREFEITURA MUNICIPAL DE ${n}",${campo}.ilike."${n}")`;
+  const l = await getJSON(`${PIX}/plano_acao_especial?select=${PIX_COLS}&uf_beneficiario_plano_acao=eq.${uf}&or=${encodeURIComponent(or)}&order=ano_plano_acao.desc&limit=3000`, 21600);
+  const cnpjs = new Set(l.filter(r => /^(MUNICIPIO|PREFEITURA)/.test(r.nome_beneficiario_plano_acao)).map(r => r.cnpj_beneficiario_plano_acao));
+  return cnpjs.size ? l.filter(r => cnpjs.has(r.cnpj_beneficiario_plano_acao)) : l;
 }
 async function pixDoParlamentar(nome) {
   const l = await getJSON(`${PIX}/plano_acao_especial?select=${PIX_COLS}&nome_parlamentar_emenda_plano_acao=ilike.${encodeURIComponent('*' + padraoNome(nome).trim().replace(/ +/g, '*') + '*')}&order=ano_plano_acao.desc&limit=3000`, 21600);
@@ -3193,10 +3198,11 @@ async function viewDinheiro(seq, uf, ibge) {
       </div>
       ${Object.keys(r.porAno).length > 1 ? `<div class="card pad mt"><h3>Por ano</h3>${pixAnos(r.porAno)}</div>` : ''}
       <div class="grid g2 mt">
-        <div class="card pad"><h3>Quem mandou</h3><div class="rank">${pol.slice(0, 12).map((p, i) => `<div class="rank-row"><span class="pos">${i + 1}</span><span class="rank-mid"><b>${esc(p.nome)}</b><small>${p.n} emenda${p.n > 1 ? 's' : ''} · ${esc(anosTxt(p.anos))}</small>${bar(p.total, maxP)}</span><span class="rank-v">${esc(moneyCurto(p.total))}</span></div>`).join('')}</div></div>
+        <div class="card pad"><h3>Quem mandou</h3><div class="rank" id="pixPol">${pol.slice(0, 12).map((p, i) => `<div class="rank-row"><span class="pos">${i + 1}</span><span class="rank-mid"><b>${esc(p.nome)}</b><small>${p.n} emenda${p.n > 1 ? 's' : ''} · ${esc(anosTxt(p.anos))}</small>${bar(p.total, maxP)}<button class="chip gasto-btn" data-pol="${esc(p.nome)}">🔍 Como foi gasto</button></span><span class="rank-v">${esc(moneyCurto(p.total))}</span></div>`).join('')}</div></div>
         <div class="card pad"><h3>Maiores emendas e pra quê</h3><div id="pixTop">${top.map(x => `<div class="pix-item" data-id="${x.id_plano_acao}"><div class="row" style="justify-content:space-between"><b>${esc(money(pixValor(x)))}</b><small class="muted">${x.ano_plano_acao}</small></div><small>${esc(x.nome_parlamentar_emenda_plano_acao)}${pixArea(x) ? ` · ${esc(pixArea(x))}` : ''}</small><p class="obj muted"></p></div>`).join('')}</div></div>
       </div>${PIX_EXPLICA}
       <p class="fine">Fonte: Transferegov (Ministério da Gestão), transferências especiais. <a target="_blank" rel="noopener" href="https://especiais.transferegov.sistema.gov.br/transferencia-especial/consulta">Consultar no site oficial ${ICON.ext}</a></p>`;
+    $('#pixPol').onclick = e => { const b = e.target.closest('[data-pol]'); if (b) abrirComoGastou({ politico: b.dataset.pol, cidade: cn, uf, ibge, rows: l.filter(x => x.nome_parlamentar_emenda_plano_acao === b.dataset.pol) }); };
     const obj = await pixObjetos(top.map(x => x.id_plano_acao));
     if (stale(seq)) return;
     $$('#pixTop .pix-item').forEach(d => { const t = obj[d.dataset.id]; if (t) $('.obj', d).textContent = '🎯 ' + (t.length > 160 ? t.slice(0, 157) + '…' : t); });
@@ -3227,6 +3233,94 @@ async function viewDinheiro(seq, uf, ibge) {
   carregaCont();
 }
 
+// ---------- "Como foi gasto": detalhes das emendas de um político numa cidade ----------
+const SIT_PT = { APROVADO: '✅ Plano de trabalho aprovado', CONCLUIDO_NT_TCU: '🏁 Plano de trabalho concluído', EM_ANALISE: '⏳ Plano de trabalho em análise', EM_ELABORACAO: '📝 Prefeitura ainda escrevendo o plano', REPROVADO: '❌ Plano de trabalho reprovado', IMPEDIDO: '⛔ Impedido' };
+const sitPT = s => SIT_PT[s] || (s ? '📋 ' + frase(String(s).replace(/_/g, ' ')) : '');
+async function pixDetalhes(ids) {
+  const inn = `in.(${ids.join(',')})`;
+  const [ex, pt, rg, emp] = await Promise.all([
+    getJSON(`${PIX}/executor_especial?select=id_plano_acao,id_executor,nome_executor,objeto_executor&id_plano_acao=${inn}`, 21600).catch(() => []),
+    getJSON(`${PIX}/plano_trabalho_especial?select=id_plano_acao,situacao_plano_trabalho,data_fim_execucao_plano_trabalho&id_plano_acao=${inn}`, 21600).catch(() => []),
+    getJSON(`${PIX}/relatorio_gestao_novo_especial?select=id_plano_acao,data_e_hora_relatorio_gestao_novo,tipo_relatorio_gestao_novo,valor_executado_relatorio_gestao_novo,valor_pendente_relatorio_gestao_novo&id_plano_acao=${inn}&order=data_e_hora_relatorio_gestao_novo.desc`, 21600).catch(() => []),
+    getJSON(`${PIX}/empenho_especial?select=id_plano_acao,valor_empenho,descricao_tipo_documento_empenho&id_plano_acao=${inn}`, 21600).catch(() => [])
+  ]);
+  const exIds = ex.map(e => e.id_executor);
+  const metas = exIds.length ? await getJSON(`${PIX}/meta_especial?select=id_executor,sequencial_meta,desc_meta,vl_custeio_emenda_especial_meta,vl_investimento_emenda_especial_meta&id_executor=in.(${exIds.join(',')})&order=sequencial_meta`, 21600).catch(() => []) : [];
+  return { ex, pt, rg, emp, metas };
+}
+// Palavras que dizem O QUE foi comprado (tira "aquisição", "empresa especializada", "visando atender" etc.)
+const GEN_META = new Set('aquisicao aquisicoes adquirir contratacao contratar contratado empresa empresas especializada especializado eventual eventuais registro precos preco servico servicos visando atender atendimento necessidades necessidade secretaria secretarias municipal municipais municipio municipios prefeitura destinado destinada destinados destinadas sera serao conforme demais demandas suprir fornecimento fornecer prestacao execucao realizacao objeto presente instrumento meta metas recurso recursos emenda parlamentar implementacao fortalecimento valorizacao material materiais outros outras geral gerais diversos diversas tipo tipos atraves visa pregao presencial eletronico licitacao processo numero acordo termo referencia publico publica publicos publicas melhoria melhorias manutencao apoio custeio investimento'.split(' '));
+function chavesMeta(t, cidade) {
+  const c = norm(cidade);
+  return [...new Set(norm(t).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 3 && !/^\d+$/.test(w) && !GEN_META.has(w) && !STOP_CHECA.has(w) && !c.includes(w)))].slice(0, 3);
+}
+async function empresasDasMetas(ibge, textos, cidade, desdeAno) {
+  const buscas = [], vistas = new Set();
+  for (const t of textos) { const k = chavesMeta(t, cidade); if (!k.length) continue; const q = k.slice(0, 2).join(' '); if (!vistas.has(q)) { vistas.add(q); buscas.push(k); } if (buscas.length >= 8) break; }
+  const url = q => `${PNCP_BUSCA}?tipos_documento=contrato&ordenacao=-data&pagina=1&tam_pagina=20&status=todos&municipios=${ibge}&esferas=M&q=${encodeURIComponent(q)}`;
+  const res = await Promise.all(buscas.map(async k => {
+    let d = await getJSON(url(k.slice(0, 2).join(' ')), 3600).catch(() => ({}));
+    if (!(d.items || []).length && k.length > 1) d = await getJSON(url(k[0]), 3600).catch(() => ({}));
+    const stems = k.map(w => w.slice(0, 5));
+    return (d.items || []).filter(i => stems.some(s => norm(i.description).includes(s)));   // a palavra tem que estar no objeto do contrato, não só no nome da empresa
+  }));
+  const marcados = await getJSON(`${PNCP_BUSCA}?tipos_documento=contrato&ordenacao=-data&pagina=1&tam_pagina=50&status=todos&municipios=${ibge}&esferas=M&possui_emenda_parlamentar=true`, 3600).then(d => d.items || []).catch(() => []);
+  const corte = `${desdeAno - 1}-01-01`;
+  const todos = new Map();
+  for (const i of [...marcados, ...res.flat()]) if (!todos.has(i.numero_controle_pncp) && (i.data_assinatura || '') >= corte) todos.set(i.numero_controle_pncp, i);
+  const emp = {};
+  for (const i of todos.values()) {
+    const k = i.fornecedor_ni || i.fornecedor_nome || '?';
+    const e = emp[k] = emp[k] || { nome: i.fornecedor_tipo_pessoa === 'PF' ? 'Pessoa física' : (i.fornecedor_nome || 'Fornecedor não informado'), total: 0, contratos: [], emenda: false };
+    e.total += Number(i.valor_global || 0); e.contratos.push(i); if (i.possui_emenda_parlamentar) e.emenda = true;
+  }
+  return Object.values(emp).sort((a, b) => (b.emenda - a.emenda) || (b.total - a.total));
+}
+async function abrirComoGastou({ politico, cidade, uf, ibge, rows }) {
+  const total = rows.filter(r => !pixImpedido(r)).reduce((s, r) => s + pixValor(r), 0);
+  const sheet = openModal(`<div class="sheet-h"><h3>🔍 Como foi gasto</h3><button class="x" aria-label="Fechar">×</button></div>
+    <div class="sheet-b gasto-b"><p class="gasto-topo"><b>${esc(politico)}</b> → <b>${esc(cidade)}</b> ${esc(uf)}<br><span class="bigmoney" style="font-size:30px">${esc(money(total))}</span> <small class="muted">em ${rows.length} emenda${rows.length > 1 ? 's' : ''} Pix</small></p>
+    <div id="gCorpo" class="buscando-box"><img class="logo-gira" src="assets/img/icon.svg" alt="" width="70" height="70"><h3>Seguindo o dinheiro…</h3><p class="muted">Buscando o plano da prefeitura, as metas e os contratos</p></div></div>`, 'sheet-gasto');
+  try {
+    const ids = rows.map(r => r.id_plano_acao);
+    const d = await pixDetalhes(ids);
+    const textos = [];
+    const blocos = [...rows].sort((a, b) => b.ano_plano_acao - a.ano_plano_acao || pixValor(b) - pixValor(a)).map(r => {
+      const exs = d.ex.filter(e => e.id_plano_acao === r.id_plano_acao);
+      const metas = d.metas.filter(m => exs.some(e => e.id_executor === m.id_executor));
+      const pt = d.pt.find(x => x.id_plano_acao === r.id_plano_acao);
+      const rg = d.rg.find(x => x.id_plano_acao === r.id_plano_acao);
+      const empenhado = d.emp.filter(x => x.id_plano_acao === r.id_plano_acao).reduce((s, x) => s + (/anula/i.test(x.descricao_tipo_documento_empenho || '') ? -1 : 1) * Number(x.valor_empenho || 0), 0);
+      const objeto = exs.map(e => e.objeto_executor).filter(Boolean)[0];
+      metas.forEach(m => textos.push(m.desc_meta)); if (!metas.length && objeto) textos.push(objeto);
+      const exe = rg ? Number(rg.valor_executado_relatorio_gestao_novo || 0) : null, pend = rg ? Number(rg.valor_pendente_relatorio_gestao_novo || 0) : 0;
+      return `<div class="gasto-em ${pixImpedido(r) ? 'imp' : ''}">
+        <div class="row" style="justify-content:space-between"><b>${esc(money(pixValor(r)))}</b><span class="badge">${r.ano_plano_acao}</span></div>
+        ${pixImpedido(r) ? '<div class="alert">⛔ Emenda impedida: esse dinheiro foi barrado e não sai.</div>' : ''}
+        ${objeto ? `<p><b>🎯 Pra quê:</b> ${esc(frase(objeto))}</p>` : '<p class="muted">A prefeitura ainda não informou pra que vai usar.</p>'}
+        ${metas.length ? `<div class="gasto-metas">${metas.map(m => `<div class="gasto-meta"><span>${esc(frase(m.desc_meta || '').slice(0, 220))}</span><b>${esc(moneyCurto(Number(m.vl_custeio_emenda_especial_meta || 0) + Number(m.vl_investimento_emenda_especial_meta || 0)))}</b></div>`).join('')}</div>` : ''}
+        <div class="row gasto-sit">${pt ? `<span class="badge">${esc(sitPT(pt.situacao_plano_trabalho))}${pt.data_fim_execucao_plano_trabalho ? ` · prazo até ${esc(fmtDate(pt.data_fim_execucao_plano_trabalho.slice(0, 10)))}` : ''}</span>` : ''}
+          ${empenhado > 0 ? `<span class="badge">🏦 Governo federal reservou ${esc(moneyCurto(empenhado))}</span>` : ''}</div>
+        ${rg ? `<div class="gasto-exe"><small>📊 Prestação de contas da prefeitura (${esc(fmtDate(rg.data_e_hora_relatorio_gestao_novo))}): <b>${esc(moneyCurto(exe))} já usados</b>${pend ? `, faltam ${esc(moneyCurto(pend))}` : ''}</small>${bar(exe, exe + pend || 1)}</div>`
+          : (!pixImpedido(r) ? '<small class="muted">📊 A prefeitura ainda não prestou contas de quanto já usou.</small>' : '')}
+      </div>`;
+    });
+    $('#gCorpo', sheet).className = '';
+    $('#gCorpo', sheet).innerHTML = `<h4>📋 O que a prefeitura disse que ia fazer</h4>${blocos.join('')}
+      <h4 class="mt">🏢 Empresas contratadas pela prefeitura pra essas coisas</h4><div id="gEmp"><div class="sk" style="height:120px;border-radius:14px"></div></div>
+      <p class="fine">Fonte: Transferegov (plano de ação, metas e relatório de gestão) e PNCP (contratos). <a target="_blank" rel="noopener" href="https://especiais.transferegov.sistema.gov.br/transferencia-especial/consulta">Conferir no site oficial ${ICON.ext}</a></p>`;
+    if (!ibge) { $('#gEmp', sheet).innerHTML = '<p class="muted">Para governos estaduais ainda não conseguimos ligar os contratos.</p>'; return; }
+    const desde = Math.min(...rows.map(r => r.ano_plano_acao));
+    const emp = await empresasDasMetas(ibge, textos, cidade, desde);
+    if (!sheet.isConnected) return;
+    $('#gEmp', sheet).innerHTML = emp.length ? `<div class="alert" style="margin-bottom:10px">⚠️ O governo <b>não informa qual empresa recebeu o dinheiro de cada emenda</b>. Aqui estão os contratos da prefeitura de ${esc(cidade)} desde ${desde - 1} sobre as mesmas coisas das metas acima${emp.some(e => e.emenda) ? ', e os que a própria prefeitura marcou como pagos com emenda (💸)' : ''}. A ligação é provável, não garantida.</div>
+      ${emp.slice(0, 12).map(e => `<details class="gasto-empresa"><summary><span><b>${e.emenda ? '💸 ' : '🏢 '}${esc(e.nome)}</b><small>${e.contratos.length} contrato${e.contratos.length > 1 ? 's' : ''}</small></span><b>${esc(moneyCurto(e.total))}</b></summary>
+        ${e.contratos.map(c => `<a class="cont-item" href="https://pncp.gov.br/app${esc(c.item_url || '')}" target="_blank" rel="noopener"><b>${esc(frase(c.description || c.title).slice(0, 160))}${(c.description || '').length > 160 ? '…' : ''}</b><small>${esc(money(c.valor_global || 0))} · ${esc(fmtDate(c.data_assinatura))}${c.possui_emenda_parlamentar ? ' · 💸 marcado como pago com emenda' : ''} ${ICON.ext}</small></a>`).join('')}</details>`).join('')}`
+      : `<p class="muted">Não achamos contratos da prefeitura de ${esc(cidade)} sobre essas coisas no Portal Nacional de Contratações. Muitas prefeituras ainda não publicam tudo lá.</p>
+        <a class="chip" href="#/dinheiro/${uf}/${ibge}" onclick="document.querySelector('.sheet .x')?.click()">Ver todos os contratos da cidade →</a>`;
+  } catch { if (sheet.isConnected) $('#gCorpo', sheet).innerHTML = errorBox(); }
+}
+
 // Aba "Emendas Pix" no perfil de deputados e senadores
 async function mountPixParl(el, p, seq) {
   el.innerHTML = `<div class="sk" style="height:260px;border-radius:18px"></div>`;
@@ -3235,28 +3329,35 @@ async function mountPixParl(el, p, seq) {
     if (stale(seq)) return;
     const r = resumoPix(l);
     if (!l.length) { el.innerHTML = `<div class="card empty"><div class="big">💸</div><h3>Nenhuma emenda Pix encontrada</h3><p>Não achamos emendas Pix (transferências especiais) indicadas por ${esc(p.nome)} desde 2020.</p></div>${PIX_EXPLICA}`; return; }
-    const cid = r.agrupa(x => `${x.nome_beneficiario_plano_acao}|${x.uf_beneficiario_plano_acao}`);
+    const cid = r.agrupa(x => x.cnpj_beneficiario_plano_acao || `${x.nome_beneficiario_plano_acao}|${x.uf_beneficiario_plano_acao}`);
+    const doLugar = c => l.filter(x => (x.cnpj_beneficiario_plano_acao || `${x.nome_beneficiario_plano_acao}|${x.uf_beneficiario_plano_acao}`) === c.nome);
+    const nomeDe = c => { const x = doLugar(c); return (x.find(y => /^(MUNICIPIO|PREFEITURA)/.test(y.nome_beneficiario_plano_acao)) || x[0]).nome_beneficiario_plano_acao; };
     const maxC = cid[0]?.total || 1;
     el.innerHTML = `<div class="card pad">
       <small class="muted">Emendas Pix indicadas por ${esc(p.nome)}</small>
       <div class="bigmoney">${esc(money(r.total))}</div>
       <p class="muted" style="margin:0 0 10px;font-size:14px">${fmtN(r.ok.length)} emendas para ${cid.length} ${cid.length > 1 ? 'lugares' : 'lugar'}${r.imp.length ? ` · ⛔ ${r.imp.length} impedidas (${esc(moneyCurto(r.totalImp))})` : ''}</p>
       ${Object.keys(r.porAno).length > 1 ? pixAnos(r.porAno) : ''}
-      <h3 class="mt">Pra onde foi</h3>
-      <div class="rank" id="pixCid">${cid.slice(0, 25).map((c, i) => { const [nome, cuf] = c.nome.split('|');
-        return `<div class="rank-row" data-n="${esc(nome)}" data-uf="${esc(cuf)}"><span class="pos">${i + 1}</span><span class="rank-mid"><b><span class="cn">${esc(nomeCidadePix(nome))}</span> <small class="muted" style="display:inline">${esc(cuf)}</small></b><small>${c.n} emenda${c.n > 1 ? 's' : ''} · ${esc(anosTxt(c.anos))}</small>${bar(c.total, maxC)}</span><span class="rank-v">${esc(moneyCurto(c.total))}</span></div>`; }).join('')}</div>
-      ${cid.length > 25 ? `<p class="fine">E mais ${cid.length - 25} lugares.</p>` : ''}
+      <h3 class="mt">Pra onde foi</h3><p class="muted" style="margin:-4px 0 6px;font-size:14px">Toque em <b>🔍 Como foi gasto</b> pra ver o que a prefeitura fez com o dinheiro e quais empresas contratou.</p>
+      <div class="rank" id="pixCid">${cid.slice(0, 30).map((c, i) => { const nome = nomeDe(c);
+        return `<div class="rank-row" data-i="${i}" data-n="${esc(semAcento(semPrefixo(nome)))}" data-uf="${esc(c.uf)}"><span class="pos">${i + 1}</span><span class="rank-mid"><b><span class="cn">${esc(nomeCidadePix(nome))}</span> <small class="muted" style="display:inline">${esc(c.uf)}</small></b><small>${c.n} emenda${c.n > 1 ? 's' : ''} · ${esc(anosTxt(c.anos))}</small>${bar(c.total, maxC)}<span class="row" style="gap:6px;margin-top:8px"><button class="chip gasto-btn" data-g="${i}">🔍 Como foi gasto</button></span></span><span class="rank-v">${esc(moneyCurto(c.total))}</span></div>`; }).join('')}</div>
+      ${cid.length > 30 ? `<p class="fine">E mais ${cid.length - 30} lugares.</p>` : ''}
       ${PIX_EXPLICA}
       <p class="fine">Fonte: Transferegov (transferências especiais). O valor é o indicado pelo parlamentar.</p></div>`;
-    // liga cada cidade à página "Siga o dinheiro" dela
-    const ufs = [...new Set(cid.slice(0, 25).map(c => c.nome.split('|')[1]))].filter(x => UF[x]);
+    const ibgeDe = {};
+    $('#pixCid').onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; const c = cid[+b.dataset.g]; const row = b.closest('.rank-row');
+      abrirComoGastou({ politico: p.nome, cidade: $('.cn', row).textContent, uf: c.uf, ibge: ibgeDe[b.dataset.g] || null, rows: l.filter(x => doLugar(c).includes(x)) }); };
+    // acha o código IBGE de cada cidade (para os contratos e o link "Siga o dinheiro")
+    const ufs = [...new Set(cid.slice(0, 30).map(c => c.uf))].filter(x => UF[x]);
     for (const cuf of ufs) {
       const lista = await municipios(cuf).catch(() => []);
       if (stale(seq)) return;
       $$(`#pixCid .rank-row[data-uf="${cuf}"]`).forEach(row => {
-        const m = lista.find(c => 'MUNICIPIO DE ' + semAcento(c.nome) === row.dataset.n);
+        const m = lista.find(c => semAcento(c.nome) === row.dataset.n);
         if (!m) return;
-        const a = document.createElement('a'); a.className = row.className; a.href = `#/dinheiro/${cuf}/${m.id}`; a.innerHTML = row.innerHTML; $('.cn', a).textContent = m.nome; row.replaceWith(a);
+        ibgeDe[row.dataset.i] = m.id;
+        $('.cn', row).textContent = m.nome;
+        $('.row', row).insertAdjacentHTML('beforeend', `<a class="chip" href="#/dinheiro/${cuf}/${m.id}">💸 Dinheiro da cidade</a>`);
       });
     }
   } catch { if (!stale(seq)) el.innerHTML = errorBox(); }
