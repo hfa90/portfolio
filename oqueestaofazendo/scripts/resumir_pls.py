@@ -2,9 +2,10 @@
 "Explica pra mim": escreve resumos lúdicos e sem juridiquês dos projetos
 (PL, PEC, MP, votações e pautas) com o Claude e guarda na tabela `resumos`.
 
-Pega o trabalho de dois lugares:
-  1. a fila `resumo_pedidos` (o site pede quando alguém abre um projeto sem resumo);
-  2. os projetos votados nos últimos dias que ainda não têm resumo.
+Só trabalha com a fila `resumo_pedidos`: o site pede quando alguém clica em
+"Explica pra mim" num projeto que ainda não tem resumo. Cada resumo fica gravado
+e é reaproveitado para sempre (a IA nunca roda duas vezes para o mesmo projeto).
+(Com RESUMO_VOTADOS=1 também resume sozinho os projetos votados na semana.)
 
 O texto que o Claude resume é SEMPRE o oficial (API da Câmara/Senado ou o banco
 do site), nunca o texto enviado pelo navegador.
@@ -166,12 +167,14 @@ if __name__ == "__main__":
         sys.exit(0)
 
     fila = [p["chave"] for p in (sb_select(key, "resumo_pedidos?select=chave&chave=not.like.d:*&order=pedido_em.asc&limit=200") or [])]  # d:<ibge> é do resumir_diarios.py
-    # projetos votados nos últimos 7 dias também ganham resumo, mesmo sem ninguém pedir
-    desde = (dt.date.today() - dt.timedelta(days=7)).isoformat()
-    for v in sb_select(key, f"votacoes?select=id,casa,proposicao_id&data=gte.{desde}&casa=in.(camara,senado)&proposicao_id=not.is.null&order=data.desc&limit=300") or []:
-        ch = f'm:{v["casa"]}:{v["proposicao_id"]}'
-        if ch not in fila:
-            fila.append(ch)
+    # Só resume o que alguém pediu clicando em "Explica pra mim" (economia de IA, decisão de 2026-12-08).
+    # Para voltar a resumir sozinho os projetos votados na semana, rode com RESUMO_VOTADOS=1.
+    if os.environ.get("RESUMO_VOTADOS") == "1":
+        desde = (dt.date.today() - dt.timedelta(days=7)).isoformat()
+        for v in sb_select(key, f"votacoes?select=id,casa,proposicao_id&data=gte.{desde}&casa=in.(camara,senado)&proposicao_id=not.is.null&order=data.desc&limit=300") or []:
+            ch = f'm:{v["casa"]}:{v["proposicao_id"]}'
+            if ch not in fila:
+                fila.append(ch)
     if not fila:
         print("Nada para resumir."); sys.exit(0)
 
