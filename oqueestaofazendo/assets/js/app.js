@@ -954,6 +954,31 @@ async function mountEmpresas(el, p, seq) {
     </div>${emp.length > 12 ? '<p class="fine">Mostrando os contratos das 12 primeiras empresas.</p>' : ''}<p class="fine">O PNCP reúne contratos publicados desde 2021; cidades pequenas às vezes ainda não publicam lá.</p>`;
 }
 
+/* ---------- 📰 Notícias do político ----------
+   Usa a função "buscar" (Google Notícias, sem IA). Veículos conhecidos aparecem primeiro;
+   o resto vai em "outros sites", para a pessoa conferir a fonte. */
+const VEICULOS = /\b(g1|globo|o globo|folha|estad[aã]o|estadao|uol|cnn brasil|bbc|ag[eê]ncia brasil|ebc|poder360|metr[oó]poles|correio braziliense|valor|band|bandnews|sbt|r7|record|terra|exame|veja|carta ?capital|isto[ée]|piau[ií]|nexo|intercept|ag[eê]ncia c[aâ]mara|c[aâ]mara dos deputados|ag[eê]ncia senado|senado federal|tse|stf|gazeta do povo|gzh|zero hora|o tempo|estado de minas|jornal do commercio|jc online|di[aá]rio de pernambuco|o povo|di[aá]rio do nordeste|a tarde|correio\*?|nsc total|a gazeta|o liberal|di[aá]rio do par[aá]|jornal do brasil|extra|o dia|tribuna|jornal da para[ií]ba|di[aá]rio de s[aã]o paulo|cbn|jovem pan|band news|aos fatos|lupa|reuters|afp|agência estado|broadcast|infomoney|cnn)\b/i;
+async function abrirNoticias(p) {
+  const nome = p.nome, ctx = p.casa === 'senado' ? 'senador' : p.casa === 'camara' ? 'deputado' : p.municipio ? p.municipio : (UF[p.uf]?.nome || '');
+  const q = `"${nome}" ${ctx}`.trim();
+  const google = `https://news.google.com/search?q=${encodeURIComponent(q)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
+  const sheet = openModal(`<div class="sheet-h"><h3>📰 Notícias sobre ${esc(nome)}</h3><button class="x" aria-label="Fechar">×</button></div>
+    <div class="sheet-b" id="nwBody"><div class="feed">${skItems(3)}</div></div>`);
+  let d = null;
+  try { d = await buscaNoticias(q); } catch {}
+  if (!sheet.isConnected) return;
+  const vistos = new Set(), l = [...(d?.noticias || []), ...(d?.checagens || [])].filter(i => { const k = i.titulo.toLowerCase(); if (vistos.has(k)) return false; vistos.add(k); return true;  }).sort((a, b) => (Date.parse(b.data) || 0) - (Date.parse(a.data) || 0));
+  const conhecidos = l.filter(i => VEICULOS.test(i.fonte)), outros = l.filter(i => !VEICULOS.test(i.fonte));
+  const item = (i, ok) => `<a class="cont-item" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer"><b>${esc(i.titulo)}</b><small>${ok ? '✅ ' : ''}${esc(i.fonte || 'fonte não informada')}${i.data ? ` · ${esc(ago(i.data))}` : ''} ${ICON.ext}</small></a>`;
+  $('#nwBody', sheet).innerHTML = (!l.length
+    ? `<div class="empty" style="padding:18px"><div class="big">🗞️</div><p>Não achamos notícias recentes com o nome de ${esc(nome)}. Isso é comum com vereadores de cidades pequenas.</p></div>`
+    : `${conhecidos.length ? `<h4 style="margin:0 0 8px">✅ Jornais e veículos conhecidos</h4>${conhecidos.map(i => item(i, true)).join('')}` : ''}
+       ${outros.length ? `<h4 style="margin:${conhecidos.length ? 16 : 0}px 0 8px">Outros sites <small class="muted" style="font-weight:400">· confira quem publicou antes de acreditar</small></h4>${outros.map(i => item(i, false)).join('')}` : ''}`)
+    + `<p class="fine" style="margin-top:14px">As notícias vêm do Google Notícias e são escritas pelos próprios jornais: nós não escrevemos nem escolhemos. Pode aparecer alguém com o mesmo nome. Recebeu algo duvidoso? Use o <a href="#/checa">É verdade?</a></p>
+      <a class="btn btn-ghost" style="width:100%;margin-top:10px" href="${esc(google)}" target="_blank" rel="noopener">Ver mais no Google Notícias ${ICON.ext}</a>`;
+  $$('a[href^="#/"]', sheet).forEach(a => a.addEventListener('click', () => closeModal()));
+}
+
 /* ---------- Como votou ---------- */
 const votoCls = v => /^sim/i.test(v) ? 'v-sim' : /^(n[ãa]o|obstru)/i.test(v) ? 'v-nao' : 'v-out';
 async function showVotos(el, p, seq) {
@@ -1454,6 +1479,7 @@ async function viewParl(seq, casa, id) {
       <div class="acts">
         <button class="btn btn-ghost fav" id="favP">☆ Seguir</button>
         <button class="btn btn-yellow" id="shareP">${ICON.share} Compartilhar</button>
+        <button class="btn btn-ghost" id="newsP">📰 Notícias</button>
         ${p.email ? `<a class="btn btn-ghost" href="mailto:${esc(p.email)}">✉️ Cobrar por e-mail</a>` : ''}
         ${p.url ? `<a class="btn btn-ghost" target="_blank" rel="noopener" href="${esc(p.url)}">Perfil oficial ${ICON.ext}</a>` : ''}
       </div>
@@ -1469,6 +1495,7 @@ async function viewParl(seq, casa, id) {
     </div></div>`;
   $('#shareP').onclick = () => openShare(`#/p/${casa}/${id}`, label, `👀 Você sabe o que ${p.nome} está fazendo com o seu voto?`, { resumo: `${p.cargo} · ${p.partido || 'sem partido'}-${p.uf}. Projetos, votos, gastos e ficha.`, card: { kicker: `${p.cargo} · ${p.partido || ''}-${p.uf}`, title: p.nome, body: 'Projetos, votos, gastos, patrimônio e ficha: tudo num lugar só.', foot: '👀 Você sabe o que está fazendo com o seu voto?' } });
   mountFav($('#favP'), target, label);
+  $('#newsP').onclick = () => abrirNoticias(p);
   mountThermo($('#thermo'), target, label, `Você aprova a atuação de ${p.nome}?`);
   mountFicha($('#ficha'), p, target);
   mountPatrimonio($('#patri'), p);
