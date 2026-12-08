@@ -14,12 +14,13 @@ on:
     - cron: '0 8 * * 0'      # TSE (domingo)
     - cron: '0 11 * * 1'     # resumo semanal (segunda, 08:00 de Brasília)
     - cron: '30 7 * * 3'     # emendas dos deputados estaduais MG/ES/PE (quarta)
+    - cron: '0 6 * * 4'      # empresas, punições (CGU) e contas irregulares (TCU) dos eleitos (quinta)
   workflow_dispatch:
     inputs:
       tarefa:
         description: 'O que rodar'
         type: choice
-        options: [previas, resumos, diario, gastos, tse, resumo, emendas]
+        options: [previas, resumos, diario, gastos, tse, resumo, emendas, empresas]
         default: previas
       meses:
         description: 'Só para "diario": refazer estes meses (ex.: 2025-10,2026-09). Vazio = normal'
@@ -135,6 +136,27 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "oqueestaofazendo: emendas dos deputados estaduais"
+          git pull --rebase && git push
+          gh workflow run deploy.yml --ref main
+
+  empresas:
+    if: github.event.schedule == '0 6 * * 4' || inputs.tarefa == 'empresas'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python oqueestaofazendo/scripts/gerar_empresas_politicos.py oqueestaofazendo/dados/empresas
+      - name: Publicar empresas atualizadas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A oqueestaofazendo/dados/empresas
+          if git diff --cached --quiet; then echo "Nada mudou."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "oqueestaofazendo: empresas e punições dos eleitos"
           git pull --rebase && git push
           gh workflow run deploy.yml --ref main
 
