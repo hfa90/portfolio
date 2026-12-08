@@ -753,13 +753,18 @@ async function mountFicha(el, p, target) {
       <a class="chip" target="_blank" rel="noopener" href="https://consultaunificadapje.tse.jus.br/">Justiça Eleitoral ${ICON.ext}</a>
       <a class="chip" target="_blank" rel="noopener" href="https://divulgacandcontas.tse.jus.br/divulga/">Candidatura no TSE ${ICON.ext}</a></div>`;
   el.innerHTML = `<div class="sk" style="height:160px;border-radius:18px"></div>`;
-  let tse = null, oc = [];
+  let tse = null, oc = [], ex = null;
   if (sb) {
-    const [a, b] = await Promise.allSettled([tseDe(p), withTimeout(sb.from('ocorrencias').select('*').eq('target', target).order('data', { ascending: false }), 6000)]);
-    tse = a.value || null; oc = b.value?.data || [];
+    const [a, b, c] = await Promise.allSettled([tseDe(p), withTimeout(sb.from('ocorrencias').select('*').eq('target', target).order('data', { ascending: false }), 6000), empresasDe(p)]);
+    tse = a.value || null; oc = b.value?.data || []; ex = c.value?.r || null;
   }
   const motivos = tse?.motivos || [];
-  const alerta = motivos.length || oc.some(o => ['condenacao', 'reu', 'inelegibilidade', 'denuncia'].includes(o.tipo));
+  const punicoes = ex?.s || [], contas = ex?.t || [];
+  const alerta = motivos.length || punicoes.length || contas.length || oc.some(o => ['condenacao', 'reu', 'inelegibilidade', 'denuncia'].includes(o.tipo));
+  const extra = (punicoes.length ? `<div class="alert"><b>🚫 Está na lista de punidos da CGU (CEIS/CNEP)</b><ul>${punicoes.map(sancaoHtml).join('')}</ul>
+        <small>Inclui condenações por improbidade enviadas pelo CNJ. Confira no <a href="https://portaldatransparencia.gov.br/sancoes/consulta" target="_blank" rel="noopener">Portal da Transparência</a>.</small></div>` : '')
+    + (contas.length ? `<div class="alert"><b>📋 Tem contas julgadas irregulares pelo TCU</b><ul>${contas.map(tcuHtml).join('')}</ul>
+        <small>Fonte: lista do TCU enviada à Justiça Eleitoral. Quem decide se a pessoa fica inelegível é a Justiça Eleitoral.</small></div>` : '');
   el.innerHTML = `<div class="card pad ficha ${alerta ? 'warn' : ''}">
     <h3>⚖️ Ficha na Justiça</h3>
     ${tse ? `<p class="muted" style="margin:2px 0 10px;font-size:13px">Eleito(a) em ${tse.ano} para ${esc(CARGO_LABEL[tse.cargo] || tse.cargo)} · ${esc(String(tse.situacao || '').toLowerCase())}</p>` : ''}
@@ -768,6 +773,7 @@ async function mountFicha(el, p, target) {
         <small>Fonte: dados abertos do TSE (motivos de cassação). Pode haver recurso — confira o processo na Justiça Eleitoral.</small></div>`
       : tse ? `<div class="okbox">✅ Nenhum motivo de cassação ou indeferimento nos dados abertos do TSE para a eleição de ${tse.ano}.</div>`
       : `<div class="okbox neutral">ℹ️ Ainda não ligamos este nome aos registros do TSE.</div>`}
+    ${extra}
     ${oc.length ? `<div class="oc-list">${oc.map(o => `<div class="oc"><div class="row"><span class="badge ${['condenacao', 'reu', 'inelegibilidade'].includes(o.tipo) ? 'red' : 'yellow'}">${esc(OCORR[o.tipo] || o.tipo)}</span>${o.orgao ? `<span class="badge">${esc(o.orgao)}</span>` : ''}${o.data ? `<small class="muted">${esc(fmtDate(o.data))}</small>` : ''}</div>
         <b>${esc(o.titulo)}</b>${o.descricao ? `<p>${esc(o.descricao)}</p>` : ''}
         <small class="muted">${o.numero_processo ? `Processo ${esc(o.numero_processo)} · ` : ''}${o.situacao ? esc(o.situacao) + ' · ' : ''}<a href="${esc(o.fonte_url)}" target="_blank" rel="noopener">fonte oficial</a></small></div>`).join('')}</div>`
@@ -869,6 +875,83 @@ async function mountPatrimonio(el, p) {
     <p class="muted" style="margin:0 0 12px;font-size:13px">declarado ao TSE em ${last.ano}${growth != null ? ` · <b class="${growth >= 0 ? 'up' : 'down'}">${growth >= 0 ? '+' : ''}${growth.toLocaleString('pt-BR')}%</b> desde ${first.ano}` : ''}</p>
     <div class="patri-bars">${h.map(x => `<div class="pb"><span class="pv">${money(x.valor).replace(/,\d\d$/, '')}</span><i style="height:${Math.max(4, Math.round(x.valor / max * 100))}%"></i><small>${x.ano}</small><em>${esc(x.cargo)}</em></div>`).join('')}</div>
     <p class="fine">Valores informados pelo próprio candidato à Justiça Eleitoral, sem correção pela inflação.</p></div>`;
+}
+
+/* ---------- 🏢 Empresas, contratos e punições ----------
+   dados/empresas/UF.json é gerado por scripts/gerar_empresas_politicos.py (Receita + CGU + TCU, sem CPF).
+   Os contratos vêm do PNCP direto do navegador, buscando pelo CNPJ da empresa. */
+async function empresasDe(p) {
+  const t = await tseDe(p);
+  if (!t?.id) return { semTse: true };
+  const [d, meta] = await Promise.all([getJSON(`dados/empresas/${t.uf}.json`, 21600).catch(() => null), getJSON('dados/empresas/meta.json', 21600).catch(() => null)]);
+  if (!d) return { erro: true };
+  return { t, meta, r: d.p?.[t.id] || null, semCpf: (d.x || []).includes(String(t.id)) };
+}
+const fmtCnpj = c => String(c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+const sancaoHtml = s => `<li><b>${esc(s.cat || 'Sanção')}</b> <small class="muted">· ${esc(s.cad)}</small><br>
+  <small>${esc(s.org || '')}${s.ini ? ` · desde ${esc(fmtDate(s.ini))}` : ''}${s.fim ? ` até ${esc(fmtDate(s.fim))}` : ''}${s.multa ? ` · multa de ${esc(money(s.multa))}` : ''}${s.proc ? ` · processo ${esc(s.proc)}` : ''}</small></li>`;
+const tcuHtml = c => `<li><b>Contas julgadas irregulares pelo TCU</b><br><small>Processo ${esc(c.proc || '')}${c.acordao ? ` · acórdão ${esc(c.acordao)}` : ''}${c.mun ? ` · ${esc(c.mun)}-${esc(c.uf || '')}` : ''}${c.transito ? ` · definitivo em ${esc(fmtDate(c.transito))}` : ''}${c.ate ? ` · vale para a Lei da Ficha Limpa até ${esc(fmtDate(c.ate))}` : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">ver decisão</a>` : ''}</small></li>`;
+
+async function contratosDaEmpresa(cnpj) {
+  const d = await getJSON(`${PNCP_BUSCA}?tipos_documento=contrato&ordenacao=-data&pagina=1&tam_pagina=100&status=todos&q=${cnpj}`, 21600);
+  const l = (d.items || []).filter(i => String(i.fornecedor_ni || '').slice(0, 8) === cnpj.slice(0, 8));
+  return { l, total: l.length >= 100 ? Math.max(d.total || 0, l.length) : l.length };
+}
+// o PNCP derruba a conexão quando chegam muitas buscas juntas: no máximo 3 por vez
+async function emFila(itens, n, fn) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, itens.length) }, async () => { while (i < itens.length) { const k = i++; await fn(itens[k], k); } }));
+}
+
+async function mountEmpresas(el, p, seq) {
+  el.innerHTML = `<div class="feed">${skItems(2)}</div>`;
+  const x = await empresasDe(p);
+  if (stale(seq)) return;
+  const aviso = `<p class="fine" style="margin-top:12px"><b>Ser sócio de uma empresa que tem contrato com o governo não é crime.</b> Aqui mostramos ligações encontradas em dados públicos, para você acompanhar. Cruzamos o nome completo com os dígitos do CPF que a Receita publica, mas pode haver erro. A lei proíbe, em muitos casos, que a empresa de um político contrate com o órgão onde ele trabalha. Achou algo estranho? Denuncie ao <a href="https://falabr.cgu.gov.br/" target="_blank" rel="noopener">Fala.BR</a> ou ao Ministério Público.</p>`;
+  const fonte = x.meta ? `<p class="fine">Fontes: Receita Federal (sócios, ${esc(x.meta.receita)}), CGU (CEIS/CNEP, ${esc(fmtDate(x.meta.cgu))}), TCU e PNCP (contratos).${x.meta.amostra ? ' <b>Versão de teste: só parte da Receita.</b>' : ''}</p>` : '';
+  if (x.semTse || x.erro) { el.innerHTML = `<div class="card empty"><div class="big">🏢</div><h3>${x.erro ? 'Os dados de empresas ainda não foram gerados' : 'Ainda não ligamos este nome aos registros do TSE'}</h3><p>Sem isso não dá para procurar empresas com segurança.</p></div>`; return; }
+  if (x.semCpf) { el.innerHTML = `<div class="card empty"><div class="big">🔎</div><h3>Não deu para confirmar quem é quem</h3><p>O TSE esconde o CPF dos candidatos desde 2024, e ${esc(p.nome)} não concorreu antes (de 2016 a 2022). Sem o CPF a gente poderia confundir com outra pessoa de mesmo nome, então preferimos não mostrar nada.</p></div>${fonte}`; return; }
+  const emp = x.r?.e || [];
+  if (!emp.length) { el.innerHTML = `<div class="card pad"><div class="okbox">✅ Não encontramos nenhuma empresa em que ${esc(p.nome)} seja sócio(a) ou administrador(a) na Receita Federal.</div>${fonte}</div>`; return; }
+  const t = x.t, municipal = ['PREFEITO', 'VICE-PREFEITO', 'VEREADOR'].includes(t.cargo), estadual = ['GOVERNADOR', 'VICE-GOVERNADOR', 'DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL'].includes(t.cargo);
+  const casa = c => municipal ? t.municipio_ibge && String(c.codigo_ibge) === String(t.municipio_ibge) && /munic/i.test(c.esfera_nome || '')
+    : estadual ? c.uf === t.uf && /estad|distr/i.test(c.esfera_nome || '') : /federal/i.test(c.esfera_nome || '');
+  const ondeCasa = municipal ? `com a prefeitura de ${t.municipio_nome || 'sua cidade'}` : estadual ? `com o governo de ${UF[t.uf]?.nome || t.uf}` : 'com o governo federal';
+  el.innerHTML = `<div class="card pad">
+      <h3>🏢 Empresas ligadas a ${esc(p.nome)}</h3>
+      <p class="muted" style="margin:2px 0 6px;font-size:14px">${emp.length} empresa${emp.length > 1 ? 's' : ''} na Receita Federal em que aparece como sócio(a), administrador(a) ou titular. Buscando contratos públicos de cada uma…</p>
+      <div id="empSum"></div></div>
+    <div id="empList" class="feed mt">${emp.map((e, i) => `<div class="card pad emp" data-i="${i}">
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div><b>${esc(e.n || 'Empresa sem nome')}</b>${e.sit ? ` <span class="badge ${e.sit === 'Ativa' ? 'green' : ''}">${e.sit === 'Ativa' ? '🟢 Ativa' : `⚪ ${esc(e.sit === 'Baixada' ? 'Fechada' : e.sit)}${e.dsit ? ` em ${esc(e.dsit.slice(0, 4))}` : ''}`}</span>` : ''}<br><small class="muted">${e.mun ? `${esc(e.mun)}-${esc(e.uf || '')} · ` : ''}CNPJ ${esc(fmtCnpj(e.c))} · ${esc(e.q)}${e.d ? ` desde ${esc(fmtDate(e.d))}` : ''}${e.nat ? ` · ${esc(e.nat)}` : ''}${e.cap ? ` · capital ${esc(moneyCurto(e.cap))}` : ''}</small></div>
+        ${e.s?.length ? '<span class="badge red">🚫 Empresa punida</span>' : ''}</div>
+      ${e.s?.length ? `<div class="alert"><b>Esta empresa está na lista de punidas da CGU</b><ul>${e.s.map(sancaoHtml).join('')}</ul></div>` : ''}
+      <div class="emp-c"><small class="muted">⏳ procurando contratos no PNCP…</small></div>
+      <div class="row" style="margin-top:8px"><a class="chip" target="_blank" rel="noopener" href="https://portaldatransparencia.gov.br/pessoa-juridica/${esc(e.c)}">Portal da Transparência ${ICON.ext}</a></div>
+    </div>`).join('')}</div>
+    ${aviso}${fonte}`;
+  let total = 0, nCont = 0, nCasa = 0, vCasa = 0, parcial = false;
+  await emFila(emp.slice(0, 12), 3, async (e, i) => {
+    if (stale(seq)) return;
+    const box = $(`.emp[data-i="${i}"] .emp-c`, el);
+    let l, n;
+    try { ({ l, total: n } = await contratosDaEmpresa(e.c)); } catch { if (box) box.innerHTML = '<small class="muted">O PNCP não respondeu agora. Tente de novo mais tarde.</small>'; return; }
+    if (stale(seq) || !box) return;
+    const soma = l.reduce((s, c) => s + Number(c.valor_global || 0), 0), dc = l.filter(casa);
+    total += soma; nCont += n; if (n > l.length) parcial = true; nCasa += dc.length; vCasa += dc.reduce((s, c) => s + Number(c.valor_global || 0), 0);
+    box.innerHTML = !l.length ? '<small class="muted">Nenhum contrato público encontrado no PNCP.</small>'
+      : `${dc.length ? `<div class="alert" style="margin-top:8px"><b>⚠️ ${dc.length} contrato${dc.length > 1 ? 's' : ''} ${esc(ondeCasa)}</b>, onde ${esc(p.nome)} tem mandato.</div>` : ''}
+        <details style="margin-top:8px"${dc.length ? ' open' : ''}><summary><b>${n} contrato${n > 1 ? 's' : ''} público${n > 1 ? 's' : ''}</b> · ${esc(moneyCurto(soma))}${n > l.length ? ` <small class="muted">(soma dos ${l.length} mais recentes)</small>` : ''}</summary>
+        ${[...l.filter(casa), ...l.filter(c => !casa(c))].slice(0, 30).map(c => `<a class="cont-item" href="https://pncp.gov.br/app${esc(c.item_url || '')}" target="_blank" rel="noopener"><b>${casa(c) ? '⚠️ ' : ''}${esc(frase(c.orgao_nome))}${c.municipio_nome ? ` · ${esc(c.municipio_nome)}-${esc(c.uf || '')}` : ''}</b><small>${esc(frase(c.description || c.title).slice(0, 140))}<br>${esc(money(c.valor_global || 0))} · ${esc(fmtDate(c.data_assinatura))}${c.modalidade_licitacao_nome ? ` · ${esc(c.modalidade_licitacao_nome)}` : ''} ${ICON.ext}</small></a>`).join('')}</details>`;
+  });
+  if (stale(seq)) return;
+  const intro = $('#empSum', el)?.previousElementSibling;
+  if (intro) intro.textContent = `${emp.length} empresa${emp.length > 1 ? 's' : ''} na Receita Federal em que aparece como sócio(a), administrador(a) ou titular.`;
+  const sum = $('#empSum', el);
+  if (sum) sum.innerHTML = `<div class="facts" style="margin-top:8px">
+      <div class="fact"><small>Empresas</small><b>${emp.length}</b></div>
+      <div class="fact"><small>Contratos públicos (PNCP)</small><b>${nCont}</b>${nCont ? `<span>${esc(moneyCurto(total))}${parcial ? ' nos mais recentes' : ''}</span>` : ''}</div>
+      <div class="fact"><small>Contratos ${esc(ondeCasa)}</small><b class="${nCasa ? 'down' : ''}">${nCasa ? `⚠️ ${nCasa}` : 'nenhum'}</b>${nCasa ? `<span>${esc(moneyCurto(vCasa))}</span>` : ''}</div>
+    </div>${emp.length > 12 ? '<p class="fine">Mostrando os contratos das 12 primeiras empresas.</p>' : ''}<p class="fine">O PNCP reúne contratos publicados desde 2021; cidades pequenas às vezes ainda não publicam lá.</p>`;
 }
 
 /* ---------- Como votou ---------- */
@@ -1358,7 +1441,7 @@ async function viewParl(seq, casa, id) {
     : ['GOVERNADOR', 'VICE-GOVERNADOR'].includes(p.cargoTSE) ? 'governo'
     : ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL'].includes(p.cargoTSE) ? 'estadual' : 'cidade';
   const estadual = ['DEPUTADO ESTADUAL', 'DEPUTADO DISTRITAL'].includes(p.cargoTSE);
-  const tabs = [['props', casa === 'local' ? 'Atuação' : 'Projetos e propostas'], ...(casa !== 'local' || estadual ? [['votos', '🗳️ Como votou']] : []), ...(estadual ? [['emest', '💸 Emendas']] : []), ...(casa !== 'local' ? [['gastos', 'Gastos (cota)'], ['pix', '💸 Emendas Pix']] : []), ...(casa === 'local' && p.municipioId && ['PREFEITO', 'VICE-PREFEITO', 'VEREADOR'].includes(p.cargoTSE) ? [['dinheiro', '💸 Dinheiro da cidade']] : [])];
+  const tabs = [['props', casa === 'local' ? 'Atuação' : 'Projetos e propostas'], ...(casa !== 'local' || estadual ? [['votos', '🗳️ Como votou']] : []), ...(estadual ? [['emest', '💸 Emendas']] : []), ...(casa !== 'local' ? [['gastos', 'Gastos (cota)'], ['pix', '💸 Emendas Pix']] : []), ...(casa === 'local' && p.municipioId && ['PREFEITO', 'VICE-PREFEITO', 'VEREADOR'].includes(p.cargoTSE) ? [['dinheiro', '💸 Dinheiro da cidade']] : []), ['empresas', '🏢 Empresas']];
   app.innerHTML = `<div class="wrap">
     <nav class="crumbs"><a href="#/">Início</a> / ${u ? `<a href="#/uf/${p.uf}/${backTab}">${esc(u.nome)}</a> / ` : ''}${p.municipio && p.municipioId ? `<a href="#/uf/${p.uf}/cidade/${p.municipioId}">${esc(p.municipio)}</a> / ` : ''}<span>${esc(p.nome)}</span></nav>
     <div class="card profile">
@@ -1480,7 +1563,7 @@ async function viewParl(seq, casa, id) {
       gastoRank(el, 'camara', id, yr);
     } catch { if (!stale(seq)) el.innerHTML = errorBox(); }
   };
-  $$('.tabs [data-t]').forEach(b => b.onclick = () => { $$('.tabs [data-t]').forEach(x => x.classList.toggle('on', x === b)); b.dataset.t === 'gastos' ? showGastos() : b.dataset.t === 'pix' ? mountPixParl($('#ptab'), p, seq) : b.dataset.t === 'dinheiro' ? mountDinheiroLocal($('#ptab'), p, seq) : b.dataset.t === 'emest' ? mountEmendasEstaduais($('#ptab'), p, seq) : b.dataset.t === 'votos' ? showVotos($('#ptab'), p, seq) : showProps(); });
+  $$('.tabs [data-t]').forEach(b => b.onclick = () => { $$('.tabs [data-t]').forEach(x => x.classList.toggle('on', x === b)); b.dataset.t === 'gastos' ? showGastos() : b.dataset.t === 'pix' ? mountPixParl($('#ptab'), p, seq) : b.dataset.t === 'dinheiro' ? mountDinheiroLocal($('#ptab'), p, seq) : b.dataset.t === 'emest' ? mountEmendasEstaduais($('#ptab'), p, seq) : b.dataset.t === 'votos' ? showVotos($('#ptab'), p, seq) : b.dataset.t === 'empresas' ? mountEmpresas($('#ptab'), p, seq) : showProps(); });
   showProps();
 }
 
@@ -2294,6 +2377,8 @@ function viewSobre() {
       <li><b>Senado Federal</b> — API de Dados Abertos (senadores em exercício e processos legislativos).</li>
       <li><b>Câmara dos Deputados</b> — API de Dados Abertos v2 (deputados, proposições, tramitações e cota parlamentar).</li>
       <li><b>TSE</b> — dados abertos das eleições: prefeitos, vices e vereadores (2024), governadores, senadores e deputados (2022 e 2026) e os motivos de cassação/indeferimento registrados.</li>
+      <li><b>Receita Federal</b> — quadro de sócios das empresas (CNPJ). O político é reconhecido pelo nome completo + os dígitos do CPF que a Receita publica; o CPF nunca aparece no site.</li>
+      <li><b>CGU (CEIS e CNEP)</b> e <b>TCU</b> — pessoas e empresas punidas e contas julgadas irregulares.</li>
       <li><b>IBGE</b> — lista oficial de estados e municípios.</li>
       <li><b>Querido Diário</b> (Open Knowledge Brasil) — diários oficiais das prefeituras, com os destaques separados automaticamente e link para o original.</li>
       <li><b>Isso é verdade?</b> — detector automático de sinais de boato, situação oficial dos projetos citados (Câmara) e atalhos para as agências de checagem.</li>
