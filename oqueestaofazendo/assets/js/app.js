@@ -979,6 +979,43 @@ async function abrirNoticias(p) {
   $$('a[href^="#/"]', sheet).forEach(a => a.addEventListener('click', () => closeModal()));
 }
 
+/* ---------- 🚔 Polícia Federal ----------
+   A PF não publica lista de investigados (inquéritos são sigilosos). O que existe de público
+   é o que a imprensa noticiou: operações, buscas, indiciamentos, arquivamentos.
+   Busca no Google Notícias e só mostra manchetes que citam o nome E falam de PF/investigação. */
+const RE_PF = /pol[ií]cia federal|\bPF\b|opera[cç][aã]o|investig|inqu[eé]rito|indici|busca e apreens|mandado|pres[oa]\b|pris[aã]o|denunciad|deflagr|delat|arquiv|absolv|r[eé]u\b|condenad/i;
+const PF_STATUS = [
+  // a etiqueta diz o ASSUNTO da manchete, não o que aconteceu com o político (a notícia pode ser sobre outra pessoa)
+  [/absolv|inocentad/i, 'Assunto: absolvição', ''], [/arquiv|trancad/i, 'Assunto: arquivamento', ''],
+  [/condenad/i, 'Assunto: condenação', 'red'], [/pres[oa]\b|pris[aã]o/i, 'Assunto: prisão', 'red'],
+  [/r[eé]u\b|denunciad|den[uú]ncia/i, 'Assunto: denúncia', 'yellow'], [/indici/i, 'Assunto: indiciamento', 'yellow'],
+  [/alvo|busca e apreens|mandado|opera[cç][aã]o|deflagr/i, 'Assunto: operação da PF', 'yellow'], [/investig|inqu[eé]rito|apura/i, 'Assunto: investigação', 'yellow'],
+];
+async function abrirPF(p) {
+  const nome = p.nome, completo = p.nomeCompleto || p.nome;
+  const tokens = [...new Set(norm(`${nome} ${completo}`).split(/\s+/).filter(w => w.length >= 4 && !/^(astronauta|delegado|delegada|pastor|pastora|doutor|doutora|professor|professora|capitao|coronel|sargento|cabo|irmao|irma)$/.test(w)))];
+  const urna = norm(nome).replace(/^(astronauta|delegado|delegada|pastor|pastora|doutor|doutora|dr|dra|professor|professora|capitao|coronel|sargento|cabo|irmao|irma|general|major|tenente|padre|bispo)\s+/, '').trim();
+  const citaNome = t => { const x = norm(t); return (urna.includes(' ') && x.includes(urna)) || tokens.filter(w => new RegExp(`\\b${w}\\b`).test(x)).length >= Math.min(2, tokens.length); };
+  const sheet = openModal(`<div class="sheet-h"><h3>🚔 Polícia Federal e ${esc(nome)}</h3><button class="x" aria-label="Fechar">×</button></div>
+    <div class="sheet-b" id="pfBody"><div class="feed">${skItems(3)}</div></div>`);
+  const res = await Promise.all([`"${completo}" "Polícia Federal"`, `"${nome}" Polícia Federal operação`, `"${nome}" PF investigação`].map(q => buscaNoticias(q).catch(() => null)));
+  if (!sheet.isConnected) return;
+  const vistos = new Set();
+  const l = res.flatMap(d => [...(d?.noticias || []), ...(d?.checagens || [])])
+    .filter(i => { const k = i.titulo.toLowerCase(); if (vistos.has(k)) return false; vistos.add(k); return citaNome(i.titulo) && RE_PF.test(i.titulo); })
+    .sort((a, b) => (Date.parse(b.data) || 0) - (Date.parse(a.data) || 0));
+  const status = t => PF_STATUS.find(([re]) => re.test(t)) || [null, 'Notícia', ''];
+  const item = i => { const [, st, cls] = status(i.titulo); const ok = VEICULOS.test(i.fonte); return `<a class="cont-item" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer"><span class="badge ${cls}" style="align-self:flex-start;margin-bottom:4px">${st}</span><b>${esc(i.titulo)}</b><small>${ok ? '✅ ' : ''}${esc(i.fonte || 'fonte não informada')}${i.data ? ` · ${esc(fmtDate(new Date(i.data).toISOString().slice(0, 10)))}` : ''} ${ICON.ext}</small></a>`; };
+  const conhecidos = l.filter(i => VEICULOS.test(i.fonte)), outros = l.filter(i => !VEICULOS.test(i.fonte));
+  const google = `https://news.google.com/search?q=${encodeURIComponent(`"${completo}" "Polícia Federal"`)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
+  $('#pfBody', sheet).innerHTML = `<div class="okbox neutral" style="margin-top:0;font-weight:500">ℹ️ A Polícia Federal <b>não divulga a lista de quem investiga</b>: os inquéritos correm em sigilo. Aqui reunimos o que <b>a imprensa noticiou</b> com o nome de ${esc(nome)} junto de Polícia Federal, operações ou investigações.</div>`
+    + (!l.length ? `<div class="empty" style="padding:18px"><div class="big">🔎</div><p style="margin-bottom:0">Não achamos notícias ligando ${esc(nome)} a operações ou investigações da Polícia Federal.</p><p class="fine">Isso não garante que não exista investigação: muitas são sigilosas.</p></div>`
+      : `${conhecidos.length ? `<h4 style="margin:14px 0 8px">✅ Jornais e veículos conhecidos</h4>${conhecidos.map(item).join('')}` : ''}
+         ${outros.length ? `<h4 style="margin:14px 0 8px">Outros sites <small class="muted" style="font-weight:400">· confira quem publicou</small></h4>${outros.map(item).join('')}` : ''}`)
+    + `<p class="fine" style="margin-top:14px"><b>Investigação não é condenação.</b> Ser citado numa notícia não quer dizer que a pessoa cometeu crime, e pode ser alguém com o mesmo nome. A etiqueta mostra só o assunto da manchete, que pode ser sobre outra pessoa: leia a matéria para saber o que aconteceu. Processos no STF: <a href="https://portal.stf.jus.br/processos/listarPartes.asp?termo=${encodeURIComponent(completo.toUpperCase())}" target="_blank" rel="noopener">consultar no STF</a>.</p>
+      <div class="row" style="margin-top:10px;gap:8px"><a class="btn btn-ghost" style="flex:1" href="${esc(google)}" target="_blank" rel="noopener">Ver no Google Notícias ${ICON.ext}</a><a class="btn btn-ghost" style="flex:1" href="https://www.gov.br/pf/pt-br/assuntos/noticias" target="_blank" rel="noopener">Notícias da PF ${ICON.ext}</a></div>`;
+}
+
 /* ---------- Como votou ---------- */
 const votoCls = v => /^sim/i.test(v) ? 'v-sim' : /^(n[ãa]o|obstru)/i.test(v) ? 'v-nao' : 'v-out';
 async function showVotos(el, p, seq) {
@@ -1480,6 +1517,7 @@ async function viewParl(seq, casa, id) {
         <button class="btn btn-ghost fav" id="favP">☆ Seguir</button>
         <button class="btn btn-yellow" id="shareP">${ICON.share} Compartilhar</button>
         <button class="btn btn-ghost" id="newsP">📰 Notícias</button>
+        <button class="btn btn-ghost" id="pfP">🚔 Polícia Federal</button>
         ${p.email ? `<a class="btn btn-ghost" href="mailto:${esc(p.email)}">✉️ Cobrar por e-mail</a>` : ''}
         ${p.url ? `<a class="btn btn-ghost" target="_blank" rel="noopener" href="${esc(p.url)}">Perfil oficial ${ICON.ext}</a>` : ''}
       </div>
@@ -1496,6 +1534,7 @@ async function viewParl(seq, casa, id) {
   $('#shareP').onclick = () => openShare(`#/p/${casa}/${id}`, label, `👀 Você sabe o que ${p.nome} está fazendo com o seu voto?`, { resumo: `${p.cargo} · ${p.partido || 'sem partido'}-${p.uf}. Projetos, votos, gastos e ficha.`, card: { kicker: `${p.cargo} · ${p.partido || ''}-${p.uf}`, title: p.nome, body: 'Projetos, votos, gastos, patrimônio e ficha: tudo num lugar só.', foot: '👀 Você sabe o que está fazendo com o seu voto?' } });
   mountFav($('#favP'), target, label);
   $('#newsP').onclick = () => abrirNoticias(p);
+  $('#pfP').onclick = () => abrirPF(p);
   mountThermo($('#thermo'), target, label, `Você aprova a atuação de ${p.nome}?`);
   mountFicha($('#ficha'), p, target);
   mountPatrimonio($('#patri'), p);
