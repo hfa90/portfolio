@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const Q = window.QEQ, P = window.QEQParse, Y = window.QEQSync, KEY = 'quantoeuquero:dados', PREV = 'quantoeuquero:antes';
+  const Q = window.QEQ, P = window.QEQParse, Y = window.QEQSync, G = window.QEQDrive, KEY = 'quantoeuquero:dados', PREV = 'quantoeuquero:antes';
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const app = $('#app'), sheet = $('#sheet'), toastEl = $('#toast'), fileEl = $('#file'), photoEl = $('#photo'), ask = $('#ask'), say = $('#say');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -54,7 +54,7 @@
   function render() {
     const dark = S.theme === 'escuro' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    $('meta[name=theme-color]').content = dark ? '#0F141A' : '#FFFFFF';
+    $('meta[name=theme-color]').content = dark ? '#000000' : '#F2F2F7';
     ask.hidden = !S.ready;
     if (!S.ready) return renderStart();
     const due = S.wishes.filter((w) => w.status === 'wait' && w.until <= Date.now()).length, y = scrollY;
@@ -62,6 +62,7 @@
       <main class="view-${tab}">${S.demo ? '<p class="banner">Dados de exemplo. <button class="link" data-act="demo-exit">Usar com os meus dados</button></p>' : ''}${storageOk ? '' : '<p class="banner bad">Este navegador não está deixando salvar os dados. Baixe um backup em Ajustes antes de fechar.</p>'}${mirrorBanner()}${views[tab]()}</main></div>`;
     scrollTo(0, y);
   }
+  const plus = (act, label) => `<button class="btn small hb" data-act="${act}" aria-label="${label}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>${label}</span></button>`;
   const head = (t, btn = '') => `<header class="head"><h1>${t}</h1><span class="head-r">${btn}<button class="icon mob" data-act="mirror" aria-label="Espelhar aparelhos">${icons.espelho}</button><button class="icon mob" data-act="tab" data-id="ajustes" aria-label="Ajustes">${icons.ajustes}</button></span></header>`;
   const lag = () => (S.demo ? [] : Y.peers().filter((p) => !p.on && Q.pending(S, p.at).total > 0));
   const clock = (ms) => { const d = Q.dayKey(ms), h = new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); return d === today() ? `hoje às ${h}` : `${relDay(d).toLowerCase()} às ${h}`; };
@@ -124,7 +125,7 @@
   const views = {
     hoje() {
       const t = today(), gs = Q.active(S), adv = Q.advice(S, t, Date.now()), n = S.profile.name.trim().split(/\s+/)[0], last = sorted().slice(0, 5);
-      if (backupDue()) adv.push({ level: 1, title: 'Salve um backup', text: S.lastBackup ? `O último foi há ${days(Math.floor((Date.now() - S.lastBackup) / Q.DAY))}.` : 'Seus dados existem só neste aparelho.', act: 'backup', id: '', btn: 'Salvar' });
+      if (backupDue()) adv.push({ level: 1, title: 'Salve um backup', text: S.lastBackup ? `O último foi há ${days(Math.floor((Date.now() - S.lastBackup) / Q.DAY))}.` : 'Seus dados existem só neste aparelho.', act: 'drive-save', id: '', btn: 'Salvar' });
       return head(n ? `Olá, ${esc(n)}` : 'Resumo', `<span class="date">${fmtDay(t, { day: 'numeric', month: 'long' })}</span>`) + `<div class="cols"><div>${limitBlock()}
         ${planBlock()}<section><h2>Recomendações</h2>${adv.length ? adviceList(adv.slice(0, 4)) : '<p>Tudo dentro do plano. Continue registrando o que entra e o que sai.</p>'}</section></div>
         <div><section class="first"><div class="sec"><h2>Metas</h2><button class="link" data-act="goal-new">Nova meta</button></div>${gs.length ? `<ul class="goals">${gs.map(goalRow).join('')}</ul>` : '<p>Crie uma meta com valor e prazo para eu montar o plano.</p>'}</section>
@@ -132,20 +133,20 @@
     },
     metas() {
       const a = Q.active(S), done = S.goals.filter((g) => g.archived), total = a.reduce((t, g) => t + Q.saved(S, g.id), 0), need = a.reduce((t, g) => { const i = Q.goalInfo(S, g, today()); return t + (i.daysLeft > 0 ? i.need * Math.min(7, i.daysLeft) : 0); }, 0);
-      return head('Metas', '<button class="btn small" data-act="goal-new">Nova meta</button>') + `<div class="cols"><div>${a.length ? `<dl class="kv first"><div><dt>Total guardado</dt><dd>${money(total)}</dd></div>${need ? `<div><dt>Aporte necessário por semana</dt><dd>${money(ceilR(need))}</dd></div>` : ''}</dl><ul class="goals">${a.map(goalRow).join('')}</ul>${a.some((g) => g.deadline) ? '<p class="fine key"><i></i>Onde a meta deveria estar hoje</p>' : ''}` : '<p>Nenhuma meta ativa. Crie uma com valor e prazo para eu montar o plano.</p>'}</div><div>${reserveBlock()}
+      return head('Metas', plus('goal-new', 'Nova meta')) + `<div class="cols"><div>${a.length ? `<dl class="kv first"><div><dt>Total guardado</dt><dd>${money(total)}</dd></div>${need ? `<div><dt>Aporte necessário por semana</dt><dd>${money(ceilR(need))}</dd></div>` : ''}</dl><ul class="goals">${a.map(goalRow).join('')}</ul>${a.some((g) => g.deadline) ? '<p class="fine key"><i></i>Onde a meta deveria estar hoje</p>' : ''}` : '<p>Nenhuma meta ativa. Crie uma com valor e prazo para eu montar o plano.</p>'}</div><div>${reserveBlock()}
         ${done.length ? `<section><h2>Concluídas</h2><ul class="list">${done.map((g) => `<li><button data-act="goal" data-id="${g.id}"><span>${esc(g.name)}</span><b>${money(Math.max(0, Q.saved(S, g.id)))}</b></button></li>`).join('')}</ul></section>` : ''}</div></div>`;
     },
     renda() {
       const inc = Q.incomes(S), t = today(), from = t.slice(0, 8) + '01', got = (id) => S.moves.filter((m) => m.type === 'income' && m.src === id && m.day >= from && m.day <= t).reduce((a, m) => a + m.amount, 0), p = Q.plan(S, t);
       const row = (x) => { const g = got(x.id); return `<li><button data-act="source" data-id="${x.id}"><span>${esc(x.name)}<small>${x.mode === 'dia' ? `${money(x.amount)} por dia, ${days(x.days)} por semana${x.cost ? `, custo de ${money(x.cost)}` : ''}` : 'Por mês'}${g ? `. Recebido neste mês: ${money(g)}` : ''}</small></span><b>${money(Q.srcMonth(x))}</b></button></li>`; };
       const grp = (ty, h, none) => { const l = S.sources.filter((x) => x.type === ty); return `<h3>${h}</h3>${l.length ? `<ul class="list">${l.map(row).join('')}</ul>` : `<p class="fine">${none}</p>`}`; };
-      return head('Renda', '<button class="btn small" data-act="source">Nova fonte</button>') + `<div class="cols"><div><section class="first"><h2>De onde vem</h2>${grp('fixo', 'Renda fixa', 'Salário, benefício, aluguel: o que entra todo mês.')}${grp('extra', 'Renda extra', 'Entregas por app, bicos, diárias, vendas: o que varia.')}</section></div>
+      return head('Renda', plus('source', 'Nova fonte')) + `<div class="cols"><div><section class="first"><h2>De onde vem</h2>${grp('fixo', 'Renda fixa', 'Salário, benefício, aluguel: o que entra todo mês.')}${grp('extra', 'Renda extra', 'Entregas por app, bicos, diárias, vendas: o que varia.')}</section></div>
         <div><section class="first"><h2>Sua conta do mês</h2><dl class="kv"><div><dt>Renda fixa</dt><dd>${money(inc.fixed)}</dd></div><div><dt>Renda extra estimada</dt><dd>${money(inc.extra)}</dd></div><div><dt>Custo de vida</dt><dd>${S.profile.living ? '−' + money(S.profile.living) : 'Não informado'}</dd></div><div class="sum"><dt>Sobra para metas e outros gastos</dt><dd>${p.all < 0 ? '−' : ''}${money(Math.abs(p.all))}</dd></div></dl><div class="row"><button class="btn small ghost" data-act="profile">Editar custo de vida</button></div></section>
         <section><h2>Isso cobre as metas?</h2><div class="verdict">${judgeHtml(p)}</div>${p.goals.length ? '<button class="btn small ghost" data-act="plan">Ver o plano por dia</button>' : ''}</section></div></div>`;
     },
     vontades() {
       const wait = S.wishes.filter((w) => w.status === 'wait').sort((a, b) => a.until - b.until), old = S.wishes.filter((w) => w.status !== 'wait').sort((a, b) => b.decided - a.decided), st = Q.wishStats(S);
-      return head('Compras', '<button class="btn small" data-act="want">Analisar compra</button>') + `<div class="cols"><div><section class="first"><h2>Em análise</h2>${wait.length ? `<ul class="list">${wait.map(wishRow).join('')}</ul>` : '<p>Antes de comprar, mande um print da tela ou diga o que é e quanto custa. Eu respondo se cabe no mês e quanto atrasa sua meta.</p>'}</section></div>
+      return head('Compras', plus('want', 'Analisar compra')) + `<div class="cols"><div><section class="first"><h2>Em análise</h2>${wait.length ? `<ul class="list">${wait.map(wishRow).join('')}</ul>` : '<p>Antes de comprar, mande um print da tela ou diga o que é e quanto custa. Eu respondo se cabe no mês e quanto atrasa sua meta.</p>'}</section></div>
         <div>${old.length ? `<section class="first"><h2>Decididas</h2>${st.dropped ? `<dl class="kv"><div><dt>Total que você não gastou</dt><dd>${money(st.avoided)}</dd></div>${st.decided >= 2 ? `<div><dt>Queda média do interesse após a espera</dt><dd>${st.fall.toFixed(1).replace('.', ',')} pontos</dd></div>` : ''}</dl>` : ''}<ul class="list">${old.slice(0, 40).map(wishRow).join('')}</ul></section>` : ''}</div></div>`;
     },
     gastos() {
@@ -153,7 +154,7 @@
       const mot = Object.entries(Q.MOTIVES).map(([k, l]) => [k, l, m.motive[k] || 0]), un = m.total - mot.reduce((a, x) => a + x[2], 0), cats = Object.entries(m.cat).sort((a, b) => b[1] - a[1]);
       if (un) mot.push(['none', 'Não classificado', un]);
       const all = sorted(), list = all.slice(0, showAll ? 5000 : 40); let last = '';
-      return head('Extrato', '<button class="btn small" data-act="add">Registrar</button>') + `<div class="cols"><div><section class="first"><h2>${fmtDay(t, { month: 'long', year: 'numeric' }).replace(/^./, (c) => c.toUpperCase())}</h2><dl class="kv"><div><dt>Entrou</dt><dd>${money(inc)}</dd></div><div><dt>Saiu</dt><dd>${money(m.total)}</dd></div><div><dt>Foi para as metas</dt><dd>${money(sv)}</dd></div></dl></section>
+      return head('Extrato', plus('add', 'Registrar')) + `<div class="cols"><div><section class="first"><h2>${fmtDay(t, { month: 'long', year: 'numeric' }).replace(/^./, (c) => c.toUpperCase())}</h2><dl class="kv"><div><dt>Entrou</dt><dd>${money(inc)}</dd></div><div><dt>Saiu</dt><dd>${money(m.total)}</dd></div><div><dt>Foi para as metas</dt><dd>${money(sv)}</dd></div></dl></section>
         ${m.total ? `<section><h2>Tipo de gasto</h2><div class="split">${mot.filter((x) => x[2]).map(([k, , v]) => `<i class="m-${k}" style="flex:${v}"></i>`).join('')}</div><ul class="legend">${mot.map(([k, l, v]) => `<li><i class="m-${k}"></i><span>${l}</span><b>${money(v)}</b></li>`).join('')}</ul></section>
         <section><h2>Categorias</h2><ul class="legend cat">${cats.map(([k, v]) => `<li><span>${Q.CATS[k]}</span><i style="--w:${v / cats[0][1] * 100}%"></i><b>${money(v)}</b></li>`).join('')}</ul></section>` : ''}</div>
         <div><section class="first"><h2>Lançamentos</h2>${list.length ? `<ul class="list">${list.map((x) => (x.day !== last ? `<li class="day">${relDay(last = x.day)}</li>` : '') + moveRow(x)).join('')}</ul>${all.length > list.length ? '<button class="btn small ghost" data-act="show-all">Ver todos</button>' : ''}` : '<p>Nenhum lançamento ainda. Use o campo abaixo para escrever, falar ou enviar uma foto.</p>'}</section></div></div>`;
@@ -163,14 +164,14 @@
       return head('Ajustes') + `<div class="cols"><div>
         <section class="first"><h2>Dados para o cálculo</h2><dl class="kv"><div><dt>Renda por mês</dt><dd>${Q.incomes(S).total ? money(Q.incomes(S).total) : 'Não informada'}</dd></div><div><dt>Horas de trabalho por mês</dt><dd>${p.hours || 'Não informadas'}</dd></div><div><dt>Custo de vida por mês</dt><dd>${p.living ? money(p.living) : 'Não informado'}</dd></div></dl><button class="btn small" data-act="profile">Editar</button></section>
         <section><h2>Espelhar aparelhos</h2><p>Veja os mesmos dados no celular e no computador. Conecte uma vez com o QR code e eles se atualizam quando estiverem abertos ao mesmo tempo.</p><button class="btn small" data-act="mirror">${Y.linked() ? 'Ver aparelhos' : 'Conectar'}</button></section>
-        <section><h2>Backup</h2><p>Guarde uma cópia em arquivo, para o caso de perder os aparelhos.</p><p>${S.lastBackup ? `Último backup: ${relDay(Q.dayKey(S.lastBackup)).toLowerCase()}.` : 'Nenhum backup salvo.'}</p><div class="row"><button class="btn small" data-act="backup">Salvar backup</button><button class="btn small ghost" data-act="restore">Restaurar backup</button></div>${hasPrev() ? '<button class="link" data-act="undo-restore">Voltar aos dados de antes da última restauração</button>' : ''}</section>
+        <section><h2>Backup</h2><p>Guarde uma cópia para o caso de perder ou trocar de aparelho. ${S.lastBackup ? `Último backup: ${relDay(Q.dayKey(S.lastBackup)).toLowerCase()}.` : 'Nenhum backup salvo ainda.'}</p><div class="stack"><button data-act="drive-save">Salvar no Google Drive</button><button data-act="drive-restore">Restaurar do Google Drive</button><button data-act="backup">Salvar em arquivo</button><button data-act="restore-file">Restaurar de arquivo</button>${G.valid() ? '<button data-act="drive-leave">Desconectar do Google Drive</button>' : ''}${hasPrev() ? '<button data-act="undo-restore">Voltar aos dados de antes da restauração</button>' : ''}</div></section>
         <section><h2>Aparência</h2><div class="chips">${[['auto', 'Automática'], ['claro', 'Clara'], ['escuro', 'Escura']].map(([k, l]) => `<button class="chip" data-act="theme" data-id="${k}" aria-pressed="${S.theme === k}">${l}</button>`).join('')}</div></section>
         <section><h2>Lembrete diário</h2><p>Baixe um evento para a agenda, que avisa todo dia às 20h para registrar os gastos.</p><button class="btn small ghost" data-act="ics">Baixar lembrete</button></section>
         <section><h2>Apagar tudo</h2><p>Remove metas, lançamentos e análises deste aparelho.</p><button class="btn small ghost" data-act="wipe">Apagar meus dados</button></section>
       </div><div>
         <section class="first"><h2>Instalar como app</h2><p>No Android, abra no Chrome e toque em Instalar app no menu. Depois de instalado, você pode compartilhar um comprovante do banco direto para o Quanto Eu Quero.</p><p>No iPhone, abra no Safari, toque em Compartilhar e em Adicionar à Tela de Início. No computador, use o ícone de instalar na barra de endereço.</p>${installEvt ? '<button class="btn small" data-act="install">Instalar agora</button>' : ''}</section>
         <section><h2>O que você pode me dizer</h2>${examples()}</section>
-        <section><h2>Privacidade</h2><p>As fotos são lidas dentro do seu aparelho e descartadas depois da leitura. Na primeira vez, o leitor baixa cerca de 5 MB.</p><p>A voz é transcrita pelo serviço do seu navegador (Google no Chrome, Apple no Safari), que recebe o áudio. Se preferir não usar, escreva.</p><p>No espelhamento, os dados vão cifrados direto de um aparelho ao outro. Um serviço público (PeerJS) só apresenta os dois e não recebe a chave. Nada fica guardado fora dos seus aparelhos.</p></section>
+        <section><h2>Privacidade</h2><p>As fotos são lidas dentro do seu aparelho e descartadas depois da leitura. Na primeira vez, o leitor baixa cerca de 5 MB.</p><p>A voz é transcrita pelo serviço do seu navegador (Google no Chrome, Apple no Safari), que recebe o áudio. Se preferir não usar, escreva.</p><p>No espelhamento, os dados vão cifrados direto de um aparelho ao outro. Um serviço público (PeerJS) só apresenta os dois e não recebe a chave. Nada fica guardado fora dos seus aparelhos.</p><p>No Google Drive, o app só enxerga os arquivos que ele mesmo criou. O backup sem senha pode ser lido por quem tiver acesso ao seu Drive; com senha, só por você.</p></section>
         <section><h2>Como eu calculo</h2><p>Do que entra no mês, separo o custo de vida e o aporte necessário para cumprir o prazo de cada meta. O que sobra, menos o que você já gastou, é o disponível. Renda extra só entra na conta depois que você recebe.</p><p>Eu organizo seus números. Para investimentos, dívidas grandes ou questões legais, procure um profissional.</p></section>
       </div></div>`;
     },
@@ -227,7 +228,7 @@
   // ---------- janela ----------
   function openSheet(title, body, wide) {
     stopVoice(); if (!holding) { stopCam(); if (Y.pairing()) Y.pairEnd(); } sheet.className = wide ? 'wide' : '';
-    sheet.innerHTML = `<div class="sheet-in"><header><h2 id="sheet-title" tabindex="-1">${title}</h2><button class="icon" data-act="close" aria-label="Fechar">${icons.fechar}</button></header>${body}</div>`;
+    sheet.innerHTML = `<div class="sheet-in"><header><i class="grab" aria-hidden="true"></i><h2 id="sheet-title" tabindex="-1">${title}</h2><button class="icon" data-act="close" aria-label="Fechar">${icons.fechar}</button></header>${body}</div>`;
     if (!sheet.open) { sheet.showModal(); history.pushState({ sheet: 1 }, ''); }
     sheet.scrollTop = 0; const gp = $('[data-goalplan]', sheet); if (gp) goalPreview(gp.closest('form')); const el = $('[autofocus]', sheet); (el || $('h2', sheet)).focus();
   }
@@ -404,6 +405,12 @@
   });
   let lastBanner = '';
 
+  const passFields = () => (canCrypt() ? field('Senha (opcional)', '<input type="password" name="pass" autocomplete="new-password">', 'Com senha, o arquivo é criptografado. Se você esquecer a senha, não há como abrir.') + '<div data-pass2 hidden>' + field('Repita a senha', '<input type="password" name="pass2" autocomplete="new-password">') + '</div>' : '');
+  const connect = (next) => openSheet('Conectar ao Google Drive', `<p>Você entra na sua conta na página do Google e volta para cá. O app só recebe permissão para os arquivos que ele mesmo criar, não para o resto do seu Drive.</p><button class="btn" data-act="drive-login" data-id="${next}">Continuar com o Google</button><button class="btn ghost" data-act="close">Agora não</button>`);
+  function driveFail(e, next) {
+    const m = e && e.message; if (m === 'sessao') return connect(next);
+    openSheet('O Google Drive não respondeu', `<p>${{ internet: 'Sem conexão com o Google. Confira a internet e tente de novo.', cheio: 'Seu Google Drive está sem espaço. Libere espaço ou salve em arquivo.', sumiu: 'Este backup não está mais no Drive. Escolha outro.', desligada: 'A API do Google Drive ainda não está ativada no projeto do app.' }[m] || 'O Google recusou o pedido. Tente de novo em alguns minutos.'}</p><button class="btn" data-act="drive-${next}">Tentar de novo</button>${next === 'save' ? '<button class="btn ghost" data-act="backup">Salvar em arquivo</button>' : ''}`);
+  }
   const sheets = {
     add() { openSheet('Registrar', `<div class="menu"><button data-act="spend">Gasto</button><button data-act="income">Recebimento</button><button data-act="save">Aporte em meta</button><button data-act="want">Analisar compra</button></div><button class="link" data-act="none">Hoje não gastei nada</button>`); },
     spend() { draft([blank('spend')], { title: 'Registrar gasto' }); }, income() { draft([blank('income')], { title: 'Registrar recebimento' }); },
@@ -462,22 +469,39 @@
     pair() { pairMenu(); },
     profile() { openSheet('Dados para o cálculo', `<form data-form="profile">${profileFields()}<button class="btn">Salvar</button></form>`); },
     backup() {
-      openSheet('Salvar backup', `<form data-form="backup"><p>O arquivo leva metas, lançamentos e análises. Guarde fora deste aparelho, como no Drive ou no e-mail.</p>${canCrypt() ? field('Senha (opcional)', '<input type="password" name="pass" autocomplete="new-password">', 'Com senha, o arquivo é criptografado. Se você esquecer a senha, não há como abrir.') + '<div data-pass2 hidden>' + field('Repita a senha', '<input type="password" name="pass2" autocomplete="new-password">') + '</div>' : ''}<p class="err" role="alert"></p><button class="btn" name="go" value="down">Baixar arquivo</button>${canShare() ? '<button class="btn ghost" name="go" value="share">Enviar para outro app</button>' : ''}</form>`);
+      openSheet('Salvar backup', `<form data-form="backup"><p>O arquivo leva metas, lançamentos e análises. Guarde fora deste aparelho, como no Drive ou no e-mail.</p>${passFields()}<p class="err" role="alert"></p><button class="btn" name="go" value="down">Baixar arquivo</button>${canShare() ? '<button class="btn ghost" name="go" value="share">Enviar para outro app</button>' : ''}</form>`);
     },
+    'drive-save'() {
+      if (!G.ready) return openSheet('Salvar no Google Drive', `<form data-form="backup">${passFields()}<p class="err" role="alert"></p>${canShare() ? '<p>Toque no botão e escolha Drive na lista de apps.</p><button class="btn" name="go" value="share">Escolher o Drive</button>' : '<p>Baixe o arquivo e envie para o seu Drive.</p><button class="btn" name="go" value="down">Baixar arquivo</button><a class="btn ghost" href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener">Abrir o Google Drive</a>'}</form>`);
+      if (!G.valid()) return connect('save');
+      openSheet('Salvar no Google Drive', `<form data-form="backup"><p>Vai para a pasta Quanto Eu Quero do seu Drive. Os 10 backups mais recentes ficam guardados.</p>${passFields()}<p class="err" role="alert"></p><button class="btn" name="go" value="drive">Salvar agora</button></form>`);
+    },
+    async 'drive-restore'() {
+      if (!G.ready) return openSheet('Restaurar do Google Drive', `<p>${phone() ? 'Na tela de arquivos que vai abrir, toque no menu e escolha Drive. Depois selecione o backup.' : 'Baixe o backup do seu Drive e escolha o arquivo aqui.'}</p><button class="btn" data-act="restore-file">Escolher o arquivo</button>${phone() ? '' : '<a class="btn ghost" href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener">Abrir o Google Drive</a>'}`);
+      if (!G.valid()) return connect('restore');
+      openSheet('Restaurar do Google Drive', '<div data-drive><p>Buscando seus backups.</p><progress></progress></div>');
+      try {
+        const l = await G.list(), el = $('[data-drive]', sheet); if (!el) return;
+        el.innerHTML = l.length ? `<p>Escolha qual restaurar. Você confere antes de trocar os dados.</p><ul class="list">${l.map((f) => { const d = new Date(f.createdTime), i = f.appProperties || {}; return `<li><button data-act="drive-pick" data-id="${esc(f.id)}"><span>${d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}, ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}<small>${plural(+i.metas || 0, 'meta', 'metas')}, ${plural(+i.registros || 0, 'registro', 'registros')}${i.senha === '1' ? ', com senha' : ''}</small></span></button></li>`; }).join('')}</ul>` : '<p>Ainda não há backup nesta conta do Google. Confira se é a mesma conta que você usou para salvar.</p><button class="btn" data-act="drive-save">Salvar um agora</button>';
+      } catch (e) { if ($('[data-drive]', sheet)) driveFail(e, 'restore'); }
+    },
+    async 'drive-pick'(id) { openSheet('Restaurar do Google Drive', '<div data-drive><p>Baixando o backup.</p><progress></progress></div>'); try { const t = await G.read(id); if ($('[data-drive]', sheet)) await readFile(t); } catch (e) { if ($('[data-drive]', sheet)) driveFail(e, 'restore'); } },
+    restore() { openSheet('Restaurar backup', '<p>Onde está o seu backup?</p><button class="btn" data-act="drive-restore">Google Drive</button><button class="btn ghost" data-act="restore-file">Arquivo neste aparelho</button>'); },
     wipe() { openSheet('Apagar tudo?', '<p>Metas, lançamentos e análises somem deste aparelho. Sem um backup, não dá para recuperar.</p><button class="btn" data-act="backup">Salvar backup antes</button><button class="btn danger" data-act="wipe-yes">Apagar meus dados</button>'); },
     voice, photo() { photoEl.click(); },
   };
 
   // ---------- arquivos ----------
   const canCrypt = () => !!(window.crypto && crypto.subtle);
-  const canShare = () => { try { return !!navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'a.json', { type: 'application/json' })] }); } catch { return false; } };
+  const shareAs = () => { try { for (const [e, t] of [['json', 'application/json'], ['txt', 'text/plain']]) if (navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'a.' + e, { type: t })] })) return [e, t]; } catch { /* sem compartilhamento */ } return null; };
+  const canShare = () => !!shareAs();
   function download(name, text, type) {
     const u = URL.createObjectURL(new Blob([text], { type })), a = document.createElement('a');
     a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000);
   }
-  async function doBackup(pass, share) {
-    const snap = { ...S, lastBackup: Date.now(), changes: 0 }, text = await Q.pack(snap, pass), name = `quanto-eu-quero-${today()}.json`;
-    if (share) { try { await navigator.share({ files: [new File([text], name, { type: 'application/json' })], title: 'Backup do Quanto Eu Quero' }); } catch (e) { if (e.name === 'AbortError') return false; throw e; } } else download(name, text, 'application/json');
+  async function doBackup(pass, how) {
+    const share = how === 'share', snap = { ...S, lastBackup: Date.now(), changes: 0 }, text = await Q.pack(snap, pass), name = `quanto-eu-quero-${today()}.json`;
+    if (share) { try { await navigator.share({ files: [new File([text], name.replace('json', shareAs()[0]), { type: shareAs()[1] })], title: 'Backup do Quanto Eu Quero' }); } catch (e) { if (e.name === 'AbortError') return false; throw e; } } else if (how === 'drive') await G.save(name.replace('.json', ` ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h')}.json`), text, { metas: String(S.goals.length), registros: String(S.moves.length), senha: pass ? '1' : '0' }); else download(name, text, 'application/json');
     S.lastBackup = snap.lastBackup; S.changes = 0; persist(); render(); return true;
   }
   let incoming = null, pendingText = '';
@@ -485,7 +509,7 @@
     try { incoming = await Q.unpack(text, pass); } catch (e) {
       if (e.message === 'pede-senha') { pendingText = text; return openSheet('Backup com senha', `<form data-form="unlock">${field('Senha do backup', '<input type="password" name="pass" autocomplete="off" autofocus>')}<p class="err" role="alert"></p><button class="btn">Abrir backup</button></form>`); }
       if (e.message === 'senha' && form) return fail(form, 'A senha não abre este arquivo. Confira e tente de novo.', form.pass);
-      return openSheet('Não é um backup válido', '<p>Este arquivo não foi criado pelo Quanto Eu Quero ou está incompleto. Procure um arquivo com nome como quanto-eu-quero-2026-12-21.json.</p><button class="btn" data-act="restore">Escolher outro arquivo</button>');
+      return openSheet('Não é um backup válido', '<p>Este arquivo não foi criado pelo Quanto Eu Quero ou está incompleto. Procure um arquivo com nome como quanto-eu-quero-2026-12-21.json.</p><button class="btn" data-act="restore">Escolher outro backup</button>');
     }
     const s = incoming.state, total = Q.active(s).reduce((t, g) => t + Q.saved(s, g.id), 0), d = Date.parse(incoming.exported);
     openSheet('Restaurar este backup?', `<dl><div><dt>Criado em</dt><dd>${d ? dateLong(Q.dayKey(d)) : 'Data desconhecida'}</dd></div><div><dt>Metas</dt><dd>${s.goals.length}</dd></div><div><dt>Registros</dt><dd>${s.moves.length}</dd></div><div><dt>Total guardado</dt><dd>${money(total)}</dd></div></dl>${S.ready && !S.demo ? '<p>Ele substitui o que está neste aparelho. Uma cópia dos dados atuais fica em Ajustes, caso queira voltar.</p>' : ''}<button class="btn" data-act="restore-yes">Restaurar</button><button class="btn ghost" data-act="close">Cancelar</button>`);
@@ -515,7 +539,7 @@
     'to-want'(_, b) { const f = b.form, img = $('.shot', f), it = $('.item', f), g = (n) => $(`[name=${n}]`, it).value; sheets.want('', { name: g('note'), price: Q.parseMoney(g('amount')), source: img ? img.outerHTML : '', amounts: lastDoc ? lastDoc.amounts : [] }); },
     none() { closeSheet(); if (S.moves.some((m) => m.type === 'none' && m.day === today())) return toast('Hoje já está marcado como dia sem gastos'); toast('Dia sem gastos registrado', change((s) => addMove(s, { type: 'none' }))); },
     'show-all'() { showAll = true; render(); }, theme(id) { S.theme = id; persist(); render(); }, ics,
-    restore() { fileEl.click(); },
+    'restore-file'() { fileEl.click(); }, 'drive-login'(next) { G.login(next); }, async 'drive-leave'() { await G.leave(); render(); toast('Google Drive desconectado'); },
     'restore-yes'() {
       if (!incoming) return;
       try { if (S.ready && !S.demo) localStorage.setItem(PREV, JSON.stringify(S)); } catch { /* sem espaço para a cópia */ }
@@ -632,7 +656,8 @@
     },
     async backup(f, go) {
       const p = f.pass ? f.pass.value : ''; if (p && p !== f.pass2.value) return fail(f, 'As duas senhas estão diferentes.', f.pass2);
-      try { if (await doBackup(p, go === 'share')) { closeSheet(); toast(go === 'share' ? 'Backup enviado' : 'Backup baixado'); } } catch { fail(f, 'Não foi possível criar o arquivo aqui. Tente baixar em vez de enviar.'); }
+      if (go === 'drive') { $$('button', f).forEach((x) => { x.disabled = true; }); $('.btn', f).textContent = 'Salvando'; }
+      try { if (await doBackup(p, go)) { closeSheet(); toast({ share: 'Backup enviado', drive: 'Backup salvo no Google Drive' }[go] || 'Backup baixado'); } } catch (e) { if (go === 'drive') return driveFail(e, 'save'); fail(f, 'Não foi possível criar o arquivo aqui. Tente baixar em vez de enviar.'); }
     },
     unlock(f) { if (!f.pass.value) return fail(f, 'Digite a senha.', f.pass); return readFile(pendingText, f.pass.value, f); },
   };
@@ -644,9 +669,23 @@
     busy = true; try { await forms[f.dataset.form](f, e.submitter && e.submitter.value); } finally { busy = false; }
   });
 
+  // ---------- comportamento de app ----------
+  // O iPhone amplia a tela ao tocar em campos; maximum-scale impede isso e não bloqueia a pinça de quem precisa ampliar
+  const apple = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (apple || matchMedia('(display-mode: standalone)').matches) $('meta[name=viewport]').content += ',maximum-scale=1';
+  // Teclado aberto: a barra de abas sai e o campo encosta no teclado
+  const vv = window.visualViewport; if (vv) { const kb = () => { const h = vv.scale > 1.05 ? 0 : Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)), r = document.documentElement; r.classList.toggle('kb', h > 120); r.style.setProperty('--kb', (h > 120 ? h : 0) + 'px'); }; vv.addEventListener('resize', kb); vv.addEventListener('scroll', kb); }
+  // Arrastar a janela para baixo fecha
+  let drag = null;
+  sheet.addEventListener('touchstart', (e) => { if (innerWidth < 900 && e.touches.length === 1 && e.target.closest('.sheet-in>header') && !e.target.closest('button')) drag = { y: e.touches[0].clientY, d: 0 }; }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => { if (!drag) return; drag.d = Math.max(0, e.touches[0].clientY - drag.y); sheet.style.transition = 'none'; sheet.style.transform = `translateY(${drag.d}px)`; e.preventDefault(); }, { passive: false });
+  const drop = () => { if (!drag) return; const d = drag.d; drag = null; sheet.style.transition = sheet.style.transform = ''; if (d > 90) closeSheet(); };
+  sheet.addEventListener('touchend', drop); sheet.addEventListener('touchcancel', drop);
+
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   if (history.state && history.state.sheet) history.replaceState(null, '');
   render();
+  const gb = G.back(); if (gb) { if (S.ready) tab = 'ajustes'; render(); setTimeout(() => (gb.error ? openSheet('Não foi possível conectar', `<p>${{ negado: 'Você cancelou no Google. Nada foi alterado.', permissao: 'A permissão para o Drive ficou desmarcada na tela do Google. Tente de novo e marque a caixa.' }[gb.error] || 'O login não foi concluído. Tente de novo.'}</p><button class="btn" data-act="drive-${gb.next === 'restore' ? 'restore' : 'save'}">Tentar de novo</button>`) : sheets[gb.next === 'restore' ? 'drive-restore' : 'drive-save']()), 50); }
   const pk = Y.parse(location.href); if (/#espelhar=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
   if (pk && !S.demo) joinPair(pk); else Y.start();
   addEventListener('hashchange', () => { const k = Y.parse(location.href); if (k) { history.replaceState(null, '', location.pathname); if (!S.demo) joinPair(k); } });

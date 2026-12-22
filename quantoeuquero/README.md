@@ -18,7 +18,18 @@ Cada fonte de renda é fixa ou extra (por mês ou por dia trabalhado, com custo)
 
 ## Dados
 
-Ficam no `localStorage` do navegador. Não há servidor nem rastreamento, e a CSP só libera o próprio site e o PeerJS. O backup é um arquivo `.json`, com senha opcional (AES-256-GCM, PBKDF2 com 600 mil iterações). Sem senha, o conteúdo é legível.
+Ficam no `localStorage` do navegador. Não há servidor nem rastreamento, e a CSP só libera o próprio site, o PeerJS e o Google Drive da pessoa. O backup é um arquivo `.json`, com senha opcional (AES-256-GCM, PBKDF2 com 600 mil iterações). Sem senha, o conteúdo é legível.
+
+## Google Drive
+
+`js/drive.js` salva e restaura backups com a permissão `drive.file` (o app só vê os arquivos que criou). Para ativar:
+
+1. No Google Cloud, crie um projeto e ative a **Google Drive API**.
+2. Configure a tela de consentimento (público externo) com o escopo `drive.file` e publique o app.
+3. Crie um cliente OAuth do tipo **Aplicativo da Web** com o URI de redirecionamento `https://haydenfernandes.com.br/quantoeuquero/`.
+4. Coloque o ID do cliente em `js/config.js`. Ele é público; não use a chave secreta.
+
+Sem o ID, os botões do Drive usam o menu de compartilhar e o seletor de arquivos do aparelho.
 
 ## Estrutura
 
@@ -27,4 +38,4 @@ Ficam no `localStorage` do navegador. Não há servidor nem rastreamento, e a CS
 - `js/app.js`: telas e ações
 - `sw.js`: uso sem internet e recebimento de imagens compartilhadas (ao publicar mudanças, aumente `VERSION`)
 
-HTML, CSS e JavaScript puros, sem build. Fonte IBM Plex Sans (OFL). Tesseract.js e jsQR (Apache 2.0), PeerJS e qrcode-generator (MIT).
+HTML, CSS e JavaScript puros, sem build. No iPhone, iPad e Mac a fonte é a San Francisco do sistema; nos demais, Inter (OFL). Tesseract.js e jsQR (Apache 2.0), PeerJS e qrcode-generator (MIT).
