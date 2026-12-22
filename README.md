@@ -14,6 +14,7 @@ Código-fonte do meu site pessoal e portfólio profissional: apresentação, exp
 | `hfa-editor-pdf/` | HFA Editor PDF — editor de PDF no navegador |
 | `controledechamados/` | TI Control — agenda e chamados de TI (PWA + Supabase) |
 | `rhmais/` | RH+ Match — vagas e currículos com IA |
+| `quantoeuquero/` | Quanto Eu Quero — metas para guardar dinheiro (PWA) |
 | `genesysbot/` | Bot Genesys — grava uma tarefa no computador e o robô repete |
 | `marmitaria/` · `meupedido/` | Marmita Control — pedidos e painel administrativo |
 | `oqueestaofazendo/` | O que estão Fazendo? — acompanhamento de políticos |
