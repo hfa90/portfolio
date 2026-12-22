@@ -1,6 +1,6 @@
 // Funciona sem internet. O cache guarda só os arquivos do app; seus dados não passam por aqui.
 const PREFIX = 'quantoeuquero-';
-const VERSION = PREFIX + 'v5';
+const VERSION = PREFIX + 'v6';
 const SHELL = ['./', './css/app.css', './js/core.js', './js/parse.js', './js/sync.js', './js/config.js', './js/drive.js', './js/app.js', './manifest.webmanifest', './fonts/inter.woff2', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
