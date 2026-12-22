@@ -18,7 +18,7 @@
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   function empty() {
-    return { v: 1, ready: false, demo: false, profile: { name: '', income: 0, hours: 0, living: 0, rate: 10 }, main: '', goals: [], moves: [], wishes: [], plans: {}, theme: 'auto', lastBackup: 0, changes: 0 };
+    return { v: 1, ready: false, demo: false, profile: { name: '', income: 0, hours: 0, living: 0, rate: 10 }, main: '', pu: 0, sources: [], gone: {}, goals: [], moves: [], wishes: [], plans: {}, theme: 'auto', lastBackup: 0, changes: 0 };
   }
 
   // "1.250,90", "1250.9", "R$ 50" -> centavos. Inválido vira 0.
@@ -61,7 +61,7 @@
   // O que um preço significa na vida real da pessoa
   function meaning(s, price, today) {
     const out = {}, p = s.profile;
-    if (p.income && p.hours) out.hours = price / (p.income / p.hours);
+    const inc = incomes(s), base = inc.fixed || inc.total; if (base && p.hours) out.hours = price / (base / p.hours);
     const g = mainGoal(s);
     if (g) {
       const i = goalInfo(s, g, today);
@@ -110,17 +110,26 @@
     o.ready = true;
     o.demo = raw.demo === true;
     o.profile = { name: S(p.name, 40), income: N(p.income), hours: N(p.hours, 744), living: N(p.living), rate: N(p.rate, 100) || 10 };
+    const U = (x) => N(x.u, 1e14);
+    o.pu = N(raw.pu, 1e14);
+    const cleanSrc = (x) => ({ id: x.id, name: S(x.name, 60) || 'Renda', type: x.type === 'extra' ? 'extra' : 'fixo', mode: x.mode === 'dia' ? 'dia' : 'mes', amount: N(x.amount), cost: N(x.cost), days: Math.min(7, Math.max(1, N(x.days) || 1)), u: U(x) });
+    // versões antigas guardavam uma renda única no perfil
+    if (Array.isArray(raw.sources)) o.sources = raw.sources.filter(uniq()).filter((x) => N(x.amount) > 0).map(cleanSrc);
+    else if (o.profile.income) o.sources = [cleanSrc({ id: 'renda', name: 'Renda principal', amount: o.profile.income })];
+    o.profile.income = 0;
+    if (raw.gone && typeof raw.gone === 'object') for (const [k, v] of Object.entries(raw.gone).filter(([k, v]) => id(k) && N(v)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 3000)) o.gone[k] = N(v, 1e14);
+    const sids = new Set(o.sources.map((x) => x.id));
     o.goals = raw.goals.filter(uniq()).filter((g) => N(g.target) > 0).map((g) => ({
       id: g.id, name: S(g.name, 60) || 'Meta', why: S(g.why, 200), kind: key(g.kind, KINDS) || 'outra', target: N(g.target),
-      deadline: day(g.deadline) ? g.deadline : '', color: COLORS.includes(g.color) ? g.color : COLORS[0], created: day(g.created) ? g.created : dayKey(Date.now()), archived: g.archived === true, 
+      deadline: day(g.deadline) ? g.deadline : '', color: COLORS.includes(g.color) ? g.color : COLORS[0], created: day(g.created) ? g.created : dayKey(Date.now()), archived: g.archived === true, u: U(g),
     }));
     const gids = new Set(o.goals.map((g) => g.id));
     o.moves = raw.moves.filter(uniq()).filter((m) => ['save', 'take', 'spend', 'income', 'none'].includes(m.type) && day(m.day) && (m.type === 'none' || N(m.amount) > 0) && (!['save', 'take'].includes(m.type) || gids.has(m.goalId))).map((m) => ({
-      id: m.id, type: m.type, amount: N(m.amount), day: m.day, ts: N(m.ts, 1e14), goalId: gids.has(m.goalId) ? m.goalId : '', note: S(m.note, 120), cat: key(m.cat, CATS), motive: key(m.motive, MOTIVES), feel: key(m.feel, FEELS),
+      id: m.id, type: m.type, amount: N(m.amount), day: m.day, ts: N(m.ts, 1e14), goalId: gids.has(m.goalId) ? m.goalId : '', note: S(m.note, 120), cat: key(m.cat, CATS), motive: key(m.motive, MOTIVES), feel: key(m.feel, FEELS), src: m.type === 'income' && sids.has(m.src) ? m.src : '', u: U(m),
     }));
     o.wishes = (Array.isArray(raw.wishes) ? raw.wishes : []).filter(uniq()).filter((w) => N(w.price) > 0).map((w) => ({
       id: w.id, name: S(w.name, 60) || 'Compra', price: N(w.price), want0: N(w.want0, 10), want1: Number.isFinite(w.want1) ? N(w.want1, 10) : null, feel: key(w.feel, FEELS),
-      created: N(w.created, 1e14), until: N(w.until, 1e14), status: ['wait', 'bought', 'dropped'].includes(w.status) ? w.status : 'wait', decided: N(w.decided, 1e14),
+      created: N(w.created, 1e14), until: N(w.until, 1e14), status: ['wait', 'bought', 'dropped'].includes(w.status) ? w.status : 'wait', decided: N(w.decided, 1e14), u: U(w),
     }));
     if (raw.plans && typeof raw.plans === 'object') for (const k of Object.keys(FEELS)) if (S(raw.plans[k], 160)) o.plans[k] = S(raw.plans[k], 160);
     o.main = gids.has(raw.main) ? raw.main : '';
@@ -166,7 +175,8 @@
   function demo(now) {
     const t = dayKey(now), s = empty(), D = (n) => addDays(t, -n), R = 100;
     s.ready = s.demo = true;
-    s.profile = { name: '', income: 3200 * R, hours: 200, living: 1400 * R, rate: 10 };
+    s.profile = { name: '', income: 0, hours: 200, living: 1900 * R, rate: 10 };
+    s.sources = [{ id: 's1', name: 'Salário', type: 'fixo', mode: 'mes', amount: 2400 * R, cost: 0, days: 1 }, { id: 's2', name: 'Entregas por app', type: 'extra', mode: 'dia', amount: 130 * R, cost: 30 * R, days: 2 }];
     s.goals = [
       { id: 'g1', name: 'Reserva para imprevistos', why: 'Cobrir um mês de contas se faltar trabalho.', kind: 'emergencia', target: 1900 * R, deadline: addDays(t, 120), color: 'tartaruga', created: D(40), archived: false },
       { id: 'g2', name: 'Praia em julho', why: 'Uma semana com a família.', kind: 'viagem', target: 4000 * R, deadline: addDays(t, 200), color: 'mico', created: D(30), archived: false },
@@ -174,10 +184,10 @@
     ];
     s.main = 'g1';
     let i = 0; const M = (type, amount, d, x) => s.moves.push({ id: 'm' + ++i, type, amount: amount * R, day: D(d), ts: now - d * DAY, goalId: '', note: '', cat: '', motive: '', feel: '', ...x });
-    [[38, 80], [31, 120], [24, 90], [17, 150], [10, 110], [5, 60], [2, 70]].forEach(([d, a]) => M('save', a, d, { goalId: 'g1' }));
-    [[28, 100], [14, 160], [3, 80]].forEach(([d, a]) => M('save', a, d, { goalId: 'g2' }));
-    M('save', 150, 9, { goalId: 'g3' });
-    M('income', 620, 5, {}); M('income', 540, 12, {});
+    [[38, 80], [31, 120], [24, 90], [17, 150], [10, 60], [5, 40], [2, 50]].forEach(([d, a]) => M('save', a, d, { goalId: 'g1' }));
+    [[28, 100], [14, 80], [3, 50]].forEach(([d, a]) => M('save', a, d, { goalId: 'g2' }));
+    M('save', 50, 9, { goalId: 'g3' });
+    M('income', 125, 2, { src: 's2', note: 'Entregas' }); M('income', 140, 8, { src: 's2', note: 'Entregas' }); M('income', 135, 9, { src: 's2', note: 'Entregas' }); M('income', 2400, 16, { src: 's1', note: 'Salário' });
     [[0, 18, 'comida', 'precisei'], [0, 24, 'comida', 'impulso', 'cansaco', 'Lanche no caminho'], [1, 35, 'transporte', 'precisei'], [1, 52, 'comida', 'impulso', 'cansaco', 'Delivery'], [2, 16, 'comida', 'precisei'], [3, 89, 'compras', 'impulso', 'tedio', 'Fone em promoção'], [4, 40, 'transporte', 'precisei'], [5, 45, 'lazer', 'valeu', '', 'Cinema'], [6, 47, 'comida', 'impulso', 'cansaco', 'Delivery'], [8, 130, 'casa', 'precisei', '', 'Internet']].forEach(([d, a, cat, motive, feel = '', note = '']) => M('spend', a, d, { cat, motive, feel, note }));
     const W = (id, name, price, want0, want1, status, d, h) => s.wishes.push({ id, name, price: price * R, want0, want1, status, feel: '', created: now - d * DAY, until: now - d * DAY + h * 36e5, decided: status === 'wait' ? 0 : now - (d - 2) * DAY });
     W('w1', 'Tênis de corrida', 420, 9, null, 'wait', 3, 48);
@@ -185,7 +195,7 @@
     W('w3', 'Jaqueta', 260, 8, 2, 'dropped', 14, 48);
     W('w4', 'Fritadeira nova', 390, 7, 3, 'dropped', 20, 48);
     W('w5', 'Mochila', 180, 8, 7, 'bought', 25, 48);
-    return s;
+    return clean(s);
   }
 
   // ---------- assessoria ----------
@@ -202,18 +212,20 @@
   }
   // Quanto ainda dá para gastar neste mês sem mexer no essencial nem nas metas
   function budget(s, today) {
-    if (!s.profile.income) return null;
+    const inc = incomes(s); if (!inc.total) return null;
     const first = today.slice(0, 8) + '01', d0 = fromKey(first), n = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate(), last = today.slice(0, 8) + pad(n);
     // quem começou no meio do mês tem o plano proporcional aos dias que faltavam
     const since = s.moves.map((m) => m.day).concat(s.goals.map((g) => g.created)).reduce((a, b) => (b < a ? b : a), today), start = since > first ? since : first;
     const share = (diffDays(start, last) + 1) / n, days = diffDays(today, last) + 1;
     const inMonth = s.moves.filter((m) => m.day >= start && m.day <= today), tot = (f) => sum(inMonth.filter(f), (m) => m.amount);
-    const got = tot((m) => m.type === 'income'), income = Math.max(Math.round(s.profile.income * share), got);
+    const extraIds = new Set(s.sources.filter((x) => x.type === 'extra').map((x) => x.id)), gotExtra = tot((m) => m.type === 'income' && extraIds.has(m.src)), gotMain = tot((m) => m.type === 'income' && !extraIds.has(m.src));
+    // renda extra só conta depois que entra: gastar antes de receber é o que quebra o mês
+    const main = Math.max(Math.round(inc.fixed * share), gotMain), income = main + gotExtra;
     const essential = tot((m) => m.type === 'spend' && m.motive === 'precisei'), other = tot((m) => m.type === 'spend' && m.motive !== 'precisei');
     const living = Math.max(Math.round(s.profile.living * share), essential);
     const saved0 = Math.max(0, sum(inMonth, signed)), need = Math.round(sum(active(s), (g) => { const i = goalInfo(s, g, today); return i.need * Math.min(days, i.daysLeft || 0); }));
     const free = income - living - other - saved0 - need;
-    return { income, living, other, saved: saved0, need, free, days, perDay: free > 0 ? Math.floor(free / days) : 0, partial: start > first };
+    return { income, main, gotExtra, waiting: Math.max(0, Math.round(inc.extra * share) - gotExtra), living, other, saved: saved0, need, free, days, perDay: free > 0 ? Math.floor(free / days) : 0, partial: start > first };
   }
   // Parecer sobre uma compra
   function verdict(s, price, today) {
@@ -229,8 +241,12 @@
     for (const { g, i } of st.filter((x) => x.i.code === 'vencida')) add(3, `Prazo vencido: ${g.name}`, `Faltam ${money(i.left)}. Defina uma nova data para eu recalcular o plano.`, 'goal-edit', g.id, 'Definir nova data');
     for (const { g, i } of st.filter((x) => x.i.code === 'atraso').sort((a, b) => b.i.gap - a.i.gap)) add(3, `${g.name} está ${money(ceil(i.gap))} abaixo do plano`, `Para cumprir o prazo, separe ${money(ceil(i.need * Math.min(7, i.daysLeft)))} por semana a partir de agora.`, 'save', g.id, 'Guardar');
     const b = budget(s, today);
-    if (b && b.free < 0) add(3, `Seu mês está ${money(ceil(-b.free))} acima do que cabe`, 'Evite gastos não essenciais até o fim do mês, ou estenda o prazo de uma meta.', 'budget', '', 'Ver o cálculo');
-    if (!s.profile.income) add(2, 'Informe sua renda e seu custo de vida', 'Com esses dois números eu calculo quanto você pode gastar por dia sem atrasar as metas.', 'profile', '', 'Informar');
+    if (b && b.free < 0 && b.waiting < -b.free) add(3, `Seu mês está ${money(ceil(-b.free))} acima do que cabe`, 'Evite gastos não essenciais até o fim do mês, ou estenda o prazo de uma meta.', 'budget', '', 'Ver o cálculo');
+    const pl = plan(s, today);
+    if (pl.code === 'sem-renda') add(3, 'Informe de onde vem sua renda', 'Com ela eu digo se a meta cabe, quanto guardar por dia e quanto fazer de extra.', 'source', '', 'Informar');
+    else if (!s.profile.living) add(3, 'Informe seu custo de vida', 'Sem ele, eu não sei quanto da sua renda está livre para as metas.', 'profile', '', 'Informar');
+    else if (pl.code === 'falta') add(4, pl.start ? `Faltam ${money(ceil(pl.gap))} por mês para cumprir as metas` : 'Com a renda atual, a meta ainda não pode começar', `${pl.start ? '' : `O essencial consome toda a sua renda${pl.all < 0 ? ` e ainda faltam ${money(ceil(-pl.all))}` : ''}. `}Você precisa de ${money(dayR(pl.gap / 30))} por dia de renda extra${pl.moreDays ? `, ou cerca de ${pl.moreDays} ${pl.moreDays === 1 ? 'dia' : 'dias'} a mais de ${pl.best.name} por mês` : ''}.`, 'plan', '', 'Ver o plano');
+    else if (pl.code === 'extra') add(1, 'Suas metas dependem da renda extra', `Ela precisa render ${money(dayR(pl.extraNeed / 30))} por dia${pl.perWork ? `, ou ${money(dayR(pl.perWork))} em cada dia trabalhado` : ''}.`, 'plan', '', 'Ver o plano');
     if (gs.length && !gs.some((g) => g.kind === 'emergencia')) add(1, 'Você ainda não tem reserva de emergência', 'Sem ela, um imprevisto sai das outras metas. Um primeiro alvo de R$ 500 já ajuda.', 'goal-new', 'emergencia', 'Criar reserva');
     const cur = spendStats(s, addDays(today, -29), today), old = spendStats(s, addDays(today, -59), addDays(today, -30));
     const imp = cur.motive.impulso || 0;
@@ -240,8 +256,72 @@
     if (gone >= 3) add(2, `Sem registros há ${gone} dias`, 'Meus cálculos dependem do que você informa. Conte de uma vez só, por exemplo: "ontem gastei 30 no mercado e 12 de ônibus".', '', '', '');
     return out.sort((a, b2) => b2.level - a.level);
   }
+  // ---------- renda e plano por dia ----------
+  const srcMonth = (x) => (x.mode === 'dia' ? Math.round(Math.max(0, x.amount - x.cost) * x.days * 52 / 1200) * 100 : x.amount);
+  function incomes(s) { const f = (t) => sum(s.sources.filter((x) => x.type === t), srcMonth), fixed = f('fixo'), extra = f('extra'); return { fixed, extra, total: fixed + extra }; }
+  const dayR = (c) => (c < 1000 ? Math.ceil(c / 10) * 10 : Math.ceil(c / 100) * 100);
+  // Meta principal primeiro, depois as de prazo mais próximo
+  const ordered = (s, today) => active(s).map((g) => ({ g, i: goalInfo(s, g, today) })).filter((x) => x.i.need > 0).map((x) => ({ ...x, month: x.i.need * Math.min(30, x.i.daysLeft) })).sort((a, b) => (b.g.id === s.main) - (a.g.id === s.main) || (a.g.deadline < b.g.deadline ? -1 : 1));
+  function judge(s, need, before) {
+    const inc = incomes(s), fix = inc.fixed - s.profile.living, all = fix + inc.extra, r = { need, before, inc, fix, all, gap: 0, extraNeed: 0, start: all - before > 0 };
+    if (!inc.total) return { ...r, code: 'sem-renda' }; if (!need) return { ...r, code: 'sem-prazo' };
+    r.extraNeed = Math.max(0, need + before - fix); r.gap = Math.max(0, need + before - all);
+    const ex = s.sources.filter((x) => x.type === 'extra' && x.mode === 'dia' && x.amount > x.cost), wd = sum(ex, (x) => x.days * 52 / 12);
+    r.workDays = Math.round(wd); r.perWork = wd ? r.extraNeed / wd : 0; r.best = ex.sort((a, b) => (b.amount - b.cost) - (a.amount - a.cost))[0] || null;
+    r.moreDays = r.best && r.gap ? Math.ceil(r.gap / (r.best.amount - r.best.cost)) : 0;
+    r.code = r.gap > 0 ? 'falta' : r.extraNeed > 0 ? 'extra' : 'fixa'; return r;
+  }
+  function plan(s, today) {
+    const o = ordered(s, today), r = judge(s, sum(o, (x) => x.month), 0);
+    return { ...r, goals: o, perDay: sum(o, (x) => x.i.need), savedToday: Math.max(0, sum(s.moves.filter((m) => m.day === today), signed)), madeToday: sum(s.moves.filter((m) => m.day === today && m.type === 'income'), (m) => m.amount) };
+  }
+  // O mesmo parecer para uma meta só, descontando as que vêm antes na fila
+  function goalPlan(s, g, today) {
+    const o = ordered(s, today), n = o.findIndex((x) => x.g.id === g.id), i = goalInfo(s, g, today), before = sum(o.slice(0, n < 0 ? o.length : n), (x) => x.month), r = judge(s, n < 0 ? 0 : o[n].month, before);
+    const free = Math.max(0, r.all - before) / 30; r.perDay = i.need; r.info = i;
+    r.can = i.left && free > 0 && i.left / free < 7300 ? { perDay: free, date: addDays(today, Math.ceil(i.left / free)) } : null; return r;
+  }
+
+  // ---------- junção entre aparelhos ----------
+  // Cada registro leva a hora da última mudança (u). Exclusões ficam anotadas em "gone".
+  const LISTS = ['goals', 'moves', 'wishes', 'sources'];
+  const bare = (x) => { const { u, ...r } = x; return canon(r); };
+  const canon = (v) => (Array.isArray(v) ? '[' + v.map(canon).join() + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join() + '}' : JSON.stringify(v === undefined ? null : v));
+  const pref = (s) => canon([s.profile, s.main]);
+  function stamp(old, s, now) {
+    for (const k of LISTS) {
+      const was = new Map(old[k].map((x) => [x.id, x]));
+      for (const x of s[k]) { const o = was.get(x.id); if (!o || bare(o) !== bare(x)) x.u = Math.max(now, (o && o.u || 0) + 1, (old.gone[x.id] || 0) + 1); was.delete(x.id); delete s.gone[x.id]; }
+      for (const [id, o] of was) s.gone[id] = Math.max(now, (o.u || 0) + 1);
+    }
+    if (pref(old) !== pref(s)) s.pu = Math.max(now, (old.pu || 0) + 1);
+    return s;
+  }
+  function merge(a, b) {
+    const o = JSON.parse(JSON.stringify(a)); o.gone = { ...a.gone }; for (const [k, v] of Object.entries(b.gone)) o.gone[k] = Math.max(o.gone[k] || 0, v);
+    for (const k of LISTS) {
+      const m = new Map(a[k].map((x) => [x.id, x]));
+      for (const x of b[k]) { const y = m.get(x.id); if (!y || (x.u || 0) > (y.u || 0) || ((x.u || 0) === (y.u || 0) && canon(x) > canon(y))) m.set(x.id, x); }
+      o[k] = [...m.values()].filter((x) => !(o.gone[x.id] >= (x.u || 0) && o.gone[x.id])).map((x) => ({ ...x }));
+      for (const x of o[k]) delete o.gone[x.id];
+    }
+    if (b.pu > a.pu || (b.pu === a.pu && pref(b) > pref(a))) { o.profile = { ...b.profile }; o.main = b.main; o.pu = b.pu; }
+    return clean({ ...o, theme: a.theme, lastBackup: a.lastBackup, changes: a.changes, demo: false });
+  }
+  const shared = (s) => ({ v: 1, profile: s.profile, main: s.main, pu: s.pu, sources: s.sources, goals: s.goals, moves: s.moves, wishes: s.wishes, plans: s.plans, gone: s.gone });
+  async function digest(s) {
+    const c = shared(s), o = { p: c.profile, m: c.main, u: c.pu, g: c.gone }; for (const k of LISTS) o[k] = [...c[k]].sort((a, b) => (a.id < b.id ? -1 : 1));
+    return b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canon(o))));
+  }
+  // O que mudou aqui desde a última vez que o outro aparelho recebeu
+  function pending(s, since) {
+    const r = {}; let total = 0; for (const k of LISTS) { r[k] = s[k].filter((x) => (x.u || 0) > since).length; total += r[k]; }
+    r.gone = Object.values(s.gone).filter((v) => v > since).length; r.profile = s.pu > since ? 1 : 0; r.total = total + r.gone + r.profile; return r;
+  }
+  const newest = (s) => Math.max(s.pu || 0, ...Object.values(s.gone), ...LISTS.flatMap((k) => s[k].map((x) => x.u || 0)), 0);
+
   const ceil = (c) => Math.ceil(c / 100) * 100;
 
-  const api = { DAY, COLORS, KINDS, CATS, MOTIVES, FEELS, STEPS, dayKey, fromKey, addDays, diffDays, uid, empty, parseMoney, num, money, saved, active, mainGoal, pace, goalInfo, meaning, breath, spendStats, lastDays, wishStats, top, clean, pack, unpack, demo, goalStatus, budget, verdict, advice };
+  const api = { DAY, COLORS, KINDS, CATS, MOTIVES, FEELS, STEPS, dayKey, fromKey, addDays, diffDays, uid, empty, parseMoney, num, money, saved, active, mainGoal, pace, goalInfo, meaning, breath, spendStats, lastDays, wishStats, top, clean, pack, unpack, demo, goalStatus, budget, verdict, advice, srcMonth, incomes, dayR, plan, goalPlan, stamp, merge, shared, digest, pending, newest, b64, unb64 };
   if (typeof module !== 'undefined') module.exports = api; else root.QEQ = api;
 })(typeof self !== 'undefined' ? self : this);

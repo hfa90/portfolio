@@ -157,11 +157,19 @@
     spend: /\b(gastei|gasto|paguei|pago|comprei|torrei|custou|foi|deu|pedi|abasteci|almocei|jantei|lanchei|peguei|comi|bebi|tomei|mandei|passei|debitou|cobraram|cobrou|morri|larguei|deixei|fiz)\b/,
   };
   function question(p) {
+    if (/quanto.{0,24}(preciso|tenho que|devo|teria que|falta).{0,24}(guardar|juntar|separar|fazer|ganhar|tirar|poupar|faturar)|(da pra|consigo|tem como|vou conseguir|e possivel).{0,24}(bater|cumprir|concluir|alcancar|atingir|completar|comecar).{0,14}(meta|objetivo)|meu plano|quanto por dia|preciso de renda extra/.test(p)) return 'plan';
     if (/quanto.{0,14}(gastei|gasto|gastamos|torrei|foi embora)|(meus|total de) gastos|onde.{0,20}gast|pra onde.{0,20}dinheiro/.test(p)) return 'spent';
     if (/quanto.{0,12}(posso|da pra|consigo).{0,8}gastar|posso gastar|quanto.{0,8}sobra|ta sobrando|esta sobrando|(no|ta) vermelho|quanto.{0,12}disponivel/.test(p)) return 'budget';
     if (/quanto.{0,8}(falta|tenho|guardei|juntei|ja tenho)|como (esta|ta|estao|tao|anda|andam|vai|vao).{0,12}(meta|reserva|viagem|objetivo)|quando.{0,20}(chego|termino|completo|bato|consigo)/.test(p)) return 'goals';
     if (/como (estou|eu estou|to|tô|eu to|vou|ando)\b|o que (eu )?(devo|faco|tenho que) fazer|me ajuda|resumo/.test(p)) return 'advice';
     return '';
+  }
+  const PER = /\b(por mes|todo mes|ao mes|mensais|mensal|por dia|a cada dia|cada dia|de diaria|a diaria|por diaria|por semana|toda semana|semanal|semanais)\b/, FREQ = /\b(\d|um|uma|dois|duas|tres|quatro|cinco|seis|sete) (dias|vezes|x) (?:por|na|a) semana\b/;
+  const EXTRA = /\b(extra|extras|bico|bicos|app|aplicativo|ifood|uber|99|rappi|loggi|lalamove|indrive|entregas?|entregador|freela|freelas|freelance|freelancer|diarias?|por fora|vend[aeo]\w*|corridas?|faxinas?|plantao|servicos?)\b/;
+  function matchSource(p, sources) {
+    const ws = plain(p); let best = null, sc = 0;
+    for (const x of sources || []) { const n = plain(x.name); let v = (n.match(/[a-z0-9]{3,}/g) || []).filter((w) => !/^(por|app|renda|principal)$/.test(w) && ws.includes(w.slice(0, Math.max(4, w.length - 1)))).length * 2; if (/entrega|app|corrida|ifood|uber|motorista/.test(n) && /ifood|uber|99|rappi|entrega|corrida|\bapp\b/.test(ws)) v += 1; if (/salario|clt|emprego/.test(n) && /salario|pagamento|empresa/.test(ws)) v += 1; if (v > sc) { sc = v; best = x; } }
+    return best;
   }
   function matchGoal(p, goals) {
     const stop = new Set('para uma com meta reserva novo nova minha meu dos das que'.split(' ')); let best = null, sc = 0;
@@ -200,6 +208,14 @@
     if (dayAll && /\d/.test(dayAll.s)) { const a = p.indexOf(dayAll.s), b = a + dayAll.s.length; T = T.filter((t) => t.b <= a || t.a >= b); }
     const am = findAmounts(T), span = (a) => [T[a.i - 1] && /^(de|por)$/.test(T[a.i - 1].t) ? T[a.i - 1].a : T[a.i].a, T[a.end - 1].b];
     const isWant = R.want.test(p), q = question(p);
+    // "ganho 2 mil por mês", "tiro 120 por dia nas entregas, 3 dias por semana"
+    if (!q && am.length && PER.test(p) && /\b(ganho|recebo|tiro|faco|faturo|salario|renda|meu trampo|entra)\b/.test(p) && !/\b(gasto|guardar|guardo|juntar)\b/.test(p)) {
+      const per = PER.exec(p), fr = FREQ.exec(p), sp = [span(am[0]), [per.index, per.index + per[0].length]]; if (fr) sp.push([fr.index, fr.index + fr[0].length]);
+      const day = /dia|diaria/.test(per[0]) && !/sem/.test(per[0]), week = /sem/.test(per[0]);
+      const name = describe(text.replace(/\b(ganho|recebo|tiro|faço|faco|faturo|de renda|renda|trabalhando|fazendo|extra)\b/gi, (m) => ' '.repeat(m.length)), sp);
+      return { kind: 'source', amount: week ? Math.round(am[0].v * 52 / 12) : am[0].v, mode: day ? 'dia' : 'mes', days: fr ? +fr[1] || W[fr[1]] : 0, type: EXTRA.test(p) ? 'extra' : 'fixo', name };
+    }
+    if (q === 'plan' && am.length && findDeadline(p, today)) { const dl = findDeadline(p, today); return { kind: 'goal', amount: am[0].v, deadline: dl.day, type: /emergenc|reserva/.test(p) ? 'emergencia' : /viag|viaj/.test(p) ? 'viagem' : 'outra', name: '' }; }
     if (q && !(isWant && am.length) && !(q === 'budget' && am.length)) {
       const period = /semana passada/.test(p) ? 'lastweek' : /mes passado/.test(p) ? 'lastmonth' : /ontem/.test(p) ? 'yesterday' : /hoje/.test(p) ? 'today' : /semana/.test(p) ? 'week' : 'month';
       return { kind: 'question', topic: q, period, cat: q === 'spent' ? category(p.replace(/gast\w+|semana|dinheiro/g, '')) : '', goalId: (matchGoal(p, goals) || {}).id || '' };
@@ -240,7 +256,7 @@
       if (s.am) { const [x, y] = span(s.am); spans.push([x - s.a, y - s.a]); if (s.am.extra) { const [m, n] = span(s.am.extra); spans.push([m - s.a, n - s.a]); } }
       if (d) { const x = sp.indexOf(d.s); if (x >= 0) spans.push([x, x + d.s.length]); }
       const g = type === 'save' || type === 'take' ? matchGoal(sp, goals) : null;
-      return { type, amount: s.am ? s.am.v : 0, day: d ? d.day : today, note: g || type === 'save' ? '' : describe(st, spans), cat: type === 'spend' ? category(sp) || 'outros' : '', motive: type === 'spend' ? motive(sp) || motive(p) : '', goalId: g ? g.id : '' };
+      return { type, amount: s.am ? s.am.v : 0, day: d ? d.day : today, note: g || type === 'save' ? '' : describe(st, spans), cat: type === 'spend' ? category(sp) || 'outros' : '', motive: type === 'spend' ? motive(sp) || motive(p) : '', goalId: g ? g.id : '', src: type === 'income' ? (matchSource(sp, ctx.sources) || {}).id || '' : '' };
     }).filter((x) => x.type);
     if (!items.length) { const c = category(p); return c ? { kind: 'items', items: [{ type: 'spend', amount: 0, day: today, note: describe(text, []), cat: c, motive: '', goalId: '' }] } : { kind: 'unknown' }; }
     return { kind: 'items', items };
@@ -297,6 +313,6 @@
     return { type, score: best ? best.s : -99, sure: !!best && best.s >= 5 && type !== 'outro', amount: best ? best.v : 0, amounts, day: day || ctx.today, dated: !!day, name, income, cat: category(plain(name)) || category(all.slice(0, 400)) || (type === 'nota' ? 'compras' : 'outros') };
   }
 
-  const api = { understand, readDocument, category, plain };
+  const api = { understand, matchSource, readDocument, category, plain };
   if (typeof module !== 'undefined') module.exports = api; else root.QEQParse = api;
 })(typeof self !== 'undefined' ? self : this);
