@@ -7,7 +7,7 @@
     emergencia: 'Emergência', viagem: 'Viagem', compra: 'Comprar algo', divida: 'Quitar dívida', outra: 'Outra',
   };
   const CATS = { comida: 'Comida', transporte: 'Transporte', casa: 'Casa e contas', compras: 'Compras', lazer: 'Lazer', saude: 'Saúde', outros: 'Outros' };
-  const MOTIVES = { precisei: 'Eu precisava', valeu: 'Eu queria e valeu', impulso: 'Foi impulso' };
+  const MOTIVES = { precisei: 'Essencial', valeu: 'Planejado', impulso: 'Por impulso' };
   const FEELS = { cansaco: 'Cansaço', tedio: 'Tédio', ansiedade: 'Ansiedade', fome: 'Fome', festa: 'Comemoração', pressao: 'Pressão de alguém' };
 
   const pad = (n) => String(n).padStart(2, '0');
@@ -166,10 +166,10 @@
   function demo(now) {
     const t = dayKey(now), s = empty(), D = (n) => addDays(t, -n), R = 100;
     s.ready = s.demo = true;
-    s.profile = { name: '', income: 2800 * R, hours: 200, living: 1900 * R, rate: 10 };
+    s.profile = { name: '', income: 3200 * R, hours: 200, living: 1400 * R, rate: 10 };
     s.goals = [
-      { id: 'g1', name: 'Reserva para imprevistos', why: 'Dormir tranquilo se a moto quebrar ou faltar trabalho.', kind: 'emergencia', target: 1900 * R, deadline: addDays(t, 120), color: 'tartaruga', created: D(40), archived: false },
-      { id: 'g2', name: 'Praia em julho', why: 'Uma semana inteira sem olhar o preço do almoço.', kind: 'viagem', target: 2400 * R, deadline: addDays(t, 200), color: 'mico', created: D(30), archived: false },
+      { id: 'g1', name: 'Reserva para imprevistos', why: 'Cobrir um mês de contas se faltar trabalho.', kind: 'emergencia', target: 1900 * R, deadline: addDays(t, 120), color: 'tartaruga', created: D(40), archived: false },
+      { id: 'g2', name: 'Praia em julho', why: 'Uma semana com a família.', kind: 'viagem', target: 4000 * R, deadline: addDays(t, 200), color: 'mico', created: D(30), archived: false },
       { id: 'g3', name: 'Notebook novo', why: '', kind: 'compra', target: 3500 * R, deadline: '', color: 'garca', created: D(12), archived: false },
     ];
     s.main = 'g1';
@@ -188,26 +188,60 @@
     return s;
   }
 
-  // Rosácea de cédula: curvas únicas para cada meta, derivadas do id.
-  function rosette(seed, lines, R) {
-    let h = 2166136261; for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
-    const pick = (n) => { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h = (h ^ (h >>> 13)) >>> 0; return h % n; };
-    const n = 5 + pick(6), m = n * (2 + pick(2)), a = 0.16 + pick(12) / 100, b = 0.05 + pick(6) / 100, tw = 0.6 + pick(10) / 10;
-    const out = [];
-    for (let k = 0; k < lines; k++) {
-      const f = k / (lines - 1), base = R * (0.2 + 0.62 * f), ph = f * Math.PI * tw * 2;
-      let d = '';
-      const P = 420;
-      for (let j = 0; j < P; j++) {
-        const t = (j / P) * Math.PI * 2;
-        const r = base * (1 + a * Math.sin(n * t + ph) + b * Math.sin(m * t - ph * 2));
-        d += (j ? 'L' : 'M') + (r * Math.cos(t)).toFixed(1) + ' ' + (r * Math.sin(t)).toFixed(1);
-      }
-      out.push(d + 'Z');
-    }
+  // ---------- assessoria ----------
+  // Situação da meta comparada ao que já deveria estar guardado hoje, se o valor entrasse aos poucos até o prazo
+  function goalStatus(s, g, today) {
+    const i = goalInfo(s, g, today), r = { ...i, code: 'livre', label: 'Sem prazo', gap: 0, expected: null };
+    if (i.done) return { ...r, code: 'ok', label: 'Concluída' };
+    if (i.daysLeft === null) return r;
+    if (i.daysLeft <= 0) return { ...r, code: 'vencida', label: 'Prazo vencido', gap: i.left };
+    const total = Math.max(1, diffDays(g.created, g.deadline)), el = Math.min(total, Math.max(0, diffDays(g.created, today)));
+    r.expected = Math.round(g.target * el / total); r.gap = Math.max(0, r.expected - i.have);
+    // folga de uma semana de aporte: ninguém guarda exatamente todo dia
+    return r.gap > g.target / total * 7 ? { ...r, code: 'atraso', label: 'Abaixo do plano' } : { ...r, code: 'ok', label: 'No prazo' };
+  }
+  // Quanto ainda dá para gastar neste mês sem mexer no essencial nem nas metas
+  function budget(s, today) {
+    if (!s.profile.income) return null;
+    const first = today.slice(0, 8) + '01', d0 = fromKey(first), n = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate(), last = today.slice(0, 8) + pad(n);
+    // quem começou no meio do mês tem o plano proporcional aos dias que faltavam
+    const since = s.moves.map((m) => m.day).concat(s.goals.map((g) => g.created)).reduce((a, b) => (b < a ? b : a), today), start = since > first ? since : first;
+    const share = (diffDays(start, last) + 1) / n, days = diffDays(today, last) + 1;
+    const inMonth = s.moves.filter((m) => m.day >= start && m.day <= today), tot = (f) => sum(inMonth.filter(f), (m) => m.amount);
+    const got = tot((m) => m.type === 'income'), income = Math.max(Math.round(s.profile.income * share), got);
+    const essential = tot((m) => m.type === 'spend' && m.motive === 'precisei'), other = tot((m) => m.type === 'spend' && m.motive !== 'precisei');
+    const living = Math.max(Math.round(s.profile.living * share), essential);
+    const saved0 = Math.max(0, sum(inMonth, signed)), need = Math.round(sum(active(s), (g) => { const i = goalInfo(s, g, today); return i.need * Math.min(days, i.daysLeft || 0); }));
+    const free = income - living - other - saved0 - need;
+    return { income, living, other, saved: saved0, need, free, days, perDay: free > 0 ? Math.floor(free / days) : 0, partial: start > first };
+  }
+  // Parecer sobre uma compra
+  function verdict(s, price, today) {
+    const b = budget(s, today), m = meaning(s, price, today), out = { ...m, budget: b, code: 'sem-dados' };
+    if (b) out.code = price <= b.free ? 'cabe' : b.free > 0 ? 'passa' : 'nao';
+    if (b) out.over = Math.max(0, price - Math.max(0, b.free));
     return out;
   }
+  function advice(s, today, now) {
+    const out = [], add = (level, title, text, act, id, btn) => out.push({ level, title, text, act, id, btn }), gs = active(s);
+    for (const w of s.wishes.filter((x) => x.status === 'wait' && x.until <= now)) add(2, `Decida a compra: ${w.name}`, `O prazo de análise terminou. O valor é ${money(w.price)}.`, 'decide', w.id, 'Decidir');
+    const st = gs.map((g) => ({ g, i: goalStatus(s, g, today) }));
+    for (const { g, i } of st.filter((x) => x.i.code === 'vencida')) add(3, `Prazo vencido: ${g.name}`, `Faltam ${money(i.left)}. Defina uma nova data para eu recalcular o plano.`, 'goal-edit', g.id, 'Definir nova data');
+    for (const { g, i } of st.filter((x) => x.i.code === 'atraso').sort((a, b) => b.i.gap - a.i.gap)) add(3, `${g.name} está ${money(ceil(i.gap))} abaixo do plano`, `Para cumprir o prazo, separe ${money(ceil(i.need * Math.min(7, i.daysLeft)))} por semana a partir de agora.`, 'save', g.id, 'Guardar');
+    const b = budget(s, today);
+    if (b && b.free < 0) add(3, `Seu mês está ${money(ceil(-b.free))} acima do que cabe`, 'Evite gastos não essenciais até o fim do mês, ou estenda o prazo de uma meta.', 'budget', '', 'Ver o cálculo');
+    if (!s.profile.income) add(2, 'Informe sua renda e seu custo de vida', 'Com esses dois números eu calculo quanto você pode gastar por dia sem atrasar as metas.', 'profile', '', 'Informar');
+    if (gs.length && !gs.some((g) => g.kind === 'emergencia')) add(1, 'Você ainda não tem reserva de emergência', 'Sem ela, um imprevisto sai das outras metas. Um primeiro alvo de R$ 500 já ajuda.', 'goal-new', 'emergencia', 'Criar reserva');
+    const cur = spendStats(s, addDays(today, -29), today), old = spendStats(s, addDays(today, -59), addDays(today, -30));
+    const imp = cur.motive.impulso || 0;
+    if (cur.total && imp / cur.total >= 0.2) { const f = cur.list.filter((m) => m.motive === 'impulso').reduce((o, m) => { if (m.cat) o[m.cat] = (o[m.cat] || 0) + m.amount; return o; }, {}), t = top(f); add(2, `${Math.round(imp / cur.total * 100)}% dos seus gastos foram por impulso`, `São ${money(imp)} em 30 dias${t ? `, principalmente em ${CATS[t[0]].toLowerCase()} (${money(t[1])})` : ''}. Antes da próxima, me peça uma análise.`, 'want', '', 'Analisar compra'); }
+    if (old.list.length >= 5) for (const [c, v] of Object.entries(cur.cat).sort((x, y) => y[1] - x[1])) { const o = old.cat[c] || 0; if (o && v - o >= 5000 && v / o >= 1.3) { add(1, `${CATS[c]} subiu ${Math.round((v / o - 1) * 100)}%`, `Foram ${money(v)} nos últimos 30 dias, contra ${money(o)} nos 30 anteriores.`, 'tab', 'gastos', 'Ver extrato'); break; } }
+    const lastDay = s.moves.reduce((a, m) => (m.day > a ? m.day : a), ''), gone = lastDay ? diffDays(lastDay, today) : 0;
+    if (gone >= 3) add(2, `Sem registros há ${gone} dias`, 'Meus cálculos dependem do que você informa. Conte de uma vez só, por exemplo: "ontem gastei 30 no mercado e 12 de ônibus".', '', '', '');
+    return out.sort((a, b2) => b2.level - a.level);
+  }
+  const ceil = (c) => Math.ceil(c / 100) * 100;
 
-  const api = { DAY, COLORS, KINDS, CATS, MOTIVES, FEELS, STEPS, dayKey, fromKey, addDays, diffDays, uid, empty, parseMoney, num, money, saved, active, mainGoal, pace, goalInfo, meaning, breath, spendStats, lastDays, wishStats, top, clean, pack, unpack, demo, rosette };
+  const api = { DAY, COLORS, KINDS, CATS, MOTIVES, FEELS, STEPS, dayKey, fromKey, addDays, diffDays, uid, empty, parseMoney, num, money, saved, active, mainGoal, pace, goalInfo, meaning, breath, spendStats, lastDays, wishStats, top, clean, pack, unpack, demo, goalStatus, budget, verdict, advice };
   if (typeof module !== 'undefined') module.exports = api; else root.QEQ = api;
 })(typeof self !== 'undefined' ? self : this);
