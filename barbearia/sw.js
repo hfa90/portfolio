@@ -1,6 +1,35 @@
-// Service worker: recebe notificações push e abre o app ao tocar
-self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
+// Service worker: abre o app sem internet e recebe notificações push
+const CACHE = 'navalha-v1'
+
+self.addEventListener('install', (e) => {
+  self.skipWaiting()
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './icon.svg', './manifest.webmanifest']).catch(() => {})))
+})
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k)
+  await self.clients.claim()
+})()))
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request
+  if (req.method !== 'GET') return
+  const url = new URL(req.url)
+  if (url.origin !== self.location.origin) return // Supabase e outros: sempre pela rede (o app guarda os dados)
+  if (req.mode === 'navigate') {
+    // página: tenta a rede (versão mais nova) e cai para a cópia salva
+    event.respondWith(fetch(req).then((res) => {
+      const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./index.html', copy)); return res
+    }).catch(() => caches.match('./index.html').then((r) => r || caches.match('./'))))
+    return
+  }
+  if (/\/assets\/|\.(svg|png|woff2?|webmanifest)$/.test(url.pathname)) {
+    // arquivos com hash no nome nunca mudam: usa a cópia salva primeiro
+    event.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)) }
+      return res
+    })))
+  }
+})
 
 self.addEventListener('push', (event) => {
   let data = {}
