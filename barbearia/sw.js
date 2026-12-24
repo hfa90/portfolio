@@ -1,5 +1,5 @@
 // Service worker: abre o app sem internet e recebe notificações push
-const CACHE = 'navalha-v2'
+const CACHE = 'navalha-v3'
 
 self.addEventListener('install', (e) => {
   self.skipWaiting()
