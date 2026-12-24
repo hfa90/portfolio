@@ -1,9 +1,9 @@
 // Service worker: abre o app sem internet e recebe notificações push
-const CACHE = 'navalha-v1'
+const CACHE = 'navalha-v2'
 
 self.addEventListener('install', (e) => {
   self.skipWaiting()
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './icon.svg', './manifest.webmanifest']).catch(() => {})))
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './icon.svg', './apple-touch-icon.png', './icon-192.png', './manifest.webmanifest']).catch(() => {})))
 })
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k)
