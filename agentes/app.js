@@ -4,6 +4,8 @@ import { $, $$, avisar, tentar, cor, MODELOS, opcoes, icone, rosto, boneco, troc
 import { telaMissao, FASES, crescer, enviarArquivos } from './missao.js';
 import * as voz from './voz.js';
 
+// Tela com senha: fora do computador, só em conexão segura.
+if (location.protocol === 'http:' && !/(^|\.)localhost$|^127\.0\.0\.1$/.test(location.hostname)) location.replace(location.href.replace('http:', 'https:'));
 const tela = $('#tela');
 const vivas = new Map(); // respostas em andamento, por conversa: continuam mesmo ao trocar de tela
 let agentes = [];
