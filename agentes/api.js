@@ -40,13 +40,23 @@ async function rest(metodo, rota, corpo, prefer) {
   const t = await r.text();
   return t ? JSON.parse(t) : null;
 }
-export const pcLigado = async () => LOCAL || Boolean((await rest('GET', 'painel_pc_situacao?select=ligado'))?.[0]?.ligado);
+// 'nunca' = o painel do computador ainda não entrou com esta conta.
+let vistoEm = 0;
+export async function situacaoPc() {
+  if (LOCAL) return 'ligado';
+  const [pc] = await rest('GET', 'painel_pc_situacao?select=ligado');
+  if (pc?.ligado) vistoEm = Date.now();
+  return !pc ? 'nunca' : pc.ligado ? 'ligado' : 'desligado';
+}
+export const pcLigado = async () => await situacaoPc() === 'ligado';
 
 async function* comando(metodo, rota, corpo, sinal) {
   if (corpo instanceof Blob) {
     if (corpo.size > 6_000_000) throw new Error('Pelo celular, envie arquivos de até 6 MB.');
     corpo = { b64: await b64(corpo) };
   }
+  // Avisa na hora se o computador não está lá, em vez de deixar a pessoa esperando.
+  if (Date.now() - vistoEm > 30_000 && !await pcLigado()) throw new Error(DESLIGADO);
   const [{ id }] = await rest('POST', 'painel_comandos?select=id', { metodo, rota, corpo: corpo ?? null }, 'return=representation');
   let seq = 0;
   let cancelado = false;

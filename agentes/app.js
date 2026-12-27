@@ -1,5 +1,5 @@
 import { md, esc } from './md.js';
-import { LOCAL, api, conversar, logado, entrar, sair, pcLigado } from './api.js';
+import { LOCAL, api, conversar, logado, entrar, sair, situacaoPc } from './api.js';
 import { $, $$, avisar, tentar, cor, MODELOS, opcoes, icone, rosto, boneco, trocar, Cena, folha, confirmar, mostrarPedidos, NOMES } from './ui.js';
 import { telaMissao, FASES, crescer, enviarArquivos } from './missao.js';
 import * as voz from './voz.js';
@@ -266,7 +266,7 @@ async function telaAjustes(minha) {
       ${LOCAL ? `<label class="linha-escolha"><span>Qualidade</span><select id="vozModelo">${opcoes([['eleven_v4', 'Mais natural'], ['eleven_flash_v2_5', 'Mais rápida']], c.vozModelo)}</select></label><button class="linha-acao" id="chave">${c.voz ? 'Trocar ou remover a chave' : 'Colocar a chave'}</button>` : ''}</div>
     <p class="nota">${LOCAL ? 'A chave fica só neste computador. Cada fala da reunião gasta créditos do ElevenLabs.' : 'A chave do ElevenLabs é colocada no computador.'}</p>
     ${LOCAL ? `<h2>Reuniões</h2><div class="grupo"><label class="linha-escolha"><span>Modelo dos cochichos e mãos levantadas</span><select id="bastidores">${opcoes(MODELOS.slice(1), c.bastidores)}</select></label></div><p class="nota">O modelo das falas e do trabalho você escolhe em cada missão.</p>` : ''}
-    <h2>Celular</h2><div class="grupo"><div class="linha-escolha"><span>Acesso pelo celular</span><span class="suave">${LOCAL ? NUVEM[n.estado] : 'Este aparelho'}</span></div>
+    <h2>Celular e site</h2><div class="grupo"><div class="linha-escolha"><span>Acesso de fora do computador</span><span class="suave">${LOCAL ? NUVEM[n.estado] : 'Este aparelho'}</span></div>
       ${LOCAL ? (n.email ? '<button class="linha-acao vermelha" id="desligar">Desligar acesso</button>' : '<button class="linha-acao" id="ligar">Entrar com a conta do Supabase</button>') : '<button class="linha-acao vermelha" id="sair">Sair deste aparelho</button>'}</div>
     ${LOCAL && n.erro ? `<div class="falha">${esc(n.erro)}</div>` : ''}<p class="nota">O celular conversa com este computador pelo seu Supabase. Só funciona com o computador ligado e o painel aberto.</p>
     <h2>Pastas</h2><div class="grupo"><a class="linha-acao neutra" href="#/arquivos">Arquivos da equipe ${icone('seta')}</a><a class="linha-acao neutra" href="#/lixeira">Lixeira de agentes ${icone('seta')}</a></div></div>`;
@@ -291,6 +291,19 @@ function telaLogin() {
   document.body.classList.add('fora');
   tela.innerHTML = `<div class="login"><div class="cenario inicio"><div class="chao"></div></div><div class="conteudo estreito"><h1 class="grandao">Meus Agentes</h1><p>Entre com a conta do seu Supabase para falar com a equipe no seu computador.</p>${formLogin('Entrar')}</div></div>`;
   $('form', tela).onsubmit = tentar(async (e) => { e.preventDefault(); const b = $('button', e.target); b.disabled = true; try { await entrar(e.target.elements.email.value, e.target.elements.senha.value); document.body.classList.remove('fora'); desenhar(); } finally { b.disabled = false; } });
+}
+// O site é só o controle remoto. Aqui a pessoa vê o que falta e a tela entra sozinha quando o computador aparece.
+function telaSemPc(pc) {
+  tela.innerHTML = `<div class="conteudo estreito sem-pc"><h1>${pc === 'nunca' ? 'Falta conectar seu computador' : 'Abra o painel no computador'}</h1>
+    <p>A equipe trabalha no seu computador. Este site conversa com ela de longe, então o painel precisa estar aberto lá.</p>
+    <ol class="grupo passos"><li>No computador, abra <strong>Meus Agentes</strong> pelo atalho da área de trabalho e deixe a janela preta aberta.</li>
+      <li>${pc === 'nunca' ? 'No painel que abrir' : 'Se não conectar, no painel que abrir'}, vá em <strong>Ajustes</strong> e toque em <strong>Entrar com a conta do Supabase</strong>. Use o mesmo e-mail e senha daqui.</li></ol>
+    <p class="esperando" role="status"><i></i>Esperando o computador. Esta tela entra sozinha.</p>
+    <p class="nota">Está neste computador agora? Com o painel aberto, use direto em <a href="http://localhost:4747">localhost:4747</a>. Lá não precisa de login.</p>
+    <button class="botao" id="sair">Sair desta conta</button></div>`;
+  $('#sair').onclick = () => { sair(); location.hash = ''; location.reload(); };
+  const t = setInterval(async () => { if (!document.hidden && await situacaoPc().catch(() => '') === 'ligado') { clearInterval(t); desenhar(); } }, 4000);
+  return () => clearInterval(t);
 }
 async function telaArquivos(minha) {
   const { caminho, itens } = await api('GET', 'arquivos');
@@ -342,8 +355,10 @@ async function desenhar() {
     else if (rota === 'lixeira') await telaLixeira(minha);
     else await telaEstudio(minha);
   } catch (e) {
-    if (minha === desenho) {
-      tela.innerHTML = `<div class="conteudo vazio"><h1>${!LOCAL && !await pcLigado().catch(() => true) ? 'Computador desligado' : 'Não deu para abrir'}</h1><p>${esc(e.message)}</p><button class="botao cheio" id="denovo">Tentar de novo</button></div>`;
+    const pc = await situacaoPc().catch(() => 'ligado');
+    if (minha === desenho && pc !== 'ligado') largar = telaSemPc(pc);
+    else if (minha === desenho) {
+      tela.innerHTML = `<div class="conteudo vazio"><h1>Não deu para abrir</h1><p>${esc(e.message)}</p><button class="botao cheio" id="denovo">Tentar de novo</button></div>`;
       $('#denovo').onclick = desenhar;
     }
   } finally { clearTimeout(carregando); }
