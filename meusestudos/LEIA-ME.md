@@ -9,7 +9,8 @@ Plataforma de estudos para o concurso SEDUC/AM, Assistente Técnico. Sem instala
 - `marca.js`, `logo.svg`: logo do guaraná e carregamento, que acompanham o ponteiro
 - `plano.js`: cronograma importado da planilha (o id é a linha da planilha)
 - `apostilas.js`: links das apostilas gratuitas por matéria e por assunto (só o endereço, sem copiar o conteúdo)
-- `questoes.js`: banco de questões. A primeira alternativa é a correta; o app embaralha.
+- `questoes.js`, `questoes2.js`: banco com 804 questões inéditas, suficiente para 20 provas completas sem repetir. A primeira alternativa é a correta; o app embaralha. Questão nova entra no fim, com id novo.
+- `testes/banco.mjs`: `node testes/banco.mjs` confere o formato do banco e simula 20 provas
 - `testes/fluxo.js`: teste dos fluxos principais, para rodar no console com a página aberta localmente
 
 Para abrir no computador, dê dois cliques em `index.html`. É preciso entrar com a sua conta para ver o conteúdo.

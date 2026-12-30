@@ -13,6 +13,12 @@ window.testar = async () => {
   ok('68 assuntos', topicos().length === 68);
   ok('ordem é permutação', todas().every(q => [...ordem(q)].sort().join() === '0,1,2,3,4'));
   const d = [0, 0, 0, 0, 0]; todas().forEach(q => d[ordem(q).indexOf(0)]++); R.push('gabaritos A-E: ' + d);
+  { const f = cfg().fmt, vistas = new Set(); let rep = 0, forma = true;
+    for (let i = 1; i <= 20; i++) { const qs = Object.keys(MAT).flatMap(m => sortearProva(m, Number(f[m]))); qs.forEach(q => vistas.has(q.id) ? rep++ : vistas.add(q.id));
+      const t = qs.filter(q => q.t); forma &&= qs.length === 40 && t.length === 4 && new Set(t.map(q => q.t)).size === 1;
+      S.exams['s' + i] = { ts: i, dt: hoje(), tit: 'x', qs: qs.map(q => q.id), r: Object.fromEntries(qs.map((q, k) => [q.id, k % 3 ? 0 : 1])), used: 9, lim: 9 }; }
+    ok('20 provas completas sem repetir questão: ' + vistas.size, rep === 0 && vistas.size === 800); ok('cada prova traz um texto com 4 perguntas', forma);
+    ok('na 21ª prova voltam as erradas antes das certas', Object.keys(MAT).flatMap(m => sortear(todas().filter(q => q.m === m && !q.t), 3)).every(q => !dominio()[q.id] || dominio()[q.id].erro)); S.exams = {}; }
   A.completa(); let x = S.run.exam;
   ok('prova 40 sem repetição', x.qs.length === 40 && new Set(x.qs).size === 40 && x.lim === 12600);
   ok('data da prova', cfg().prova === '2027-03-21');

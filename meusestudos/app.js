@@ -87,8 +87,19 @@ function dominio() {
   return s;
 }
 const caderno = () => { const s = dominio(); return Object.keys(s).filter(i => s[i].erro && questao(i) && !S.ia[i]?.fora); };
+const notas = () => { const s = dominio(); return q => !s[q.id] ? 0 : s[q.id].erro ? 1 : 2 + s[q.id].ts / 1e14; };
+// Na prova, cada 8 questões da matéria trazem um texto de apoio com até 4 perguntas; o resto é avulso, como faz a banca.
+function sortearProva(m, n) {
+  const l = todas().filter(q => q.m === m), nota = notas(), g = {}, r = [];
+  for (const q of l) if (q.t) (g[q.t] ||= []).push(q);
+  const ts = Object.values(g).map(a => [soma(a, nota) / a.length, Math.random(), a]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const [, , a] of ts.slice(0, Math.round(n / 8))) r.push(...sortear(a, Math.min(4, n - r.length)));
+  r.push(...sortear(l.filter(q => !q.t), n - r.length));
+  if (r.length < n) r.push(...sortear(l.filter(q => !r.includes(q)), n - r.length));
+  return r;
+}
 function sortear(cands, n) {
-  const s = dominio(), nota = q => !s[q.id] ? 0 : s[q.id].erro ? 1 : 2 + s[q.id].ts / 1e14;
+  const nota = notas();
   return cands.map(q => [nota(q), Math.random(), q]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, n).map(x => x[2]);
 }
 const agrupar = qs => [...qs].sort((a, b) => Object.keys(MAT).indexOf(a.m) - Object.keys(MAT).indexOf(b.m) || (a.t || 'zz').localeCompare(b.t || 'zz'));
@@ -611,7 +622,7 @@ const A = {
   descartar() { salvar('run', 'timer', null); fechar(); desenhar(); },
   manual: () => dTempo(60, topicos().find(t => t.d === hoje())?.id, 'pt'),
   apagalog(id) { const l = S.logs[id]; salvar('logs', id, null); desenhar(); aviso('Registro apagado.', () => salvar('logs', id, l)); },
-  completa() { const c = cfg(), qs = [], falta = []; for (const m of Object.keys(MAT)) { const q = sortear(todas().filter(x => x.m === m), Number(c.fmt[m]) || 0); if (q.length < c.fmt[m]) falta.push(NOME(m)); qs.push(...q); } comecar('Prova completa', agrupar(qs), { lim: c.tempo * 60, edital: true }); if (falta.length) aviso('Faltaram questões em ' + falta.join(', ') + '. A prova ficou menor.'); },
+  completa() { const c = cfg(), qs = [], falta = []; for (const m of Object.keys(MAT)) { const q = sortearProva(m, Number(c.fmt[m]) || 0); if (q.length < c.fmt[m]) falta.push(NOME(m)); qs.push(...q); } comecar('Prova completa', agrupar(qs), { lim: c.tempo * 60, edital: true }); if (falta.length) aviso('Faltaram questões em ' + falta.join(', ') + '. A prova ficou menor.'); },
   rapido: () => comecar('Treino rápido', agrupar(sortear(todas(), 10)), { treino: true }),
   estudados() { const s = new Set(topicos().filter(t => t.st).map(t => t.id)); comecar('Assuntos estudados', agrupar(sortear(todas().filter(q => q.r.some(r => s.has(r))), 20)), { treino: true }); },
   erros: () => comecar('Caderno de erros', agrupar(caderno().map(questao)).slice(0, 30), { treino: true }),
