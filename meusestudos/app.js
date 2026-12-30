@@ -107,16 +107,17 @@ const IC = {
   hoje: '<path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/>', cronograma: '<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 2v5M16 2v5"/>',
   apostila: '<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/>',
   foco: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>', simulados: '<path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/>',
+  chances: '<path d="M2 20c5 0 5-14 10-14s5 14 10 14z"/><path d="M17 3v17"/>',
   desempenho: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', ajustes: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'
 };
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
-const VIS = { hoje: 'Hoje', cronograma: 'Cronograma', apostila: 'Apostila', foco: 'Foco', simulados: 'Simulados', desempenho: 'Desempenho' };
+const VIS = { hoje: 'Hoje', cronograma: 'Cronograma', apostila: 'Apostila', foco: 'Foco', simulados: 'Simulados', chances: 'Chances', desempenho: 'Desempenho' };
 let vista = 'hoje';
-const ui = { modo: 'lista', busca: '', mat: '', sit: '', mes: null, res: null, resFiltro: 'erradas', iaMsg: '', dispo: '', amat: null, abusca: '' };
+const ui = { modo: 'lista', busca: '', mat: '', sit: '', mes: null, res: null, resFiltro: 'erradas', iaMsg: '', dispo: '', amat: null, abusca: '', chNota: '', chTeste: null, porta: ['entrar', '', ''] };
 const SINC = { local: 'Salvo só neste aparelho', ligando: 'Conectando…', ok: 'Sincronizado', erro: 'Sem conexão. Salvo aqui, envio depois.', entrar: 'Entre de novo para sincronizar', tabela: 'Falta criar a tabela no Supabase' };
 const NUVEM = !window.claude?.use;   // no claude.ai a sincronização é da própria página, sem login
 function nav() {
-  $('#itens').innerHTML = Object.entries(VIS).map(([k, v]) => `<a href="#${k}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${v}</span></a>`).join('') +
+  $('#itens').innerHTML = Object.entries(VIS).map(([k, v]) => `<a href="#${k}" class="n-${k} ${k === 'chances' && vista === 'desempenho' ? 'par' : ''}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${v}</span></a>`).join('') +
     `<button class="fim" data-a="ajustes">${ic('ajustes')}Ajustes</button>${NUVEM ? `<button class="sinc" data-a="conta">${SINC[sinc]}</button>` : `<div class="sinc">${SINC[sinc]}</div>`}`;
 }
 function rota() {
@@ -126,16 +127,23 @@ function rota() {
 }
 const ir = v => { if (vista !== v) { ui.res = null; scrollTo(0, 0); } vista = v; location.hash = v; desenhar(); };
 
+// Sem conta, o conteúdo não aparece: só a página de entrada. No claude.ai a própria página já identifica a pessoa.
+let livre = false;            // os testes locais ligam isto para rodar sem conta
+const trancado = () => NUVEM && !livre && (!sessao() || !!tokenNovaSenha);
 function desenhar() {
+  const fora = trancado(); document.body.classList.toggle('fora', fora); $('#porta').hidden = !fora;
+  if (fora) { $('#main').innerHTML = ''; return porta(); }
+  $('#porta').innerHTML = '';
   nav();
   const f = document.activeElement, chave = f?.closest?.('#main') && (f.id ? '#' + f.id : f.dataset.a && `[data-a="${f.dataset.a}"]` + (f.dataset.v ? `[data-v="${CSS.escape(f.dataset.v)}"]` : ''));
   const sel = f?.id && f.type === 'search' ? f.selectionStart : null;
   const naProva = vista === 'simulados' && S.run.exam && !ui.res;
   document.body.classList.toggle('emprova', !!naProva);
-  $('#main').innerHTML = { hoje: vHoje, cronograma: vCronograma, apostila: vApostila, foco: vFoco, simulados: vSimulados, desempenho: vDesempenho }[vista]();
+  $('#main').innerHTML = { hoje: vHoje, cronograma: vCronograma, apostila: vApostila, foco: vFoco, simulados: vSimulados, chances: vChances, desempenho: vDesempenho }[vista]();
   if (chave) { const n = $('#main ' + chave); n?.focus({ preventScroll: true }); if (sel !== null && n) n.setSelectionRange(sel, sel); }
-  if (vista === 'hoje') rio();
-  marcas(); pulso();
+  if (vista === 'hoje') cipo();
+  if (vista === 'chances') chSaida();
+  pulso();
 }
 let tSinc;
 function aoSincronizar(mudou) {
@@ -171,7 +179,7 @@ function vHoje() {
 <button class="b t" data-a="${t.st ? 'abrir' : 'feito'}" data-v="${e(t.id)}">${t.st ? 'Ver detalhes' : 'Marcar como concluído'}</button></div></article>`;
   }).join('');
   return `<header class="rio"><button class="aj" data-a="ajustes">Ajustes</button><div class="tx"><div class="lg" data-marca>${marcaSvg()}<b>Meus estudos</b></div><h1>${cap(fmt(h, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1>
-<p>${feitos} de ${ts.length} assuntos concluídos.${fim ? ` O cronograma vai até ${longa(fim)}.` : ''}${c.prova && fp >= 0 ? ` ${fp ? (fp === 1 ? 'Falta 1 dia' : `Faltam ${fp} dias`) + ' para a prova.' : 'A prova é hoje.'}` : ''}</p></div><svg id="rio" role="img" aria-label="Progresso: ${pct(feitos, ts.length)}% do cronograma"></svg></header>
+<p>${feitos} de ${ts.length} assuntos concluídos.${fim ? ` O cronograma vai até ${longa(fim)}.` : ''}${c.prova && fp >= 0 ? ` ${fp ? (fp === 1 ? 'Falta 1 dia' : `Faltam ${fp} dias`) + ' para a prova.' : 'A prova é hoje.'}` : ''}</p></div><svg id="rio" role="img" aria-label="Progresso: ${pct(feitos, ts.length)}% do cronograma"></svg><p class="leg">Cada fruta é um assunto. Ela se abre quando você conclui.</p></header>
 <div class="pg"><div class="duas"><div class="col">
 ${atr.length ? `<div class="alerta"><span><strong>${n1(atr.length, 'assunto ficou', 'assuntos ficaram')} para trás.</strong> Dá para reorganizar as datas sem refazer tudo.</span><button class="b" data-a="replanejar">Reorganizar</button></div>` : ''}
 <section class="sec"><h2>${doDia.length ? 'Estudo de hoje' : prox.length ? 'Hoje está livre. O próximo estudo é este' : 'Cronograma concluído'}</h2>${cartoes || '<p>Aproveite para revisar com os simulados e o caderno de erros.</p>'}</section>
@@ -181,21 +189,17 @@ ${atr.length ? `<div class="alerta"><span><strong>${n1(atr.length, 'assunto fico
 <section class="sec"><h2>Revisões</h2>${revs.length ? `<div>${revs.map(t => `<div class="linha m-${t.m}" style="grid-template-columns:minmax(0,1fr) auto"><button class="cor" data-a="abrir" data-v="${e(t.id)}"><span class="mat">${e(NOME(t.m))}</span><span class="as">${e(t.a)}</span><span class="mut peq">${(t.rev || []).length + 1}ª revisão</span></button><button class="b" data-a="revisei" data-v="${e(t.id)}">Revisei</button></div>`).join('')}</div>` : '<p class="mut">Nenhuma para hoje. Cada assunto concluído volta para revisão depois de 1, 7 e 30 dias.</p>'}</section>
 <section class="sec"><h2>Caderno de erros</h2>${caderno().length ? `<p>${n1(caderno().length, 'questão espera', 'questões esperam')} por você.</p><div><button class="b" data-a="erros">Refazer erradas</button></div>` : '<p class="mut">As questões que você errar ficam aqui até você acertá-las duas vezes seguidas.</p>'}</section></div></div></div>`;
 }
-// O encontro das águas: a canoa anda conforme os assuntos são concluídos.
-function rio() {
+// O cipó: cada fruta é um assunto do cronograma, na ordem das datas. Concluído, ela se abre.
+function cipo() {
   const s = $('#rio'); if (!s) return;
-  const W = s.clientWidth, H = s.clientHeight; if (!W) return;
-  const ts = topicos(), p = ts.length ? ts.filter(t => t.st).length / ts.length : 0;
-  const y = x => H * .5 + Math.sin(x / W * 9 + .6) * H * .09 + Math.sin(x / W * 23) * H * .035;
-  const ate = (a, b, f) => { let o = ''; for (let x = a; x <= b; x += 8) o += `L${x},${f(x).toFixed(1)}`; return o + `L${b},${f(b).toFixed(1)}`; };
-  const m = Math.max(26, W * .035), cx = m + (W - 2 * m) * p, cy = y(cx), ang = Math.atan2(y(cx + 4) - y(cx - 4), 8) * 57.3;
-  let marcas = '', ult = '';
-  ts.forEach((t, i) => { const k = t.d.slice(0, 7); if (k !== ult) { ult = k; const x = m + (W - 2 * m) * i / ts.length; if (i && x < W - 40 && x > 60) marcas += `<path d="M${x},${y(x) + 14}v12" stroke="var(--sol-ink)" stroke-width="2"/><text x="${x + 7}" y="${y(x) + 28}" fill="var(--sol-ink)" font-size="14">${fmt(t.d, { month: 'long' })}</text>`; } });
-  const veio = (d, op) => `<path d="M0,${y(0) + d}${ate(0, W, x => y(x * 1.0) + d + Math.sin(x / 70 + d) * 3)}" fill="none" stroke="var(--negro2)" stroke-width="7" opacity="${op}"/>`;
-  s.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  s.innerHTML = `<path d="M0,${H}L0,${y(0)}${ate(0, W, y)}L${W},${H}Z" fill="var(--solimoes)"/>${veio(-16, .9)}${veio(-38, .55)}
-<path d="M0,${y(0)}${ate(0, cx, y)}" fill="none" stroke="#eef4f0" stroke-width="3"/>${marcas}
-<g transform="translate(${cx},${cy}) rotate(${ang})"><path d="M-25,-7Q0,7 25,-7Q15,9 0,9Q-15,9 -25,-7Z" fill="#7a2f2b"/><path d="M-3,-3v-10" stroke="#eef4f0" stroke-width="5" stroke-linecap="round"/><circle cx="-3" cy="-20" r="5" fill="#eef4f0"/><path d="M4,-17L13,10" stroke="#eef4f0" stroke-width="2.5" stroke-linecap="round"/></g>`;
+  const W = s.clientWidth; if (!W) return;
+  const ts = topicos(), h = hoje(), prox = (ts.find(t => t.d >= h && !t.st) || {}).id, vao = W < 560 ? 27 : 38, passo = vao + 8, n = Math.max(1, Math.floor((W - 24) / vao)), g = (W - 24) / n, rows = Math.ceil(ts.length / n) || 1, H = rows * passo + 14;
+  const pos = i => { const l = Math.floor(i / n), c = i % n, x = 12 + g * ((l % 2 ? n - 1 - c : c) + .5); return [x, 10 + passo * (l + .5) + Math.sin(x / 46 + l) * 4]; };
+  let d = ''; for (let i = 0; i < ts.length; i++) { const [x, y] = pos(i); d += !i ? `M${x},${y}` : i % n ? `L${x},${y}` : `C${l1(i)}`; }
+  function l1(i) { const [a, b] = pos(i - 1), [x, y] = pos(i), k = Math.floor(i / n) % 2 ? g * .9 : -g * .9; return `${a + k},${b} ${x + k},${y} ${x},${y}`; }
+  s.setAttribute('viewBox', `0 0 ${W} ${H}`); s.style.height = H + 'px';
+  const r = vao * .33;
+  s.innerHTML = `<path d="${d}" fill="none" stroke="var(--cipo)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>` + ts.map((t, i) => { const [x, y] = pos(i), at = t.id === prox; return `<g class="gr" data-a="abrir" data-v="${e(t.id)}"><title>${e(curta(t.d) + ': ' + t.a)}</title>${at ? `<circle cx="${x}" cy="${y}" r="${r + 5}" fill="none" stroke="var(--her-ink)" stroke-width="3"/>` : ''}${t.st ? fruta(x, y, r / 25 * 1.12) : `<circle cx="${x}" cy="${y}" r="${at ? r : r * .74}" fill="${at ? '#dc2b2b' : 'var(--broto)'}"/>`}</g>`; }).join('');
 }
 
 // ───────── Cronograma ─────────
@@ -283,6 +287,7 @@ let audio;
 function sino() { try { audio ||= new AudioContext(); [0, .35, .7].forEach((q, i) => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = [523, 659, 784][i]; o.connect(g).connect(audio.destination); const a = audio.currentTime + q; g.gain.setValueAtTime(0, a); g.gain.linearRampToValueAtTime(.16, a + .03); g.gain.exponentialRampToValueAtTime(.001, a + .9); o.start(a); o.stop(a + 1); }); } catch { /* som indisponível */ } }
 let sonoAviso = 0;
 function pulso() {
+  if (trancado()) return;
   const t = T(), b = $('#barra'), x = S.run.exam;
   if (t && !t.desc && t.foco && decorrido(t) >= t.foco * 60) {
     registrar(t.k + '-' + t.n, t.foco, t);
@@ -365,7 +370,7 @@ function vResultado(id) {
   const p = S.exams[id]; if (!p) { ui.res = null; return vSimulados(); }
   const qs = p.qs.map(questao).filter(Boolean), ok = p.qs.filter(i => p.r[i] === 0).length, br = p.qs.filter(i => !(i in p.r)).length;
   const lista = qs.filter(q => ui.resFiltro === 'todas' || p.r[q.id] !== 0), ne = p.edital && notaEdital(p);
-  return `<div class="pg"><div class="topo"><h1>${e(p.tit)}</h1><button class="b" data-a="lista">Voltar aos simulados</button></div><div class="res"><div><div class="nota">${pct(ok, p.qs.length)}%</div><p>${ok} de ${p.qs.length} certas${br ? `, ${br} em branco` : ''}. Tempo: ${hm(Math.max(1, p.used / 60))}, cerca de ${Math.round(p.used / p.qs.length)} segundos por questão.</p>${ne ? `<p><strong>${n1(ne.feitos, 'ponto', 'pontos')} de ${ne.total}. ${ne.passou ? 'Atingiu o mínimo do edital.' : 'Ainda não atingiu o mínimo do edital.'}</strong></p><p class="mut peq">O mínimo é ${String(ne.min).replace('.', ',')} pontos, sem zerar nenhum bloco.${ne.zerou.length ? ` Você zerou ${ne.zerou.join(' e ')}.` : ''} Conhecimentos Específicos tem peso 2.</p>` : ''}</div>
+  return `<div class="pg"><div class="topo"><h1>${e(p.tit)}</h1><button class="b" data-a="lista">Voltar aos simulados</button></div><div class="res"><div><div class="nota">${pct(ok, p.qs.length)}%</div><p>${ok} de ${p.qs.length} certas${br ? `, ${br} em branco` : ''}. Tempo: ${hm(Math.max(1, p.used / 60))}, cerca de ${Math.round(p.used / p.qs.length)} segundos por questão.</p>${ne ? `<p><strong>${n1(ne.feitos, 'ponto', 'pontos')} de ${ne.total}. ${ne.passou ? 'Atingiu o mínimo do edital.' : 'Ainda não atingiu o mínimo do edital.'}</strong></p><p class="mut peq">O mínimo é ${String(ne.min).replace('.', ',')} pontos, sem zerar nenhum bloco.${ne.zerou.length ? ` Você zerou ${ne.zerou.join(' e ')}.` : ''} Conhecimentos Específicos tem peso 2.</p><div><button class="b p" data-a="verchances" data-v="${e(id)}">Ver minhas chances com esta nota</button></div>` : ''}</div>
 <div class="sec">${Object.keys(MAT).map(m => { const a = qs.filter(q => q.m === m), c = a.filter(q => p.r[q.id] === 0).length; return a.length ? `<div class="med m-${m}"><div><span>${NOME(m)}</span><strong class="num">${c} de ${a.length}</strong></div><div class="bar"><i style="width:${pct(c, a.length)}%"></i></div></div>` : ''; }).join('')}</div></div>
 <section><div class="topo"><h2>Correção</h2><div class="seg">${[['erradas', 'Para corrigir'], ['todas', 'Todas']].map(([k, n]) => `<button data-a="rfil" data-v="${k}" aria-pressed="${ui.resFiltro === k}">${n}</button>`).join('')}</div></div>
 ${lista.map(q => `<article class="quest"><div class="lb" style="justify-content:space-between"><h3>Questão ${p.qs.indexOf(q.id) + 1}${q.id in p.r ? '' : ' (em branco)'}</h3>${mat(q.m)}</div>${blocoQ(q, p.r[q.id], true)}${coment(q)}</article>`).join('') || '<p style="padding:1.5rem 0">Você acertou todas. Abra “Todas” para ler os comentários.</p>'}</section></div>`;
@@ -437,7 +442,7 @@ function vDesempenho() {
   const sm = Array.from({ length: 8 }, (_, i) => mais(segunda(h), (i - 7) * 7)).map(x => [x, minDe(l => l.dt >= x && l.dt <= mais(x, 6))]), mx = Math.max(cfg().meta * 60, ...sm.map(x => x[1]));
   const porM = Object.keys(MAT).map(m => { const prev = soma(ts.filter(t => t.m === m), t => t.h * 60), f = minDe(l => l.m === m); let a = 0, b = 0; for (const [id, x] of Object.entries(s)) if (questao(id)?.m === m) { a += x.v; b += x.ok; } return { m, prev, f, a, b }; });
   const fr = ts.map(t => { let a = 0, b = 0; for (const [id, x] of Object.entries(s)) if (questao(id)?.r.includes(t.id)) { a += x.v; b += x.ok; } return { t, a, b }; }).filter(x => x.a >= 1 && x.b / x.a < .7).sort((x, y) => x.b / x.a - y.b / y.a).slice(0, 6);
-  return `<div class="pg"><h1>Desempenho</h1><div class="numeros"><div><b>${hm(tot)}</b>estudadas no total</div><div><b>${v ? pct(ok, v) + '%' : 'Sem dados'}</b>${v ? `de acerto em ${n1(v, "resposta", "respostas")}` : 'de acerto ainda'}</div><div><b>${n1(seq, 'dia', 'dias')}</b>seguidos de estudo</div></div>
+  return `<div class="pg"><div class="topo"><h1>Desempenho</h1>${abas('desempenho')}</div><div class="numeros"><div><b>${hm(tot)}</b>estudadas no total</div><div><b>${v ? pct(ok, v) + '%' : 'Sem dados'}</b>${v ? `de acerto em ${n1(v, "resposta", "respostas")}` : 'de acerto ainda'}</div><div><b>${n1(seq, 'dia', 'dias')}</b>seguidos de estudo</div></div>
 <section class="sec"><h2>Horas por semana</h2><div class="semanas">${sm.map(([x, m]) => `<div><strong>${m ? hm(m).replace(' min', 'm') : ''}</strong><i style="height:${Math.round(m / mx * 135)}px"></i><span>${curta(x)}</span></div>`).join('')}</div><p class="mut peq">Cada barra começa na segunda-feira indicada. Sua meta é de ${cfg().meta}h por semana.</p></section>
 <div class="gd"><section class="sec"><h2>Horas por matéria</h2>${porM.map(x => `<div class="med m-${x.m}"><div><span>${NOME(x.m)}</span><span class="num">${hm(x.f)} de ${hm(x.prev)}</span></div><div class="bar"><i style="width:${Math.min(100, pct(x.f, x.prev))}%"></i></div></div>`).join('')}</section>
 <section class="sec"><h2>Acertos por matéria</h2>${porM.map(x => `<div class="med m-${x.m}"><div><span>${NOME(x.m)}</span><span class="num">${x.a ? `${pct(x.b, x.a)}% de ${x.a}` : 'sem respostas'}</span></div><div class="bar"><i style="width:${pct(x.b, x.a)}%"></i></div></div>`).join('')}</section></div>
@@ -451,7 +456,7 @@ function dAjustes() {
 <div class="cam"><label>Data da prova<input type="date" name="prova" id="ap" value="${e(c.prova)}"></label><label>Meta semanal (horas)<input type="number" name="meta" id="am" min="1" max="100" value="${c.meta}" required></label><label>Horas por assunto<input type="number" name="h" id="ah" min="0.25" max="12" step="0.25" value="${c.h}" required></label></div>
 <h3>Formato da prova completa</h3><div class="cam">${Object.keys(MAT).map(m => `<label>${NOME(m)}<input type="number" name="f_${m}" id="af${m}" min="0" max="60" value="${Number(c.fmt[m]) || 0}" required></label>`).join('')}<label>Tempo (minutos)<input type="number" name="tempo" id="at" min="10" max="360" value="${c.tempo}" required></label></div>
 <div class="lb"><button class="b p">Salvar ajustes</button><button type="button" class="b" data-a="fechar">Voltar</button></div>
-${NUVEM ? `<h3>Conta</h3><p class="mut peq">${sessao() ? `Você entrou como ${e(sessao().email)}. ${SINC[sinc]}.` : 'Entre para usar os mesmos dados no celular e no computador.'}</p><div class="lb"><button type="button" class="b" data-a="conta">${sessao() ? 'Ver conta' : 'Entrar ou criar conta'}</button></div>` : ''}
+${NUVEM ? `<h3>Conta</h3><p class="mut peq">${sessao() ? `Você entrou como ${e(sessao().email)}. ${SINC[sinc]}.` : 'Você ainda não entrou.'}</p><div class="lb"><button type="button" class="b" data-a="conta">${sessao() ? 'Ver conta' : 'Entrar ou criar conta'}</button></div>` : ''}
 <h3>Cópia de segurança</h3><p class="mut peq">${SINC[sinc]}. A cópia guarda cronograma, horas, anotações e simulados.</p><div class="lb"><button type="button" class="b" data-a="exportar">Salvar cópia</button><label class="b" style="display:inline-grid;place-items:center;color:inherit;cursor:pointer">Restaurar cópia<input type="file" id="imp" accept=".json,application/json" style="position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0"></label></div></form>`);
 }
 // ───────── Conta ─────────
@@ -460,12 +465,17 @@ const MODO = { entrar: ['Entrar na sua conta', 'Entrar'], criar: ['Criar conta',
 function dConta(modo = 'entrar', msg = '', email = '') {
   const s = sessao(), limpar = `<button type="button" class="b x" data-a="sair">Sair e limpar este aparelho</button>`;
   if (s && modo !== 'nova') return abrir(`<div class="f"><h2 id="dlg-t">Sua conta</h2><p>Você entrou como <strong>${e(s.email)}</strong>.</p><p class="mut">${SINC[sinc]}. ${n1(Object.keys(pend).length, 'alteração espera', 'alterações esperam')} envio.</p><div class="lb"><button class="b p" data-a="sincagora">Sincronizar agora</button><button class="b" data-a="fechar">Voltar</button>${limpar}</div></div>`);
-  const [t, bt] = MODO[modo], ir = (m, r) => `<button type="button" class="b t" data-a="conta" data-v="${m}">${r}</button>`;
-  abrir(`<form data-f="conta" data-v="${modo}"><h2 id="dlg-t">${t}</h2><p class="mut">${{ entrar: 'O que você já marcou neste aparelho se junta ao que está na conta.', criar: 'Você recebe um e-mail para confirmar o endereço.', esqueci: 'Enviamos um link para você escolher outra senha.', nova: 'Depois é só entrar com ela.' }[modo]}</p>
+  ui.porta = [modo, msg, email]; fechar(); $('#porta').innerHTML = ''; desenhar();
+}
+function porta() {
+  const el = $('#porta'), [m0, msg, email] = ui.porta, modo = tokenNovaSenha ? 'nova' : m0; if (el.firstChild) return;      // não redesenha enquanto a pessoa digita
+  const [t, bt] = MODO[modo], link = (m, r) => `<button type="button" class="b t" data-a="conta" data-v="${m}">${r}</button>`, falta = entre(hoje(), EDITAL.prova); scrollTo(0, 0);
+  el.innerHTML = `<div class="palco">${cacho()}<div class="chamada"><h1>Estude o que cai. Veja sua chance crescer.</h1><p>Para Assistente Técnico da Seduc Amazonas: cronograma dia a dia, ${QUESTOES.length} questões comentadas, apostilas e provas no formato do edital.${falta > 0 ? ` ${falta === 1 ? 'Falta 1 dia' : `Faltam ${falta} dias`} para a prova.` : ''}</p></div></div>
+<div class="entrada"><div class="cartao"><div class="lgp" data-marca>${marcaSvg()}<b>Meus estudos</b></div><form data-f="conta" data-v="${modo}"><div><h2>${t}</h2><p class="mut">${{ entrar: dono ? 'Sua sessão terminou. Entre de novo para continuar de onde parou.' : 'Entre para abrir seu cronograma, as questões e as apostilas.', criar: 'É grátis. Você recebe um e-mail para confirmar o endereço.', esqueci: 'Enviamos um link para você escolher outra senha.', nova: 'Depois é só entrar com ela.' }[modo]}</p></div>
 ${modo === 'nova' ? '' : `<label>E-mail<input type="email" name="email" id="ce" autocomplete="username" value="${e(email)}" required></label>`}
-${modo === 'esqueci' ? '' : `<label>Senha<input type="password" name="senha" id="cs" autocomplete="${modo === 'entrar' ? 'current-password' : 'new-password'}" ${modo === 'entrar' ? '' : 'minlength="8" placeholder="Pelo menos 8 caracteres"'} required></label>`}
-<p id="cmsg" role="alert" ${msg ? '' : 'hidden'}>${e(msg)}</p><div class="lb"><button class="b p">${bt}</button><button type="button" class="b" data-a="fechar">Voltar</button></div>
-<div class="lb">${modo === 'entrar' ? ir('criar', 'Criar conta') + ir('esqueci', 'Esqueci a senha') : ir('entrar', 'Já tenho conta')}${dono && !s ? limpar : ''}</div></form>`);
+${modo === 'esqueci' ? '' : `<label for="cs">Senha</label><div class="senha"><input type="password" name="senha" id="cs" autocomplete="${modo === 'entrar' ? 'current-password' : 'new-password'}" ${modo === 'entrar' ? '' : 'minlength="8" placeholder="Pelo menos 8 caracteres"'} required><button type="button" data-a="versenha" aria-pressed="false">Mostrar</button></div>`}
+<p id="cmsg" role="alert" ${msg ? '' : 'hidden'}>${e(msg)}</p><button class="b p grande">${bt}</button>
+${modo === 'entrar' ? `<div class="lb">${link('esqueci', 'Esqueci a senha')}</div><p class="ou">Ainda não tem conta?</p><button type="button" class="b grande" data-a="conta" data-v="criar">Criar conta grátis</button>` : `<div class="lb">${link('entrar', 'Já tenho conta')}</div>`}${dono && !sessao() ? `<div class="lb"><button type="button" class="b t x" data-a="sair">Sair e limpar este aparelho</button></div>` : ''}</form></div></div>`;
 }
 async function conta(f, modo, o) {
   const bt = f.querySelector('.b.p'), m = $('#cmsg'), email = (o.email || '').trim();
@@ -500,7 +510,10 @@ async function importar(f) {
 
 // ───────── ações ─────────
 const A = {
-  conta: v => dConta(v), async sincagora() { fechar(); await carregar(sincronizar(), 'Sincronizando', 900); aviso(SINC[sinc]); },
+  conta: v => dConta(v, '', $('#ce')?.value || ''), ir: v => ir(v),
+  versenha() { const i = $('#cs'), b = $('[data-a="versenha"]'), m = i.type === 'password'; i.type = m ? 'text' : 'password'; b.textContent = m ? 'Esconder' : 'Mostrar'; b.setAttribute('aria-pressed', m); i.focus(); cochilar(); },
+  cenario(v) { setCfg({ cen: v, insc: 0 }); desenhar(); }, minhanota() { ui.chTeste = null; desenhar(); }, verchances(id) { ui.chNota = id; ui.chTeste = null; ir('chances'); },
+  async sincagora() { fechar(); await carregar(sincronizar(), 'Sincronizando', 900); aviso(SINC[sinc]); },
   async sair() {
     if (sessao()) await sincronizar();
     const n = Object.keys(pend).length, fn = () => { sair(); fechar(); tema(); desenhar(); aviso('Você saiu. Este aparelho ficou sem dados.'); };
@@ -559,21 +572,21 @@ document.addEventListener('submit', ev => {
 document.addEventListener('input', ev => { const c = ev.target.dataset?.c; if (c) { ui[c] = ev.target.value; desenhar(); } });
 document.addEventListener('change', ev => { if (ev.target.id === 'imp' && ev.target.files[0]) importar(ev.target.files[0]); });
 document.addEventListener('keydown', ev => {
-  if (vista !== 'simulados' || !S.run.exam || ui.res || $('#dlg').open || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (trancado() || vista !== 'simulados' || !S.run.exam || ui.res || $('#dlg').open || ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const x = S.run.exam, i = 'abcde'.indexOf(ev.key.toLowerCase()), q = questao(x.qs[x.pos]);
   if (ev.key.length === 1 && i >= 0 && q) A.resp(ordem(q)[i]);
   else if (ev.key === 'ArrowRight') A.passo(1); else if (ev.key === 'ArrowLeft') A.passo(-1);
 });
 addEventListener('hashchange', rota);
-addEventListener('resize', () => vista === 'hoje' && rio());
+addEventListener('resize', () => { if (vista === 'hoje') cipo(); if (vista === 'chances') chSaida(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pulso(); agendarEnvio(100); } });
 let diaAtual = hoje(); setInterval(() => { if (hoje() !== diaAtual) { diaAtual = hoje(); if (!$('#dlg').open) desenhar(); } }, 30000);
 
-tema(); const ligado = ligarBanco(); rota(); marcas();
+tema(); const ligado = ligarBanco(); rota();
 {
   let primeira = true; try { primeira = !sessionStorage.getItem('me-abriu'); sessionStorage.setItem('me-abriu', 1); } catch { /* sem armazenamento */ }
   const depois = () => { if (tokenNovaSenha) dConta('nova'); else if (recado) dConta('entrar', recado); };
-  if (primeira) carregar(Promise.all([ligado, document.fonts?.ready]), sessao() ? 'Buscando seus dados' : 'Abrindo seu caderno').then(depois); else depois();
+  if (primeira) carregar(Promise.all([ligado, document.fonts?.ready]), sessao() ? 'Buscando seus dados' : 'Abrindo').then(depois); else depois();
 }
 if (window.claude?.use) {
   claude.use('sample').then(s => { ias = s; }).catch(() => {});
