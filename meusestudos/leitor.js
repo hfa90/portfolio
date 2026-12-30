@@ -22,7 +22,7 @@ async function ler(k) {
   if (p[1] === 'moldura') return;
   try {
     pdfjs ||= await import('./lib/pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.min.mjs', location.href).href;
-    const tarefa = pdfjs.getDocument({ url: p[1] === 'aqui' ? `apostilas/pdf/${k}.pdf` : m[3], disableAutoFetch: true, disableStream: true, isEvalSupported: false, cMapUrl: PJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PJS + 'standard_fonts/' });
+    const tarefa = pdfjs.getDocument({ url: p[1] === 'aqui' ? `apostilas/pdf/${k}.pdf` : m[3], disableAutoFetch: true, disableStream: true, rangeChunkSize: 524288, isEvalSupported: false, cMapUrl: PJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PJS + 'standard_fonts/' });
     eu.tarefa = tarefa; if (L !== eu) return tarefa.destroy();
     const doc = await tarefa.promise; if (L !== eu) return;
     const v = (await doc.getPage(1)).getViewport({ scale: 1 }); if (L !== eu) return;
@@ -73,6 +73,6 @@ async function pintar(l, n) {
   } catch (x) { if (L === l) { f.dataset.w = ''; console.warn('página', n, x?.name); } }
 }
 function fecharLivro() { if (!L) return; marcarLido(true); L.obs?.disconnect(); L.tarefa?.destroy(); L = null; }
-document.querySelector('#leitor').addEventListener('close', () => { fecharLivro(); $('#leitor').innerHTML = ''; if (vista === 'apostila') desenhar(); });
+document.querySelector('#leitor').addEventListener('close', () => { if ($('#leitor').open) return; fecharLivro(); $('#leitor').innerHTML = ''; if (vista === 'apostila') desenhar(); });
 document.querySelector('#leitor').addEventListener('change', ev => { if (ev.target.id === 'lp' && L?.dentro) { const n = Math.min(L.n, Math.max(1, Math.round(Number(ev.target.value)) || L.p)); ev.target.value = n; irPagina(L, n); } });
 addEventListener('resize', () => { const l = L; if (l?.dentro) { const n = l.p; largura(l); irPagina(l, n); repintar(l); } });
