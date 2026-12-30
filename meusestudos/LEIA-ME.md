@@ -18,3 +18,7 @@ Para abrir no computador, dê dois cliques em `index.html`. É preciso entrar co
 - `chances.js`: tela Chances, com a curva dos concorrentes, a nota de corte estimada e os assuntos que mais rendem pontos.
 
 A tela de entrada organiza o acesso e protege os dados de cada conta no Supabase. Os arquivos do site, inclusive as questões, são públicos.
+- `emails/`: modelos dos e-mails de confirmação e de troca de senha, para colar no Supabase (Authentication, Emails). As imagens são carregadas do site.
+- `celular.css`: letra, medidas e janelas no padrão do iPhone. `leitor.js` e `lib/`: leitor de PDF (pdf.js, licença Apache 2.0).
+- `apostilas/pdf/`: cópias só de obras com licença aberta, reprodução permitida ou textos de lei; a licença de cada uma está em `PDFS`, no fim de `apostilas.js`. `apostilas/capas/`: miniaturas.
+- `testes/telas.js`: `await medir()` procura conteúdo cortado ou vazando em 13 tamanhos de tela.

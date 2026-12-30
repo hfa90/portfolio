@@ -168,3 +168,10 @@ function sair() {
   guardarSessao(null); clearTimeout(tEnvio);
   for (const c of COLS) S[c] = {}; pend = {}; dono = cursor = ''; maxTs = 0; sinc = 'local'; guardarLocal();
 }
+// Recomeçar: apaga o progresso (aqui e na conta) e devolve uma função que desfaz. Os ajustes ficam.
+function zerar() {
+  const antes = JSON.parse(JSON.stringify(S)), t = Math.max(Date.now(), maxTs + 1);
+  for (const c of COLS) for (const id of Object.keys(S[c])) if (c + id !== 'cfgmain') { delete S[c][id]; pend[c + '/' + id] = t + Math.random(); }
+  guardarLocal(); agendarEnvio(500);
+  return () => { for (const c of COLS) for (const [id, v] of Object.entries(antes[c])) if (c + id !== 'cfgmain') salvar(c, id, v); };
+}

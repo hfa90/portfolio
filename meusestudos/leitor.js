@@ -1,0 +1,78 @@
+// Leitor de PDF: as páginas são desenhadas só quando chegam perto da tela. O zoom é próprio (botões ou pinça), porque o da página é travado no celular.
+const PJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
+let pdfjs = null, L = null, tLido = 0;
+const TOQUE = matchMedia('(pointer:coarse)');
+const abreAqui = k => { const p = PDFS[k]; return !!p && (p[1] === 'aqui' || p[1] === 'la' || (p[1] === 'moldura' && !TOQUE.matches)); };
+const lidos = () => S.cfg.leitura || {};
+function marcarLido(agora) {
+  clearTimeout(tLido); if (!L?.n) return;
+  const { k, p, n } = L, f = () => { if (lidos()[k]?.p !== p) salvar('cfg', 'leitura', { ...lidos(), [k]: { p, n, ts: Date.now() } }); };
+  agora ? f() : tLido = setTimeout(f, 1500);
+}
+const IB = { menos: '<path d="M5 12h14"/>', mais: '<path d="M5 12h14M12 5v14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>' };
+const ib = (a, k, r, cls = 'ib') => `<button type="button" class="${cls}" data-a="${a}" aria-label="${r}"><svg viewBox="0 0 24 24" aria-hidden="true">${IB[k]}</svg></button>`;
+async function ler(k) {
+  const m = MATERIAIS[k], p = PDFS[k], d = $('#leitor'); if (!m || !p) return;
+  if (!abreAqui(k)) return void open(m[3], '_blank', 'noopener');
+  fecharLivro();
+  const eu = L = { k, p: 1, n: 0, z: 1, doc: null };
+  d.innerHTML = `<header><div><h2 id="lt" tabindex="-1">${e(m[0])}</h2><p class="mut peq">${e(m[1])}${p[2] ? '. ' + e(p[2][0].toUpperCase() + p[2].slice(1)) : ''}. <a href="${e(m[3])}" target="_blank" rel="noopener noreferrer">Ver original</a></p></div>${ib('fecharlivro', 'x', 'Fechar', 'fx')}</header>` +
+    (p[1] === 'moldura' ? `<iframe src="${e(m[3])}" title="${e(m[0])}"></iframe>` : `<div class="folhas" tabindex="0" aria-label="Páginas"><div class="espera" role="status">${marcaSvg()}<p>Abrindo o livro…</p></div></div><footer hidden>${ib('zoom', 'menos', 'Diminuir')}${ib('zoom', 'mais', 'Aumentar')}<label>Página <input type="number" id="lp" min="1" inputmode="numeric"><span class="num" id="ln"></span></label></footer>`);
+  if (!d.open) d.showModal(); $('#lt').focus();
+  if (p[1] === 'moldura') return;
+  try {
+    pdfjs ||= await import('./lib/pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.min.mjs', location.href).href;
+    const tarefa = pdfjs.getDocument({ url: p[1] === 'aqui' ? `apostilas/pdf/${k}.pdf` : m[3], disableAutoFetch: true, disableStream: true, isEvalSupported: false, cMapUrl: PJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PJS + 'standard_fonts/' });
+    eu.tarefa = tarefa; if (L !== eu) return tarefa.destroy();
+    const doc = await tarefa.promise; if (L !== eu) return;
+    const v = (await doc.getPage(1)).getViewport({ scale: 1 }); if (L !== eu) return;
+    eu.doc = doc; eu.n = doc.numPages; montarLivro(eu, v.width / v.height);
+  } catch (x) {
+    if (L !== eu) return; console.warn('leitor', x?.name || x);
+    $('#leitor .folhas').innerHTML = `<div class="espera" role="alert"><p>Este PDF não abriu aqui. Confira a conexão ou use o site de quem publicou.</p><div class="lb"><button class="b p" data-a="ler" data-v="${k}">Tentar de novo</button><a class="b" href="${e(m[3])}" target="_blank" rel="noopener noreferrer">Abrir o original</a></div></div>`;
+  }
+}
+function montarLivro(l, prop) {
+  const cx = $('#leitor .folhas'), ant = lidos()[l.k]?.p || 1;
+  cx.innerHTML = `<div>${Array.from({ length: l.n }, (_, i) => `<div class="pgp" data-p="${i + 1}" style="aspect-ratio:${prop}" role="img" aria-label="Página ${i + 1}"></div>`).join('')}</div>`;
+  l.cx = cx; l.dentro = cx.firstChild; l.vistas = new Set();
+  $('#leitor footer').hidden = false; $('#lp').max = l.n; $('#ln').textContent = 'de ' + l.n;
+  largura(l);
+  l.obs = new IntersectionObserver(es => { for (const x of es) { const n = Number(x.target.dataset.p); if (x.isIntersecting) { l.vistas.add(n); pintar(l, n); } else { l.vistas.delete(n); const c = x.target.firstChild; x.target.dataset.w = ''; if (c) { c.width = c.height = 0; c.remove(); } } } }, { root: cx, rootMargin: '60% 0px' });
+  for (const n of l.dentro.children) l.obs.observe(n);
+  irPagina(l, Math.min(ant, l.n));
+  cx.addEventListener('scroll', () => { l.q ||= requestAnimationFrame(() => { l.q = 0; if (L === l) onde(l); }); }, { passive: true });
+  // pinça
+  let g = null; const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  cx.addEventListener('touchstart', ev => { if (ev.touches.length === 2) g = { d: dist(ev.touches), z: l.z }; }, { passive: true });
+  cx.addEventListener('touchmove', ev => { if (!g || ev.touches.length !== 2) return; ev.preventDefault(); const r = cx.getBoundingClientRect(), t = ev.touches; zoom(l, g.z * dist(t) / g.d, (t[0].clientX + t[1].clientX) / 2 - r.left, (t[0].clientY + t[1].clientY) / 2 - r.top, true); }, { passive: false });
+  cx.addEventListener('touchend', ev => { if (g && ev.touches.length < 2) { g = null; repintar(l); } });
+}
+const largura = l => { const w = Math.min(l.cx.clientWidth - 2 * parseFloat(getComputedStyle(l.cx).paddingLeft), 860); l.dentro.style.width = Math.max(120, w * l.z) + 'px'; };
+function zoom(l, z, x = l.cx.clientWidth / 2, y = l.cx.clientHeight / 3, vivo) {
+  z = Math.min(4, Math.max(.5, z)); const c = l.cx, a = l.dentro.getBoundingClientRect(), r = c.getBoundingClientRect(), fx = (x - a.left + r.left) / a.width, fy = (y - a.top + r.top) / a.height;
+  l.z = z; largura(l); const b = l.dentro.getBoundingClientRect(); c.scrollLeft += b.left - r.left + fx * b.width - x; c.scrollTop += b.top - r.top + fy * b.height - y;
+  if (!vivo) repintar(l);
+}
+const repintar = l => l.vistas.forEach(n => pintar(l, n));
+function irPagina(l, n) { const f = l.dentro.children[n - 1]; if (!f) return; l.cx.scrollTop += f.getBoundingClientRect().top - l.cx.getBoundingClientRect().top - 8; onde(l); }
+function onde(l) {
+  const r = l.cx.getBoundingClientRect(), y = r.top + r.height * .4, fs = l.dentro.children; let a = 0, b = fs.length - 1;
+  while (a < b) { const m = (a + b) >> 1; if (fs[m].getBoundingClientRect().bottom < y) a = m + 1; else b = m; }
+  if (l.p !== a + 1 || !$('#lp').value) { l.p = a + 1; if (document.activeElement !== $('#lp')) $('#lp').value = l.p; } marcarLido();
+}
+async function pintar(l, n) {
+  const f = l.dentro.children[n - 1], w = Math.round(f.clientWidth); if (!w || f.dataset.w === String(w)) return; f.dataset.w = w;
+  try {
+    const pg = await l.doc.getPage(n); if (L !== l || !l.vistas.has(n) || f.dataset.w !== String(w)) return;
+    const v1 = pg.getViewport({ scale: 1 }); f.style.aspectRatio = v1.width / v1.height;
+    let esc = w / v1.width * Math.min(devicePixelRatio || 1, 2.5); esc = Math.min(esc, Math.sqrt(6e6 / (v1.width * v1.height)));      // limite de memória dos celulares
+    const v = pg.getViewport({ scale: esc }), c = document.createElement('canvas'); c.width = Math.round(v.width); c.height = Math.round(v.height);
+    await pg.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+    if (L === l && l.vistas.has(n) && f.dataset.w === String(w)) f.replaceChildren(c); else c.width = 0;
+  } catch (x) { if (L === l) { f.dataset.w = ''; console.warn('página', n, x?.name); } }
+}
+function fecharLivro() { if (!L) return; marcarLido(true); L.obs?.disconnect(); L.tarefa?.destroy(); L = null; }
+document.querySelector('#leitor').addEventListener('close', () => { fecharLivro(); $('#leitor').innerHTML = ''; if (vista === 'apostila') desenhar(); });
+document.querySelector('#leitor').addEventListener('change', ev => { if (ev.target.id === 'lp' && L?.dentro) { const n = Math.min(L.n, Math.max(1, Math.round(Number(ev.target.value)) || L.p)); ev.target.value = n; irPagina(L, n); } });
+addEventListener('resize', () => { const l = L; if (l?.dentro) { const n = l.p; largura(l); irPagina(l, n); repintar(l); } });

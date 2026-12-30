@@ -2,6 +2,9 @@
 const $ = s => document.querySelector(s);
 const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MAT = { pt: 'Língua Portuguesa', rl: 'Raciocínio Lógico-Matemático', geo: 'Geo-história do Amazonas', inf: 'Noções de Informática', leg: 'Legislação', ce: 'Conhecimentos Específicos' };
+const SIGLA = { pt: 'Port.', rl: 'Lógica', geo: 'Geo', inf: 'Inform.', leg: 'Leis', ce: 'Espec.' };
+// Pontos de quebra invisíveis entre sílabas, para palavras longas caberem no dia do calendário.
+const silabas = s => s.replace(/[a-zà-ú]{7,}/gi, w => w.replace(/([aeiouáéíóúâêôãõà])(?=[bcdfgjlmnpqrstvxzç][lrh]?[aeiouáéíóúâêôãõà])/gi, '$1\u00AD').replace(/([nmrsl])(?=[bcdfgjlmnpqrstvxzç][lrh]?[aeiouáéíóúâêôãõà])|([cpbdt])(?=[bcdfgjmnpqstvxzç][lrh]?[aeiouáéíóúâêôãõà])/gi, '$&\u00AD').replace(/^(.)\u00AD/, '$1').replace(/\u00AD(.)$/, '$1'));
 const NOME = m => MAT[m] || 'Simulados';
 const DS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -35,12 +38,15 @@ function cfg() {
   }
   return c;
 }
+let vista = 'hoje';
 const setCfg = o => { salvar('cfg', 'main', { ...cfg(), ...o, ed: 1 }); tema(); };
 function tema() {
   const c = cfg(), r = document.documentElement;
   c.tema === 'auto' ? r.removeAttribute('data-tema') : r.setAttribute('data-tema', c.tema);
-  r.setAttribute('data-letra', c.letra);
+  r.setAttribute('data-letra', c.letra); barraCor();
 }
+// Cor da barra de status do celular: acompanha o topo da tela.
+function barraCor() { const v = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(); $('meta[name=theme-color]').content = document.body.classList.contains('fora') ? '#ffc63a' : v(vista === 'hoje' ? '--her' : '--bg'); }
 
 // ───────── modelo ─────────
 const base = Object.fromEntries(PLANO.map(p => [p.id, p]));
@@ -89,13 +95,26 @@ const agrupar = qs => [...qs].sort((a, b) => Object.keys(MAT).indexOf(a.m) - Obj
 
 // ───────── avisos e diálogos ─────────
 let tAviso, desfazer = null;
-function aviso(t, volta) {
+function aviso(t, volta, bt = 'Desfazer') {
   desfazer = volta || null;
-  $('#aviso').innerHTML = `<div><span>${e(t)}</span>${volta ? '<button class="b" data-a="desfazer">Desfazer</button>' : ''}</div>`;
-  clearTimeout(tAviso); tAviso = setTimeout(() => { $('#aviso').innerHTML = ''; }, volta ? 8000 : 4500);
+  $('#aviso').innerHTML = `<div><span>${e(t)}</span>${volta ? `<button class="b" data-a="desfazer">${bt}</button>` : ''}</div>`;
+  $('#aviso').hidePopover?.(); $('#aviso').showPopover?.();      // por cima de qualquer janela
+  clearTimeout(tAviso); tAviso = setTimeout(() => { $('#aviso').innerHTML = ''; $('#aviso').hidePopover?.(); }, volta ? 8000 : 4500);
 }
-function abrir(html) { const d = $('#dlg'); d.innerHTML = html; if (!d.open) d.showModal(); d.scrollTop = 0; }
+function abrir(html) { const d = $('#dlg'); d.innerHTML = html + `<button type="button" class="fx" data-a="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`; if (!d.open) d.showModal(); const h = $('#dlg-t'); if (h) { h.tabIndex = -1; h.focus(); } }
 const fechar = () => $('#dlg').open && $('#dlg').close();
+// Clique fora fecha qualquer janela. Só vale se o toque também começou fora, para não fechar ao selecionar texto.
+const foraDe = (d, ev) => { const r = d.getBoundingClientRect(); return ev.target === d && (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom); };
+const mexeu = d => [...d.querySelectorAll('input:not([type=file]),textarea,select')].some(i => i.type === 'checkbox' ? i.checked !== i.defaultChecked : i.tagName === 'SELECT' ? [...i.options].some(o => o.selected !== o.defaultSelected) && !(i.selectedIndex === 0 && ![...i.options].some(o => o.defaultSelected)) : i.value !== i.defaultValue);
+for (const d of document.querySelectorAll('dialog')) {
+  let fora = false; d.addEventListener('pointerdown', ev => { fora = foraDe(d, ev); });
+  d.addEventListener('click', ev => { if (fora && foraDe(d, ev)) dispensar(d); fora = false; });
+  d.addEventListener('cancel', ev => { if (ev.target === d) { ev.preventDefault(); dispensar(d); } });
+}
+function dispensar(d) {
+  const nos = mexeu(d) && d.id === 'dlg' ? [...d.childNodes] : null; d.close();
+  if (nos) aviso('Fechado sem salvar.', () => { d.replaceChildren(...nos); d.showModal(); }, 'Reabrir');
+}
 let simFn = null;
 function perguntar(t, p, bt, fn) {
   simFn = fn;
@@ -108,17 +127,18 @@ const IC = {
   apostila: '<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/>',
   foco: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>', simulados: '<path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/>',
   chances: '<path d="M2 20c5 0 5-14 10-14s5 14 10 14z"/><path d="M17 3v17"/>',
-  desempenho: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', ajustes: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'
+  desempenho: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', ajustes: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  mais: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>', tema: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>',
+  sair: '<path d="M10 4H4v16h6"/><path class="seta" d="M9 12h11M16 8l4 4-4 4"/>', zerar: '<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 3v5h5"/>', nuvem: '<path d="M7 19a5 5 0 1 1 .6-9.9A6 6 0 0 1 19 11a4 4 0 0 1-1 8z"/>', copia: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'
 };
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
-const VIS = { hoje: 'Hoje', cronograma: 'Cronograma', apostila: 'Apostila', foco: 'Foco', simulados: 'Simulados', chances: 'Chances', desempenho: 'Desempenho' };
-let vista = 'hoje';
+const VIS = { hoje: 'Hoje', cronograma: 'Cronograma', apostila: 'Apostila', foco: 'Foco', simulados: 'Simulados', chances: 'Chances', desempenho: 'Desempenho', mais: 'Mais' };
 const ui = { modo: 'lista', busca: '', mat: '', sit: '', mes: null, res: null, resFiltro: 'erradas', iaMsg: '', dispo: '', amat: null, abusca: '', chNota: '', chTeste: null, porta: ['entrar', '', ''] };
 const SINC = { local: 'Salvo só neste aparelho', ligando: 'Conectando…', ok: 'Sincronizado', erro: 'Sem conexão. Salvo aqui, envio depois.', entrar: 'Entre de novo para sincronizar', tabela: 'Falta criar a tabela no Supabase' };
 const NUVEM = !window.claude?.use;   // no claude.ai a sincronização é da própria página, sem login
 function nav() {
-  $('#itens').innerHTML = Object.entries(VIS).map(([k, v]) => `<a href="#${k}" class="n-${k} ${k === 'chances' && vista === 'desempenho' ? 'par' : ''}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${v}</span></a>`).join('') +
-    `<button class="fim" data-a="ajustes">${ic('ajustes')}Ajustes</button>${NUVEM ? `<button class="sinc" data-a="conta">${SINC[sinc]}</button>` : `<div class="sinc">${SINC[sinc]}</div>`}`;
+  $('#itens').innerHTML = Object.entries(VIS).map(([k, v]) => `<a href="#${k}" class="n-${k} ${k === 'mais' && ['foco', 'chances', 'desempenho'].includes(vista) ? 'par' : ''}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${v}</span></a>`).join('') +
+    `<button class="fim" data-a="tema">${ic('tema')}Aparência</button><button data-a="ajustes">${ic('ajustes')}Ajustes</button>${sessao() ? `<button class="vai" data-a="sair">${ic('sair')}Sair</button>` : ''}${NUVEM ? `<button class="sinc" data-a="conta">${SINC[sinc]}</button>` : `<div class="sinc">${SINC[sinc]}</div>`}`;
 }
 function rota() {
   const h = location.hash.slice(1), nova = VIS[h] ? h : 'hoje';
@@ -132,22 +152,22 @@ let livre = false;            // os testes locais ligam isto para rodar sem cont
 const trancado = () => NUVEM && !livre && (!sessao() || !!tokenNovaSenha);
 function desenhar() {
   const fora = trancado(); document.body.classList.toggle('fora', fora); $('#porta').hidden = !fora;
-  if (fora) { $('#main').innerHTML = ''; return porta(); }
+  if (fora) { $('#main').innerHTML = ''; barraCor(); return porta(); }
   $('#porta').innerHTML = '';
   nav();
   const f = document.activeElement, chave = f?.closest?.('#main') && (f.id ? '#' + f.id : f.dataset.a && `[data-a="${f.dataset.a}"]` + (f.dataset.v ? `[data-v="${CSS.escape(f.dataset.v)}"]` : ''));
   const sel = f?.id && f.type === 'search' ? f.selectionStart : null;
   const naProva = vista === 'simulados' && S.run.exam && !ui.res;
   document.body.classList.toggle('emprova', !!naProva);
-  $('#main').innerHTML = { hoje: vHoje, cronograma: vCronograma, apostila: vApostila, foco: vFoco, simulados: vSimulados, chances: vChances, desempenho: vDesempenho }[vista]();
+  $('#main').innerHTML = { hoje: vHoje, cronograma: vCronograma, apostila: vApostila, foco: vFoco, simulados: vSimulados, chances: vChances, desempenho: vDesempenho, mais: vMais }[vista]();
   if (chave) { const n = $('#main ' + chave); n?.focus({ preventScroll: true }); if (sel !== null && n) n.setSelectionRange(sel, sel); }
   if (vista === 'hoje') cipo();
   if (vista === 'chances') chSaida();
-  pulso();
+  pulso(); barraCor();
 }
 let tSinc;
 function aoSincronizar(mudou) {
-  if (!mudou) { const s = $('#nav .sinc'); if (s) s.textContent = SINC[sinc]; return; }
+  if (!mudou) { document.querySelectorAll('#nav .sinc,.sinc2').forEach(s => { s.textContent = SINC[sinc]; }); return; }
   clearTimeout(tSinc);
   tSinc = setTimeout(function tentar() {
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && document.activeElement.closest('#main')) { tSinc = setTimeout(tentar, 1500); return; }
@@ -178,7 +198,7 @@ function vHoje() {
 <button class="b" data-a="apostila" data-v="${e(t.id)}">Abrir apostila</button>
 <button class="b t" data-a="${t.st ? 'abrir' : 'feito'}" data-v="${e(t.id)}">${t.st ? 'Ver detalhes' : 'Marcar como concluído'}</button></div></article>`;
   }).join('');
-  return `<header class="rio"><button class="aj" data-a="ajustes">Ajustes</button><div class="tx"><div class="lg" data-marca>${marcaSvg()}<b>Meus estudos</b></div><h1>${cap(fmt(h, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1>
+  return `<header class="rio"><button class="aj" data-a="tema" aria-label="Mudar aparência">${ic('tema')}</button><div class="tx"><div class="lg" data-marca>${marcaSvg()}<b>Meus estudos</b></div><h1>${cap(fmt(h, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1>
 <p>${feitos} de ${ts.length} assuntos concluídos.${fim ? ` O cronograma vai até ${longa(fim)}.` : ''}${c.prova && fp >= 0 ? ` ${fp ? (fp === 1 ? 'Falta 1 dia' : `Faltam ${fp} dias`) + ' para a prova.' : 'A prova é hoje.'}` : ''}</p></div><svg id="rio" role="img" aria-label="Progresso: ${pct(feitos, ts.length)}% do cronograma"></svg><p class="leg">Cada fruta é um assunto. Ela se abre quando você conclui.</p></header>
 <div class="pg"><div class="duas"><div class="col">
 ${atr.length ? `<div class="alerta"><span><strong>${n1(atr.length, 'assunto ficou', 'assuntos ficaram')} para trás.</strong> Dá para reorganizar as datas sem refazer tudo.</span><button class="b" data-a="replanejar">Reorganizar</button></div>` : ''}
@@ -215,17 +235,18 @@ function vCronograma() {
     let sem = '';
     for (const t of ts) {
       const s = segunda(t.d);
-      if (s !== sem) { sem = s; const da = ts.filter(x => segunda(x.d) === s); corpo += `<div class="sem"><h2>${s === segunda(h) ? 'Esta semana' : curta(s) + ' a ' + curta(mais(s, 6))}</h2><span class="mut num">${da.filter(x => x.st).length} de ${da.length}</span></div>`; }
+      if (s !== sem) { corpo += (sem ? '</div></section>' : '') + '<section>'; sem = s; const da = ts.filter(x => segunda(x.d) === s); corpo += `<div class="sem"><h2>${s === segunda(h) ? 'Esta semana' : curta(s) + ' a ' + curta(mais(s, 6))}</h2><span class="mut num">${da.filter(x => x.st).length} de ${da.length}</span></div><div>`; }
       corpo += linha(t);
     }
+    if (sem) corpo += '</div></section>';
     corpo = `<div>${corpo || '<p>Nenhum assunto com esses filtros. Mude a busca ou a situação para ver mais.</p>'}</div>`;
   } else {
     const mes = ui.mes ||= h.slice(0, 7), pri = mes + '-01', ini = segunda(pri);
-    corpo = `<div class="lb"><button class="b" data-a="mes" data-v="-1" aria-label="Mês anterior">‹</button><h2>${cap(fmt(pri, { month: 'long', year: 'numeric' }))}</h2><button class="b" data-a="mes" data-v="1" aria-label="Próximo mês">›</button></div>
-<div class="mes">${['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map(d => `<div class="cab">${d}</div>`).join('')}${Array.from({ length: 42 }, (_, i) => mais(ini, i)).filter((d, i) => i < 35 || d.slice(0, 7) === mes || mais(ini, 35).slice(0, 7) === mes).map(d => `<div class="${d.slice(0, 7) !== mes ? 'fora' : ''} ${d === h ? 'hj' : ''}"><b>${dt(d).getDate()}</b>${ts.filter(t => t.d === d).map(t => `<button class="m-${t.m} ${t.st ? 'feito' : ''}" data-a="abrir" data-v="${e(t.id)}" aria-label="${e(NOME(t.m) + ': ' + t.a)}">${e(t.a)}</button>`).join('')}</div>`).join('')}</div>`;
+    corpo = `<div class="lb nm"><button class="b" data-a="mes" data-v="-1" aria-label="Mês anterior">‹</button><h2>${cap(fmt(pri, { month: 'long', year: 'numeric' }))}</h2><button class="b" data-a="mes" data-v="1" aria-label="Próximo mês">›</button></div>
+<div class="mes">${['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map(d => `<div class="cab">${d}</div>`).join('')}${Array.from({ length: 42 }, (_, i) => mais(ini, i)).filter((d, i) => i < 35 || d.slice(0, 7) === mes || mais(ini, 35).slice(0, 7) === mes).map(d => `<div class="${d.slice(0, 7) !== mes ? 'fora' : ''} ${d === h ? 'hj' : ''}"><b>${dt(d).getDate()}</b>${ts.filter(t => t.d === d).map(t => `<button class="m-${t.m} ${t.st ? 'feito' : ''}" data-a="abrir" data-v="${e(t.id)}" aria-label="${e(NOME(t.m) + ': ' + t.a)}"><b class="sig">${SIGLA[t.m]}</b><span>${silabas(e(t.a))}</span></button>`).join('')}</div>`).join('')}</div><p class="mut peq dica">Toque em um dia para ver o assunto inteiro.</p>`;
   }
   return `<div class="pg"><div class="topo"><h1>Cronograma</h1><div class="lb"><button class="b" data-a="replanejar">Reorganizar datas</button><button class="b p" data-a="novo">Novo assunto</button></div></div>
-<div class="filtros"><label>Buscar<input type="search" id="busca" data-c="busca" value="${e(ui.busca)}" placeholder="Ex.: crase"></label><label>Matéria<select id="fmat" data-c="mat">${opMat(ui.mat, 'Todas')}</select></label>
+<div class="filtros"><label>Buscar<input type="search" id="busca" data-c="busca" value="${e(ui.busca)}" placeholder="Buscar assunto"></label><label>Matéria<select id="fmat" data-c="mat">${opMat(ui.mat, 'Todas')}</select></label>
 <label>Situação<select id="fsit" data-c="sit">${[['', 'Todas'], ['pendente', 'Pendentes'], ['atrasado', 'Atrasados'], ['feito', 'Concluídos']].map(([k, n]) => `<option value="${k}" ${k === ui.sit ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
 <div class="seg">${[['lista', 'Lista'], ['mes', 'Mês']].map(([k, n]) => `<button data-a="modo" data-v="${k}" aria-pressed="${ui.modo === k}">${n}</button>`).join('')}</div></div>${corpo}</div>`;
 }
@@ -260,20 +281,33 @@ function dReplanejar() {
 }
 
 // ───────── Apostila ─────────
-const materiais = l => (l || '').split(' ').filter(k => MATERIAIS[k]).map(k => MATERIAIS[k]);
-const links = l => `<ul class="mats">${l.map(([t, de, tipo, u]) => `<li><a href="${e(u)}" target="_blank" rel="noopener noreferrer">${e(t)}<span class="so"> (abre em outra aba)</span></a><span class="mut peq">${e(tipo)}. ${e(de)}</span></li>`).join('')}</ul>`;
+const codigos = l => (l || '').split(' ').filter(k => MATERIAIS[k]);
+const materiais = l => codigos(l).map(k => MATERIAIS[k]);
 const simples = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const TIPO = { pagina: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M6.5 6.6h.01M9.5 6.6h.01"/>', lei: '<path d="M12 4v16M8 20h8M5 7h14M5 7l-3 7a3.2 3.2 0 0 0 6 0zM19 7l-3 7a3.2 3.2 0 0 0 6 0z"/>', jornal: '<path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M7 9h7M7 12.5h7M7 16h4"/>', livro: '<path d="M5 4h13v16H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h11"/>' };
+const SELO = '<svg class="pdf" viewBox="0 0 30 36" aria-hidden="true"><path d="M4 0h15l11 11v21a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z" fill="#fff"/><path d="M19 0v8a3 3 0 0 0 3 3h8z" fill="#e3b0b0"/><rect y="17" width="30" height="13" fill="#d3202a"/><text x="15" y="27.4" text-anchor="middle" font-family="Arial,sans-serif" font-size="10.5" font-weight="700" fill="#fff">PDF</text></svg>';
+// Capa: a primeira página do PDF ou, para páginas da internet e leis, uma capa desenhada na cor da matéria.
+function capa(k, m) {
+  const [t, de, tipo, u] = MATERIAIS[k], p = PDFS[k], l = lidos()[k], aqui = abreAqui(k);
+  const tp = /lei|norma/i.test(tipo) ? 'lei' : /Report|Artigo/.test(tipo) ? 'jornal' : /Livro|Curso|livros/.test(tipo) ? 'livro' : 'pagina';
+  const dentro = `<span class="ca">${p ? `<img src="apostilas/capas/${k}.webp" alt="" loading="lazy" decoding="async">${SELO}${l ? `<span class="li"><i style="width:${Math.max(3, pct(l.p, l.n))}%"></i></span>` : ''}` : `<span class="arte"><svg viewBox="0 0 24 24" aria-hidden="true">${TIPO[tp]}</svg><b>${silabas(e(t))}</b></span>`}</span>${p ? `<span class="tt">${e(t)}</span>` : ''}<span class="mut">${l ? `Página ${l.p} de ${l.n}` : p ? n1(p[0], 'página', 'páginas') + (aqui ? '' : ', abre no site') : e(de)}</span>`;
+  return aqui ? `<button class="cp m-${m}" data-a="ler" data-v="${k}">${dentro}</button>` : `<a class="cp m-${m}" href="${e(u)}" target="_blank" rel="noopener noreferrer">${dentro}<span class="so"> (abre em outra aba)</span></a>`;
+}
+const estante = (ks, m) => `<div class="prat">${[...ks].sort((a, b) => !!PDFS[b] - !!PDFS[a]).map(k => capa(k, m)).join('')}</div>`;
 function vApostila() {
   const h = hoje(), ts = topicos(), b = simples(ui.abusca.trim());
   ui.amat ??= (ts.find(t => t.d >= h && !t.st) || ts[0])?.m || '';
+  const acha = ks => ks.some(k => simples(MATERIAIS[k][0] + ' ' + MATERIAIS[k][1]).includes(b));
   const secoes = Object.keys(MAT).filter(m => !ui.amat || m === ui.amat).map(m => {
-    const l = ts.filter(t => t.m === m).map(t => [t, materiais(AP_ASSUNTO[t.id])]).filter(([t, ms]) => !b || simples(t.a + ' ' + ms.map(x => x[0] + ' ' + x[1]).join(' ')).includes(b));
-    const g = materiais(AP_MAT[m]).filter(x => !b || simples(x[0] + ' ' + x[1]).includes(b));
-    return !l.length && !g.length ? '' : `<section class="sec m-${m}"><h2>${NOME(m)}</h2>${g.length ? `<div class="geral"><h3>Para a matéria inteira</h3>${links(g)}</div>` : ''}<div>${l.map(([t, ms]) => `<article class="assunto" id="ap-${e(t.id)}" tabindex="-1"><div><h3>${e(t.a)}</h3><p class="mut peq">${t.st ? 'Concluído em ' + curta(t.st) : t.d === h ? 'Estudo de hoje' : 'Marcado para ' + curta(t.d)}</p></div>${ms.length ? links(ms) : '<p class="mut">Sem material próprio. Use os da matéria inteira.</p>'}<div class="lb"><button class="b" data-a="estudar" data-v="${e(t.id)}">Estudar com cronômetro</button><button class="b t" data-a="abrir" data-v="${e(t.id)}">Anotações</button></div></article>`).join('')}</div></section>`;
+    const l = ts.filter(t => t.m === m).map(t => [t, codigos(AP_ASSUNTO[t.id])]).filter(([t, ks]) => !b || simples(t.a).includes(b) || acha(ks));
+    const g = codigos(AP_MAT[m]).filter(k => !b || acha([k]));
+    return !l.length && !g.length ? '' : `<section class="sec m-${m}">${g.length ? `<div class="geral"><h2>${NOME(m)}</h2><p>Para a matéria inteira</p>${estante(g, m)}</div>` : `<h2>${NOME(m)}</h2>`}<div>${l.map(([t, ks]) => `<article class="assunto" id="ap-${e(t.id)}" tabindex="-1"><div><h3>${e(t.a)}</h3><p class="mut peq">${t.st ? 'Concluído em ' + curta(t.st) : t.d === h ? 'Estudo de hoje' : 'Marcado para ' + curta(t.d)}</p></div>${ks.length ? estante(ks, m) : '<p class="mut">Sem material próprio. Use os da matéria inteira.</p>'}<div class="lb"><button class="b" data-a="estudar" data-v="${e(t.id)}">Estudar com cronômetro</button><button class="b t" data-a="abrir" data-v="${e(t.id)}">Anotações</button></div></article>`).join('')}</div></section>`;
   }).join('');
-  return `<div class="pg"><div class="sec"><h1>Apostila</h1><p>Apostilas, livros e leis gratuitos da internet, separados pelos assuntos do seu cronograma. Cada link abre no site de quem publicou, então é preciso ter conexão.</p></div>
-<div class="filtros dois"><label>Buscar<input type="search" id="abusca" data-c="abusca" value="${e(ui.abusca)}" placeholder="Ex.: crase"></label><label>Matéria<select id="amat" data-c="amat">${opMat(ui.amat, 'Todas')}</select></label></div>
-${secoes || '<p>Nenhum material com essa busca. Tente outra palavra ou escolha “Todas” em Matéria.</p>'}</div>`;
+  const meio = b ? [] : Object.entries(lidos()).filter(([k]) => PDFS[k] && MATERIAIS[k]).sort((x, y) => y[1].ts - x[1].ts).slice(0, 8).map(x => x[0]);
+  return `<div class="pg"><h1>Apostila</h1><div class="sec"><input type="search" id="abusca" data-c="abusca" value="${e(ui.abusca)}" placeholder="Buscar assunto, livro ou lei" aria-label="Buscar na apostila">
+<div class="chips" role="group" aria-label="Matéria">${[['', 'Todas'], ...Object.entries(MAT)].map(([k, n]) => `<button class="${k ? 'm-' + k : ''}" data-a="amat" data-v="${k}" aria-pressed="${ui.amat === k}">${n}</button>`).join('')}</div></div>
+${meio.length ? `<section class="sec"><h2>Continuar lendo</h2>${estante(meio, 'sim')}</section>` : ''}
+${secoes || '<p>Nenhum material com essa busca. Tente outra palavra ou escolha “Todas”.</p>'}</div>`;
 }
 
 // ───────── Foco ─────────
@@ -451,19 +485,42 @@ function vDesempenho() {
 
 // ───────── Ajustes ─────────
 function dAjustes() {
-  const c = cfg(), op = (l, v) => l.map(([k, n]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${n}</option>`).join('');
-  abrir(`<form data-f="ajustes"><h2 id="dlg-t">Ajustes</h2><div class="cam"><label>Aparência<select name="tema" id="aa">${op([['auto', 'Automática'], ['claro', 'Clara'], ['noite', 'Noturna']], c.tema)}</select></label><label>Tamanho da letra<select name="letra" id="al">${op([['n', 'Normal'], ['g', 'Grande'], ['gg', 'Maior']], c.letra)}</select></label></div>
+  const c = cfg();
+  abrir(`<form data-f="ajustes"><h2 id="dlg-t">Ajustes</h2><div><button type="button" class="b" data-a="tema">Aparência e tamanho da letra</button></div>
 <div class="cam"><label>Data da prova<input type="date" name="prova" id="ap" value="${e(c.prova)}"></label><label>Meta semanal (horas)<input type="number" name="meta" id="am" min="1" max="100" value="${c.meta}" required></label><label>Horas por assunto<input type="number" name="h" id="ah" min="0.25" max="12" step="0.25" value="${c.h}" required></label></div>
 <h3>Formato da prova completa</h3><div class="cam">${Object.keys(MAT).map(m => `<label>${NOME(m)}<input type="number" name="f_${m}" id="af${m}" min="0" max="60" value="${Number(c.fmt[m]) || 0}" required></label>`).join('')}<label>Tempo (minutos)<input type="number" name="tempo" id="at" min="10" max="360" value="${c.tempo}" required></label></div>
 <div class="lb"><button class="b p">Salvar ajustes</button><button type="button" class="b" data-a="fechar">Voltar</button></div>
-${NUVEM ? `<h3>Conta</h3><p class="mut peq">${sessao() ? `Você entrou como ${e(sessao().email)}. ${SINC[sinc]}.` : 'Você ainda não entrou.'}</p><div class="lb"><button type="button" class="b" data-a="conta">${sessao() ? 'Ver conta' : 'Entrar ou criar conta'}</button></div>` : ''}
-<h3>Cópia de segurança</h3><p class="mut peq">${SINC[sinc]}. A cópia guarda cronograma, horas, anotações e simulados.</p><div class="lb"><button type="button" class="b" data-a="exportar">Salvar cópia</button><label class="b" style="display:inline-grid;place-items:center;color:inherit;cursor:pointer">Restaurar cópia<input type="file" id="imp" accept=".json,application/json" style="position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0"></label></div></form>`);
+${NUVEM ? `<h3>Conta</h3><p class="mut peq">${sessao() ? `Você entrou como ${e(sessao().email)}. ${SINC[sinc]}.` : 'Você ainda não entrou.'}</p><div class="lb"><button type="button" class="b" data-a="conta">${sessao() ? 'Ver conta' : 'Entrar ou criar conta'}</button>${sessao() ? '<button type="button" class="b" data-a="sair">Sair</button>' : ''}</div>` : ''}
+<h3>Cópia de segurança</h3><p class="mut peq">${SINC[sinc]}. A cópia guarda cronograma, horas, anotações e simulados.</p><div class="lb"><button type="button" class="b" data-a="exportar">Salvar cópia</button><label class="b" style="display:inline-grid;place-items:center;color:inherit;cursor:pointer">Restaurar cópia<input type="file" id="imp" accept=".json,application/json" style="position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0"></label></div>
+<h3>Começar do zero</h3><p class="mut peq">Apaga seu progresso e volta o cronograma ao início.</p><div><button type="button" class="b x" data-a="zerar">Zerar meus estudos</button></div></form>`);
+}
+// Aparência: vale na hora, sem precisar salvar.
+const TEMAS = { auto: ['Automática', 'Segue o aparelho', 'linear-gradient(105deg,#ffc63a 50%,#2b2063 50%)', '#fff'], claro: ['Clara', 'Amarelo vivo', '#ffc63a', '#1c1447'], noite: ['Noturna', 'Para estudar à noite', '#2b2063', '#fff'], suave: ['Papel', 'Tons mornos, sem brilho', '#ece3cf', '#372e22'], contraste: ['Alto contraste', 'Preto, branco e amarelo', '#000', '#ffd52e'] };
+function dTema() {
+  const c = cfg();
+  abrir(`<div class="f"><h2 id="dlg-t">Aparência</h2><div class="temas" role="group" aria-label="Tema">${Object.entries(TEMAS).map(([k, [n, d, fundo, cor]]) => `<button data-a="poetema" data-v="${k}" aria-pressed="${c.tema === k}"><i style="background:${fundo};color:${cor}" aria-hidden="true">${marcaSvg()}<span>Aa</span></i><span>${n}<small>${d}</small></span></button>`).join('')}</div>
+<h3>Tamanho da letra</h3><div class="seg" role="group" aria-label="Tamanho da letra">${[['n', 'Normal'], ['g', 'Grande'], ['gg', 'Maior']].map(([k, n]) => `<button data-a="poeletra" data-v="${k}" aria-pressed="${c.letra === k}">${n}</button>`).join('')}</div><div class="lb"><button class="b p" data-a="fechar">Pronto</button></div></div>`);
+}
+function escolher(campo, v, acao) { setCfg({ [campo]: v }); desenhar(); document.querySelectorAll(`#dlg [data-a="${acao}"]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); }
+function dZerar() {
+  const ts = topicos(), notas = ts.filter(t => (t.nota || '').trim()).length, feitos = ts.filter(t => t.st).length, min = soma(registros(), l => l.min), np = provas().length, ia = Object.keys(S.ia).length, nl = Object.keys(lidos()).length;
+  const l = [['Assuntos concluídos', feitos], ['Tempo de estudo', min ? hm(min) : 0], ['Simulados e correções', np], ['Questões no caderno de erros', caderno().length], ['Assuntos com anotações', notas], ['PDFs em leitura', nl], ['Questões criadas', ia]].filter(x => x[1]);
+  abrir(`<div class="f"><h2 id="dlg-t">Zerar meus estudos?</h2><p><strong>Você vai perder tudo o que estudou até agora</strong>${sessao() ? ', em todos os aparelhos desta conta' : ''}.</p>${l.length ? `<ul class="perde">${l.map(([n, v]) => `<li><span>${n}</span><strong>${v}</strong></li>`).join('')}</ul>` : '<p class="mut">Ainda não há progresso registrado.</p>'}<p class="mut">O cronograma volta às datas originais, e os assuntos que você criou somem. Aparência, data da prova e formato do simulado continuam.</p>
+<div class="lb"><button class="b p" data-a="fechar">Manter meus estudos</button><button class="b" data-a="exportar">Salvar uma cópia</button><button class="b perigo" data-a="zerarja">Apagar e recomeçar</button></div></div>`);
+}
+// ───────── Mais (só no celular) ─────────
+function vMais() {
+  const it = (a, v, k, cor, t, sub = '', no = '') => `<${a === 'href' ? `a href="#${v}"` : `button data-a="${a}"`} class="item ${no}"><span class="q" style="--q:${cor}">${ic(k)}</span><span>${t}${sub ? `<span class="mut peq" style="display:block">${sub}</span>` : ''}</span></${a === 'href' ? 'a' : 'button'}>`, s = sessao();
+  return `<div class="pg"><h1>Mais</h1>${s ? `<div class="cartaom eu" data-marca>${marcaSvg()}<div><strong>${e(s.email)}</strong><span class="mut peq sinc2">${SINC[sinc]}</span></div></div>` : ''}
+<div class="cartaom">${it('href', 'foco', 'foco', '#c2410c', 'Foco', 'Cronômetro e tempo estudado')}${it('href', 'chances', 'chances', '#4432d3', 'Chances', 'Sua nota contra o corte')}${it('href', 'desempenho', 'desempenho', '#0f7a4c', 'Desempenho', 'Horas e acertos')}</div>
+<div class="cartaom">${it('tema', '', 'tema', '#6d28d9', 'Aparência', TEMAS[cfg().tema]?.[0] || '')}${it('ajustes', '', 'ajustes', '#52525b', 'Ajustes', 'Prova, metas e cópia de segurança')}${NUVEM ? it('conta', '', 'nuvem', '#1f62c9', 'Conta', 'Sincronizar agora') : ''}</div>
+<div class="cartaom">${s ? it('sair', '', 'sair', '#1c1447', 'Sair') : ''}${it('zerar', '', 'zerar', '#b91d4b', 'Zerar meus estudos', '', 'no')}</div></div>`;
 }
 // ───────── Conta ─────────
-const ERRO = { rede: 'Sem conexão. Tente de novo.', invalid_credentials: 'E-mail ou senha incorretos.', email_not_confirmed: 'Confirme seu e-mail pelo link que enviamos e tente de novo.', user_already_exists: 'Já existe uma conta com esse e-mail. Use Entrar.', email_exists: 'Já existe uma conta com esse e-mail. Use Entrar.', weak_password: 'Escolha uma senha mais forte.', same_password: 'A senha nova precisa ser diferente da atual.', over_email_send_rate_limit: 'Muitos e-mails enviados. Espere uma hora e tente de novo.', over_request_rate_limit: 'Muitas tentativas. Espere alguns minutos.', email_address_not_authorized: 'O Supabase deste projeto ainda não envia e-mail para esse endereço.', email_address_invalid: 'Esse e-mail não é válido.', validation_failed: 'Confira o e-mail e a senha.', signup_disabled: 'A criação de contas está fechada.', outra_conta: 'Este aparelho tem dados de outra conta. Entre com ela, ou use Sair e limpar este aparelho.' };
+const ERRO = { rede: 'Sem conexão. Tente de novo.', invalid_credentials: 'E-mail ou senha incorretos.', email_not_confirmed: 'Confirme seu e-mail pelo link que enviamos e tente de novo.', user_already_exists: 'Já existe uma conta com esse e-mail. Use Entrar.', email_exists: 'Já existe uma conta com esse e-mail. Use Entrar.', weak_password: 'Escolha uma senha mais forte.', same_password: 'A senha nova precisa ser diferente da atual.', over_email_send_rate_limit: 'Muitos e-mails enviados. Espere uma hora e tente de novo.', over_request_rate_limit: 'Muitas tentativas. Espere alguns minutos.', email_address_not_authorized: 'O link por e-mail ainda não funciona para esse endereço. Fale com quem te passou o site.', email_address_invalid: 'Esse e-mail não é válido.', validation_failed: 'Confira o e-mail e a senha.', signup_disabled: 'A criação de contas está fechada.', outra_conta: 'Este aparelho tem dados de outra conta. Entre com ela, ou use Sair e limpar este aparelho.' };
 const MODO = { entrar: ['Entrar na sua conta', 'Entrar'], criar: ['Criar conta', 'Criar conta'], esqueci: ['Recuperar senha', 'Enviar link'], nova: ['Escolher nova senha', 'Salvar senha'] };
 function dConta(modo = 'entrar', msg = '', email = '') {
-  const s = sessao(), limpar = `<button type="button" class="b x" data-a="sair">Sair e limpar este aparelho</button>`;
+  const s = sessao(), limpar = `<button type="button" class="b x" data-a="sair">Sair</button>`;
   if (s && modo !== 'nova') return abrir(`<div class="f"><h2 id="dlg-t">Sua conta</h2><p>Você entrou como <strong>${e(s.email)}</strong>.</p><p class="mut">${SINC[sinc]}. ${n1(Object.keys(pend).length, 'alteração espera', 'alterações esperam')} envio.</p><div class="lb"><button class="b p" data-a="sincagora">Sincronizar agora</button><button class="b" data-a="fechar">Voltar</button>${limpar}</div></div>`);
   ui.porta = [modo, msg, email]; fechar(); $('#porta').innerHTML = ''; desenhar();
 }
@@ -471,7 +528,7 @@ function porta() {
   const el = $('#porta'), [m0, msg, email] = ui.porta, modo = tokenNovaSenha ? 'nova' : m0; if (el.firstChild) return;      // não redesenha enquanto a pessoa digita
   const [t, bt] = MODO[modo], link = (m, r) => `<button type="button" class="b t" data-a="conta" data-v="${m}">${r}</button>`, falta = entre(hoje(), EDITAL.prova); scrollTo(0, 0);
   el.innerHTML = `<div class="palco">${cacho()}<div class="chamada"><h1>Estude o que cai. Veja sua chance crescer.</h1><p>Para Assistente Técnico da Seduc Amazonas: cronograma dia a dia, ${QUESTOES.length} questões comentadas, apostilas e provas no formato do edital.${falta > 0 ? ` ${falta === 1 ? 'Falta 1 dia' : `Faltam ${falta} dias`} para a prova.` : ''}</p></div></div>
-<div class="entrada"><div class="cartao"><div class="lgp" data-marca>${marcaSvg()}<b>Meus estudos</b></div><form data-f="conta" data-v="${modo}"><div><h2>${t}</h2><p class="mut">${{ entrar: dono ? 'Sua sessão terminou. Entre de novo para continuar de onde parou.' : 'Entre para abrir seu cronograma, as questões e as apostilas.', criar: 'É grátis. Você recebe um e-mail para confirmar o endereço.', esqueci: 'Enviamos um link para você escolher outra senha.', nova: 'Depois é só entrar com ela.' }[modo]}</p></div>
+<div class="entrada"><div class="cartao"><div class="lgp" data-marca>${marcaSvg()}<b>Meus estudos</b></div><form data-f="conta" data-v="${modo}"><div><h2>${t}</h2><p class="mut">${{ entrar: dono ? 'Sua sessão terminou. Entre de novo para continuar de onde parou.' : 'Entre para abrir seu cronograma, as questões e as apostilas.', criar: 'É grátis, e você já entra direto.', esqueci: 'Enviamos um link para você escolher outra senha.', nova: 'Depois é só entrar com ela.' }[modo]}</p></div>
 ${modo === 'nova' ? '' : `<label>E-mail<input type="email" name="email" id="ce" autocomplete="username" value="${e(email)}" required></label>`}
 ${modo === 'esqueci' ? '' : `<label for="cs">Senha</label><div class="senha"><input type="password" name="senha" id="cs" autocomplete="${modo === 'entrar' ? 'current-password' : 'new-password'}" ${modo === 'entrar' ? '' : 'minlength="8" placeholder="Pelo menos 8 caracteres"'} required><button type="button" data-a="versenha" aria-pressed="false">Mostrar</button></div>`}
 <p id="cmsg" role="alert" ${msg ? '' : 'hidden'}>${e(msg)}</p><button class="b p grande">${bt}</button>
@@ -514,13 +571,21 @@ const A = {
   versenha() { const i = $('#cs'), b = $('[data-a="versenha"]'), m = i.type === 'password'; i.type = m ? 'text' : 'password'; b.textContent = m ? 'Esconder' : 'Mostrar'; b.setAttribute('aria-pressed', m); i.focus(); cochilar(); },
   cenario(v) { setCfg({ cen: v, insc: 0 }); desenhar(); }, minhanota() { ui.chTeste = null; desenhar(); }, verchances(id) { ui.chNota = id; ui.chTeste = null; ir('chances'); },
   async sincagora() { fechar(); await carregar(sincronizar(), 'Sincronizando', 900); aviso(SINC[sinc]); },
-  async sair() {
-    if (sessao()) await sincronizar();
-    const n = Object.keys(pend).length, fn = () => { sair(); fechar(); tema(); desenhar(); aviso('Você saiu. Este aparelho ficou sem dados.'); };
+  sair() {
+    if (!sessao()) return A.sairja();
+    abrir(`<div class="f saida"><div data-marca>${marcaSvg()}</div><h2 id="dlg-t">Já vai?</h2><p>Seu progresso fica guardado na conta. Para continuar, é só entrar de novo.</p><div class="lb"><button class="b p" data-a="fechar">Ficar mais um pouco</button><button class="b" data-a="sairja">Sair</button></div></div>`);
+  },
+  async sairja() {
+    fechar(); if (sessao()) { $('#carga').classList.add('tchau'); await carregar(sincronizar(), 'Guardando seu progresso. Até logo!', 1900); $('#carga').classList.remove('tchau'); }
+    const n = Object.keys(pend).length, fn = () => { sair(); fechar(); ui.porta = ['entrar', '', '']; tema(); desenhar(); aviso('Você saiu. Este aparelho ficou sem dados.'); };
     if (n) perguntar('Sair sem enviar tudo?', `${n1(n, 'alteração ainda não foi enviada e será perdida', 'alterações ainda não foram enviadas e serão perdidas')}. Se quiser guardar, volte e use Salvar cópia em Ajustes.`, 'Sair e perder', fn); else fn();
   },
+  tema: dTema, poetema: v => escolher('tema', v, 'poetema'), poeletra: v => escolher('letra', v, 'poeletra'), zerar: dZerar,
+  zerarja() { const volta = zerar(); ui.res = null; ui.chNota = ''; ui.chTeste = null; $('#barra').innerHTML = ''; fechar(); ir('hoje'); tema(); scrollTo(0, 0); aviso('Tudo zerado. Bons estudos!', volta); },
+  ler: k => ler(k), fecharlivro() { $('#leitor').close(); },
+  amat(v) { ui.amat = v; desenhar(); $('.chips [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); },
   fechar, ajustes: dAjustes, exportar, montar: dMontar, criar: () => dCriar(), explicar, praticar, replanejar: dReplanejar,
-  desfazer() { const f = desfazer; $('#aviso').innerHTML = ''; f?.(); desenhar(); },
+  desfazer() { const f = desfazer; $('#aviso').innerHTML = ''; desfazer = null; f?.(); desenhar(); },
   sim() { const f = simFn; fechar(); f?.(); },
   abrir: id => dTopico(id), novo: () => dTopico(''),
   feito(id) {
@@ -555,7 +620,7 @@ const A = {
   lista() { ui.res = null; desenhar(); scrollTo(0, 0); }, verprova(id) { ui.res = id; ui.resFiltro = 'erradas'; desenhar(); scrollTo(0, 0); }, rfil(v) { ui.resFiltro = v; desenhar(); },
   foraia(id) { salvar('ia', id, { ...S.ia[id], fora: true }); aviso('A questão não aparecerá mais.', () => salvar('ia', id, { ...S.ia[id], fora: false })); }
 };
-document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b && !b.disabled) { ev.preventDefault(); A[b.dataset.a]?.(b.dataset.v); } });
+document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b && !b.disabled) { ev.preventDefault(); if (b.dataset.a === 'zoom') { if (L?.dentro) zoom(L, L.z * (b.getAttribute('aria-label') === 'Aumentar' ? 1.25 : .8)); return; } A[b.dataset.a]?.(b.dataset.v); } });
 const alvoTempo = v => v.startsWith('m:') ? { tid: '', m: v.slice(2) } : { tid: v, m: topico(v)?.m || 'pt' };
 document.addEventListener('submit', ev => {
   ev.preventDefault(); const f = ev.target, o = Object.fromEntries(new FormData(f)), v = f.dataset.v;
@@ -566,17 +631,18 @@ document.addEventListener('submit', ev => {
     montar() { const l = todas().filter(q => !o.m || q.m === o.m); comecar(o.m ? NOME(o.m) : 'Simulado misto', agrupar(sortear(l, Number(o.n))), { treino: !!o.tr, lim: Number(o.min) * 60 }); },
     criar() { criar(o.tid, Number(o.n), o.dif); },
     conta() { conta(f, v, o); },
-    ajustes() { setCfg({ tema: o.tema, letra: o.letra, prova: o.prova, meta: Number(o.meta), h: Number(o.h), tempo: Number(o.tempo), fmt: Object.fromEntries(Object.keys(MAT).map(m => [m, Number(o['f_' + m])])) }); fechar(); desenhar(); aviso('Ajustes salvos.'); }
+    ajustes() { setCfg({ prova: o.prova, meta: Number(o.meta), h: Number(o.h), tempo: Number(o.tempo), fmt: Object.fromEntries(Object.keys(MAT).map(m => [m, Number(o['f_' + m])])) }); fechar(); desenhar(); aviso('Ajustes salvos.'); }
   })[f.dataset.f]?.();
 });
 document.addEventListener('input', ev => { const c = ev.target.dataset?.c; if (c) { ui[c] = ev.target.value; desenhar(); } });
 document.addEventListener('change', ev => { if (ev.target.id === 'imp' && ev.target.files[0]) importar(ev.target.files[0]); });
 document.addEventListener('keydown', ev => {
-  if (trancado() || vista !== 'simulados' || !S.run.exam || ui.res || $('#dlg').open || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (trancado() || vista !== 'simulados' || !S.run.exam || ui.res || $('#dlg').open || $('#leitor').open || ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const x = S.run.exam, i = 'abcde'.indexOf(ev.key.toLowerCase()), q = questao(x.qs[x.pos]);
   if (ev.key.length === 1 && i >= 0 && q) A.resp(ordem(q)[i]);
   else if (ev.key === 'ArrowRight') A.passo(1); else if (ev.key === 'ArrowLeft') A.passo(-1);
 });
+for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, ev => ev.preventDefault(), { passive: false });      // iPhone ignora a trava de zoom da página
 addEventListener('hashchange', rota);
 addEventListener('resize', () => { if (vista === 'hoje') cipo(); if (vista === 'chances') chSaida(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pulso(); agendarEnvio(100); } });

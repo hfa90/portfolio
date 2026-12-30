@@ -40,7 +40,15 @@ window.testar = async () => {
   for (const v of Object.keys(VIS)) { vista = v; ui.res = null; desenhar(); ok('tela ' + v, $('#main').textContent.length > 100); }
   ok('todo assunto tem apostila', PLANO.every(p => materiais(AP_ASSUNTO[p.id]).length));
   ok('códigos de apostila existem', [...Object.values(AP_MAT), ...Object.values(AP_ASSUNTO)].join(' ').split(' ').every(k => MATERIAIS[k]));
-  A.apostila('r50'); ok('abre apostila do assunto', vista === 'apostila' && document.activeElement.id === 'ap-r50' && !!$('#ap-r50 a[href*="crase"]'));
+  delete S.cfg.leitura; A.apostila('r50'); ok('abre apostila do assunto', vista === 'apostila' && document.activeElement.id === 'ap-r50' && !!$('#ap-r50 a[href*="crase"]'));
+  ok('todo PDF tem capa cadastrada e os livres abrem aqui', Object.keys(PDFS).every(k => MATERIAIS[k]) && Object.keys(PDFS).filter(k => PDFS[k][1] === 'aqui').every(abreAqui));
+  { const an = S.topics.r8; mudarTopico('r8', { nota: 'minha nota', st: hoje() }); salvar('cfg', 'leitura', { ptufv: { p: 3, n: 101, ts: 1 } }); setCfg({ tema: 'suave' }); const np = provas().length;
+    A.zerar(); ok('zerar avisa o que se perde', $('#dlg').textContent.includes('perder tudo') && $('#dlg .perde').textContent.includes(String(np))); ok('avisar não apaga nada', provas().length === np && topico('r8').st);
+    A.zerarja(); ok('zerar apaga o progresso', !provas().length && !topico('r8').st && !topico('r8').nota && !Object.keys(lidos()).length && !registros().length && topicos().length === 68); ok('zerar mantém os ajustes', cfg().tema === 'suave'); ok('zerar vai para a conta', 'topics/r8' in pend);
+    A.desfazer(); ok('desfazer devolve tudo', provas().length === np && topico('r8').nota === 'minha nota' && lidos().ptufv.p === 3); setCfg({ tema: 'auto' }); if (an) salvar('topics', 'r8', an); else salvar('topics', 'r8', null); }
+  { const toque = (d, x, y, alvo = d) => { for (const n of ['pointerdown', 'click']) alvo.dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, clientX: x, clientY: y })); };
+    dTopico('r8'); const r = $('#dlg').getBoundingClientRect(); toque($('#dlg'), r.left + 5, r.top + 5); ok('toque dentro não fecha', $('#dlg').open); toque($('#dlg'), 2, 2); ok('toque fora fecha', !$('#dlg').open);
+    dTopico('r8'); $('#tn').value = 'rascunho'; toque($('#dlg'), 2, 2); ok('texto não salvo pode ser recuperado', !$('#dlg').open && $('#aviso').textContent.includes('Reabrir')); A.desfazer(); ok('reabre com o texto', $('#dlg').open && $('#tn').value === 'rascunho'); fechar(); }
   A.excluir('r9'); ok('excluir', topicos().length === 67);
   S.topics.zz = { a: '<img src=x onerror=1>', d: hoje(), m: 'pt', h: 1 }; vista = 'hoje'; desenhar(); ok('texto escapado', !$('#main img'));
   livre = false;
