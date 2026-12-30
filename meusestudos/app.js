@@ -113,10 +113,11 @@ const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
 const VIS = { hoje: 'Hoje', cronograma: 'Cronograma', apostila: 'Apostila', foco: 'Foco', simulados: 'Simulados', desempenho: 'Desempenho' };
 let vista = 'hoje';
 const ui = { modo: 'lista', busca: '', mat: '', sit: '', mes: null, res: null, resFiltro: 'erradas', iaMsg: '', dispo: '', amat: null, abusca: '' };
-const SINC = { local: 'Salvo só neste aparelho', ligando: 'Conectando…', ok: 'Sincronizado', erro: 'Sem conexão. Salvo aqui, envio depois.' };
+const SINC = { local: 'Salvo só neste aparelho', ligando: 'Conectando…', ok: 'Sincronizado', erro: 'Sem conexão. Salvo aqui, envio depois.', entrar: 'Entre de novo para sincronizar', tabela: 'Falta criar a tabela no Supabase' };
+const NUVEM = !window.claude?.use;   // no claude.ai a sincronização é da própria página, sem login
 function nav() {
-  $('#nav').innerHTML = `<b>Meus estudos</b>` + Object.entries(VIS).map(([k, v]) => `<a href="#${k}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${v}</span></a>`).join('') +
-    `<button class="fim" data-a="ajustes">${ic('ajustes')}Ajustes</button><div class="sinc">${SINC[sinc]}</div>`;
+  $('#itens').innerHTML = Object.entries(VIS).map(([k, v]) => `<a href="#${k}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${v}</span></a>`).join('') +
+    `<button class="fim" data-a="ajustes">${ic('ajustes')}Ajustes</button>${NUVEM ? `<button class="sinc" data-a="conta">${SINC[sinc]}</button>` : `<div class="sinc">${SINC[sinc]}</div>`}`;
 }
 function rota() {
   const h = location.hash.slice(1), nova = VIS[h] ? h : 'hoje';
@@ -134,7 +135,7 @@ function desenhar() {
   $('#main').innerHTML = { hoje: vHoje, cronograma: vCronograma, apostila: vApostila, foco: vFoco, simulados: vSimulados, desempenho: vDesempenho }[vista]();
   if (chave) { const n = $('#main ' + chave); n?.focus({ preventScroll: true }); if (sel !== null && n) n.setSelectionRange(sel, sel); }
   if (vista === 'hoje') rio();
-  pulso();
+  marcas(); pulso();
 }
 let tSinc;
 function aoSincronizar(mudou) {
@@ -169,7 +170,7 @@ function vHoje() {
 <button class="b" data-a="apostila" data-v="${e(t.id)}">Abrir apostila</button>
 <button class="b t" data-a="${t.st ? 'abrir' : 'feito'}" data-v="${e(t.id)}">${t.st ? 'Ver detalhes' : 'Marcar como concluído'}</button></div></article>`;
   }).join('');
-  return `<header class="rio"><button class="aj" data-a="ajustes">Ajustes</button><div class="tx"><h1>${cap(fmt(h, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1>
+  return `<header class="rio"><button class="aj" data-a="ajustes">Ajustes</button><div class="tx"><div class="lg" data-marca>${marcaSvg()}<b>Meus estudos</b></div><h1>${cap(fmt(h, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1>
 <p>${feitos} de ${ts.length} assuntos concluídos.${fim ? ` O cronograma vai até ${longa(fim)}.` : ''}${c.prova && fp >= 0 ? ` ${fp ? (fp === 1 ? 'Falta 1 dia' : `Faltam ${fp} dias`) + ' para a prova.' : 'A prova é hoje.'}` : ''}</p></div><svg id="rio" role="img" aria-label="Progresso: ${pct(feitos, ts.length)}% do cronograma"></svg></header>
 <div class="pg"><div class="duas"><div class="col">
 ${atr.length ? `<div class="alerta"><span><strong>${n1(atr.length, 'assunto ficou', 'assuntos ficaram')} para trás.</strong> Dá para reorganizar as datas sem refazer tudo.</span><button class="b" data-a="replanejar">Reorganizar</button></div>` : ''}
@@ -450,7 +451,34 @@ function dAjustes() {
 <div class="cam"><label>Data da prova<input type="date" name="prova" id="ap" value="${e(c.prova)}"></label><label>Meta semanal (horas)<input type="number" name="meta" id="am" min="1" max="100" value="${c.meta}" required></label><label>Horas por assunto<input type="number" name="h" id="ah" min="0.25" max="12" step="0.25" value="${c.h}" required></label></div>
 <h3>Formato da prova completa</h3><div class="cam">${Object.keys(MAT).map(m => `<label>${NOME(m)}<input type="number" name="f_${m}" id="af${m}" min="0" max="60" value="${Number(c.fmt[m]) || 0}" required></label>`).join('')}<label>Tempo (minutos)<input type="number" name="tempo" id="at" min="10" max="360" value="${c.tempo}" required></label></div>
 <div class="lb"><button class="b p">Salvar ajustes</button><button type="button" class="b" data-a="fechar">Voltar</button></div>
+${NUVEM ? `<h3>Conta</h3><p class="mut peq">${sessao() ? `Você entrou como ${e(sessao().email)}. ${SINC[sinc]}.` : 'Entre para usar os mesmos dados no celular e no computador.'}</p><div class="lb"><button type="button" class="b" data-a="conta">${sessao() ? 'Ver conta' : 'Entrar ou criar conta'}</button></div>` : ''}
 <h3>Cópia de segurança</h3><p class="mut peq">${SINC[sinc]}. A cópia guarda cronograma, horas, anotações e simulados.</p><div class="lb"><button type="button" class="b" data-a="exportar">Salvar cópia</button><label class="b" style="display:inline-grid;place-items:center;color:inherit;cursor:pointer">Restaurar cópia<input type="file" id="imp" accept=".json,application/json" style="position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0"></label></div></form>`);
+}
+// ───────── Conta ─────────
+const ERRO = { rede: 'Sem conexão. Tente de novo.', invalid_credentials: 'E-mail ou senha incorretos.', email_not_confirmed: 'Confirme seu e-mail pelo link que enviamos e tente de novo.', user_already_exists: 'Já existe uma conta com esse e-mail. Use Entrar.', email_exists: 'Já existe uma conta com esse e-mail. Use Entrar.', weak_password: 'Escolha uma senha mais forte.', same_password: 'A senha nova precisa ser diferente da atual.', over_email_send_rate_limit: 'Muitos e-mails enviados. Espere uma hora e tente de novo.', over_request_rate_limit: 'Muitas tentativas. Espere alguns minutos.', email_address_not_authorized: 'O Supabase deste projeto ainda não envia e-mail para esse endereço.', email_address_invalid: 'Esse e-mail não é válido.', validation_failed: 'Confira o e-mail e a senha.', signup_disabled: 'A criação de contas está fechada.', outra_conta: 'Este aparelho tem dados de outra conta. Entre com ela, ou use Sair e limpar este aparelho.' };
+const MODO = { entrar: ['Entrar na sua conta', 'Entrar'], criar: ['Criar conta', 'Criar conta'], esqueci: ['Recuperar senha', 'Enviar link'], nova: ['Escolher nova senha', 'Salvar senha'] };
+function dConta(modo = 'entrar', msg = '', email = '') {
+  const s = sessao(), limpar = `<button type="button" class="b x" data-a="sair">Sair e limpar este aparelho</button>`;
+  if (s && modo !== 'nova') return abrir(`<div class="f"><h2 id="dlg-t">Sua conta</h2><p>Você entrou como <strong>${e(s.email)}</strong>.</p><p class="mut">${SINC[sinc]}. ${n1(Object.keys(pend).length, 'alteração espera', 'alterações esperam')} envio.</p><div class="lb"><button class="b p" data-a="sincagora">Sincronizar agora</button><button class="b" data-a="fechar">Voltar</button>${limpar}</div></div>`);
+  const [t, bt] = MODO[modo], ir = (m, r) => `<button type="button" class="b t" data-a="conta" data-v="${m}">${r}</button>`;
+  abrir(`<form data-f="conta" data-v="${modo}"><h2 id="dlg-t">${t}</h2><p class="mut">${{ entrar: 'O que você já marcou neste aparelho se junta ao que está na conta.', criar: 'Você recebe um e-mail para confirmar o endereço.', esqueci: 'Enviamos um link para você escolher outra senha.', nova: 'Depois é só entrar com ela.' }[modo]}</p>
+${modo === 'nova' ? '' : `<label>E-mail<input type="email" name="email" id="ce" autocomplete="username" value="${e(email)}" required></label>`}
+${modo === 'esqueci' ? '' : `<label>Senha<input type="password" name="senha" id="cs" autocomplete="${modo === 'entrar' ? 'current-password' : 'new-password'}" ${modo === 'entrar' ? '' : 'minlength="8" placeholder="Pelo menos 8 caracteres"'} required></label>`}
+<p id="cmsg" role="alert" ${msg ? '' : 'hidden'}>${e(msg)}</p><div class="lb"><button class="b p">${bt}</button><button type="button" class="b" data-a="fechar">Voltar</button></div>
+<div class="lb">${modo === 'entrar' ? ir('criar', 'Criar conta') + ir('esqueci', 'Esqueci a senha') : ir('entrar', 'Já tenho conta')}${dono && !s ? limpar : ''}</div></form>`);
+}
+async function conta(f, modo, o) {
+  const bt = f.querySelector('.b.p'), m = $('#cmsg'), email = (o.email || '').trim();
+  bt.disabled = true; m.hidden = true;
+  try {
+    if (modo === 'criar') { const j = await criarConta(email, o.senha); if (!j?.access_token) return dConta('entrar', 'Conta criada. Abra o link que enviamos por e-mail e depois entre aqui.', email); }
+    if (modo === 'esqueci') { await pedirSenha(email); return dConta('entrar', 'Se houver uma conta com esse e-mail, o link chega em alguns minutos.', email); }
+    if (modo === 'nova') { await trocarSenha(o.senha); return dConta('entrar', 'Senha trocada. Agora é só entrar.'); }
+    await entrar(email, o.senha); fechar();
+    await carregar(sincronizar(), 'Buscando seus dados');
+    tema(); desenhar(); aviso(sinc === 'ok' ? 'Tudo sincronizado.' : SINC[sinc]);
+  } catch (x) { m.textContent = ERRO[x.code] || 'Não deu certo agora. Tente de novo em alguns minutos.'; m.hidden = false; }
+  finally { bt.disabled = false; }
 }
 async function exportar() {
   const data = JSON.stringify({ app: 'meus-estudos', v: 1, em: hoje(), dados: S }, null, 1), nome = `meus-estudos-${hoje()}.json`;
@@ -472,6 +500,12 @@ async function importar(f) {
 
 // ───────── ações ─────────
 const A = {
+  conta: v => dConta(v), async sincagora() { fechar(); await carregar(sincronizar(), 'Sincronizando', 900); aviso(SINC[sinc]); },
+  async sair() {
+    if (sessao()) await sincronizar();
+    const n = Object.keys(pend).length, fn = () => { sair(); fechar(); tema(); desenhar(); aviso('Você saiu. Este aparelho ficou sem dados.'); };
+    if (n) perguntar('Sair sem enviar tudo?', `${n1(n, 'alteração ainda não foi enviada e será perdida', 'alterações ainda não foram enviadas e serão perdidas')}. Se quiser guardar, volte e use Salvar cópia em Ajustes.`, 'Sair e perder', fn); else fn();
+  },
   fechar, ajustes: dAjustes, exportar, montar: dMontar, criar: () => dCriar(), explicar, praticar, replanejar: dReplanejar,
   desfazer() { const f = desfazer; $('#aviso').innerHTML = ''; f?.(); desenhar(); },
   sim() { const f = simFn; fechar(); f?.(); },
@@ -518,6 +552,7 @@ document.addEventListener('submit', ev => {
     tempo() { const x = alvoTempo(o.tid), min = Number(o.min); if (min > 0) salvar('logs', uid('l'), { dt: o.dt, min, ...x, ts: Date.now() }); if (o.ok && x.tid) mudarTopico(x.tid, { st: o.dt, rev: [] }); if (v === 'fim') salvar('run', 'timer', null); fechar(); desenhar(); aviso('Tempo salvo.'); },
     montar() { const l = todas().filter(q => !o.m || q.m === o.m); comecar(o.m ? NOME(o.m) : 'Simulado misto', agrupar(sortear(l, Number(o.n))), { treino: !!o.tr, lim: Number(o.min) * 60 }); },
     criar() { criar(o.tid, Number(o.n), o.dif); },
+    conta() { conta(f, v, o); },
     ajustes() { setCfg({ tema: o.tema, letra: o.letra, prova: o.prova, meta: Number(o.meta), h: Number(o.h), tempo: Number(o.tempo), fmt: Object.fromEntries(Object.keys(MAT).map(m => [m, Number(o['f_' + m])])) }); fechar(); desenhar(); aviso('Ajustes salvos.'); }
   })[f.dataset.f]?.();
 });
@@ -534,7 +569,12 @@ addEventListener('resize', () => vista === 'hoje' && rio());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pulso(); agendarEnvio(100); } });
 let diaAtual = hoje(); setInterval(() => { if (hoje() !== diaAtual) { diaAtual = hoje(); if (!$('#dlg').open) desenhar(); } }, 30000);
 
-tema(); rota(); ligarBanco();
+tema(); const ligado = ligarBanco(); rota(); marcas();
+{
+  let primeira = true; try { primeira = !sessionStorage.getItem('me-abriu'); sessionStorage.setItem('me-abriu', 1); } catch { /* sem armazenamento */ }
+  const depois = () => { if (tokenNovaSenha) dConta('nova'); else if (recado) dConta('entrar', recado); };
+  if (primeira) carregar(Promise.all([ligado, document.fonts?.ready]), sessao() ? 'Buscando seus dados' : 'Abrindo seu caderno').then(depois); else depois();
+}
 if (window.claude?.use) {
   claude.use('sample').then(s => { ias = s; }).catch(() => {});
   claude.use('downloads').then(d => { baixar = d; }).catch(() => {});

@@ -1,28 +1,29 @@
-// Dados: tudo é salvo neste aparelho e, quando a página roda no claude.ai, também sincronizado entre aparelhos.
+// Dados: tudo é salvo neste aparelho e também sincronizado: no claude.ai pelo banco da página, no site pelo Supabase, com login.
 const COLS = ['topics', 'logs', 'exams', 'ia', 'cfg', 'run'];
 const LS = 'meus-estudos-1';
 const S = Object.fromEntries(COLS.map(c => [c, {}]));   // S.topics.r8 = {...}
 let pend = {};            // "colecao/id" que ainda não chegaram ao banco
-let sinc = 'local';       // local | ligando | ok | erro
+let sinc = 'local';       // local | ligando | ok | erro | entrar | tabela
 let db = null, enviando = false, tEnvio = 0;
+let dono = '', cursor = '', maxTs = 0;   // conta dos dados deste aparelho, até onde já baixou, alteração mais nova vista
 
 try {
   const j = JSON.parse(localStorage.getItem(LS) || '{}');
   for (const c of COLS) if (j[c]) S[c] = j[c];
-  pend = j._pend || {};
+  pend = j._pend || {}; dono = j._dono || ''; cursor = j._cur || ''; maxTs = j._ts || 0;
 } catch { /* sem armazenamento local: segue em memória */ }
 
 function guardarLocal() {
-  try { localStorage.setItem(LS, JSON.stringify({ ...S, _pend: pend })); } catch { /* cheio ou bloqueado */ }
+  try { localStorage.setItem(LS, JSON.stringify({ ...S, _pend: pend, _dono: dono, _cur: cursor, _ts: maxTs })); } catch { /* cheio ou bloqueado */ }
 }
 // Salva um documento (v = null apaga).
 function salvar(c, id, v) {
   if (v === null) delete S[c][id]; else S[c][id] = v;
-  pend[c + '/' + id] = Date.now() + Math.random();
+  pend[c + '/' + id] = Math.max(Date.now(), maxTs + 1) + Math.random();
   guardarLocal();
   agendarEnvio(500);
 }
-function agendarEnvio(ms) { if (db) { clearTimeout(tEnvio); tEnvio = setTimeout(enviar, ms); } }
+function agendarEnvio(ms) { if (db || sessao()) { clearTimeout(tEnvio); tEnvio = setTimeout(db ? enviar : sincronizar, ms); } }
 async function enviar() {
   if (enviando || !db) return;
   enviando = true;
@@ -41,7 +42,7 @@ async function enviar() {
   if (Object.keys(pend).length) agendarEnvio(falhou ? 8000 : 300);
 }
 async function ligarBanco() {
-  if (!window.claude?.use) return;
+  if (!window.claude?.use) return ligarConta();
   sinc = 'ligando'; aoSincronizar(false);
   db = await window.claude.use('db').catch(() => null);
   if (!db) { sinc = 'local'; aoSincronizar(false); return; }
@@ -61,4 +62,109 @@ async function ligarBanco() {
     }, () => { sinc = 'erro'; aoSincronizar(false); });
   }
   agendarEnvio(1500);
+}
+
+// ───────── conta e sincronização pelo Supabase ─────────
+// A chave é a pública (anon). Quem protege os dados são as regras de supabase.sql: cada conta só alcança as próprias linhas.
+const SUPA = 'https://prymfwgsbhoniyqvzpqh.supabase.co';
+const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InByeW1md2dzYmhvbml5cXZ6cHFoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg1OTg3ODQsImV4cCI6MjExNDE3NDc4NH0.AY9dUfYKUMChjbKGPVmG967lfjgbLBOYtbeD0sjLW2w';
+const LSS = 'meus-estudos-sessao';
+let tokenNovaSenha = '', recado = '', rodada = null;
+function sessao() { try { return window.claude?.use ? null : JSON.parse(localStorage.getItem(LSS) || 'null'); } catch { return null; } }
+function guardarSessao(j) {
+  if (!j) return localStorage.removeItem(LSS);
+  localStorage.setItem(LSS, JSON.stringify({ at: j.access_token, rt: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, uid: j.user.id, email: j.user.email }));
+}
+const falha = (code, status) => Object.assign(new Error(code), { code, status });
+async function api(rota, { metodo = 'POST', corpo, token, cab } = {}) {
+  let r;
+  try {
+    r = await fetch(SUPA + rota, { method: metodo, signal: AbortSignal.timeout(15000), headers: { apikey: SUPA_KEY, 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...cab }, body: corpo ? JSON.stringify(corpo) : undefined });
+  } catch { throw falha('rede', 0); }
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw falha(j?.error_code || j?.code || 'http', r.status);
+  return j;
+}
+async function token() {
+  const renovar = async () => {
+    const s = sessao(); if (!s) throw falha('sessao', 401);
+    if (s.exp - 60000 > Date.now()) return s.at;
+    try {
+      const j = await api('/auth/v1/token?grant_type=refresh_token', { corpo: { refresh_token: s.rt } });
+      if (sessao()?.uid !== s.uid) throw falha('mudou', 0);
+      guardarSessao(j); return j.access_token;
+    } catch (x) { if (x.status >= 400 && x.status < 500 && x.status !== 429) { guardarSessao(null); throw falha('sessao', 401); } throw x; }
+  };
+  return navigator.locks ? navigator.locks.request('meus-estudos-token', renovar) : renovar();   // duas abas não renovam ao mesmo tempo
+}
+// Compara sem depender da ordem das chaves, que o banco não preserva.
+const igual = (a, b) => { const o = x => x && typeof x === 'object' ? (Array.isArray(x) ? x.map(o) : Object.fromEntries(Object.keys(x).sort().map(k => [k, o(x[k])]))) : x; return JSON.stringify(o(a)) === JSON.stringify(o(b)); };
+function receber(l) {
+  let mudou = false;
+  for (const { col, id, v, ts } of l) {
+    if (!COLS.includes(col) || !/^[\w-]+$/.test(id)) continue;
+    const k = col + '/' + id; maxTs = Math.max(maxTs, ts);
+    if (k in pend && Math.floor(pend[k]) >= ts) continue;      // a alteração daqui é mais nova
+    delete pend[k];
+    if (v === null ? S[col][id] === undefined || S[col][id] === null : igual(v, S[col][id])) continue;
+    if (v === null) delete S[col][id]; else S[col][id] = v;
+    mudou = true;
+  }
+  return mudou;
+}
+function sincronizar() { return rodada ||= rodar().finally(() => { rodada = null; }); }
+async function rodar() {
+  const uid = sessao()?.uid; let mudou = false;
+  if (!uid || uid !== dono) return;
+  const mesma = () => { if (sessao()?.uid !== uid || dono !== uid) throw falha('mudou', 0); };
+  try {
+    const desde = cursor ? '&up=gte.' + encodeURIComponent(new Date(Date.parse(cursor) - 10000).toISOString()) : '';
+    for (let i = 0, n = 500; n === 500; i += n) {
+      const t = await token(), l = await api(`/rest/v1/estudos_docs?select=col,id,v,ts,up&order=up,col,id&limit=500&offset=${i}${desde}`, { metodo: 'GET', token: t });
+      mesma(); mudou = receber(l) || mudou; n = l.length;
+      if (n) cursor = l.at(-1).up;
+    }
+    for (let ks; (ks = Object.keys(pend).slice(0, 200)).length;) {
+      const marcas = ks.map(k => pend[k]);
+      const corpo = ks.map((k, i) => { const [col, id] = k.split('/'); return { user_id: uid, col, id, v: S[col]?.[id] ?? null, ts: Math.floor(marcas[i]) }; });
+      const t = await token(); mesma();
+      await api('/rest/v1/estudos_docs?on_conflict=user_id,col,id', { corpo, token: t, cab: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
+      mesma(); ks.forEach((k, i) => { if (pend[k] === marcas[i]) delete pend[k]; });
+    }
+    sinc = 'ok';
+  } catch (x) {
+    if (x.code === 'mudou') return;
+    console.warn('sincronização', x.code);
+    sinc = x.code === 'sessao' || x.status === 401 ? 'entrar' : x.code === 'PGRST205' || x.code === '42P01' ? 'tabela' : 'erro';
+  }
+  guardarLocal(); aoSincronizar(false); if (mudou) aoSincronizar(true);
+}
+async function ligarConta() {
+  const h = new URLSearchParams(location.hash.slice(1));      // volta dos links enviados por e-mail
+  if (h.has('access_token') || h.has('error_code')) {
+    if (h.get('type') === 'recovery') tokenNovaSenha = h.get('access_token');
+    else recado = h.has('error_code') ? 'Esse link venceu ou já foi usado. Peça outro.' : 'E-mail confirmado. Agora é só entrar.';
+    history.replaceState(null, '', location.pathname + location.search + '#hoje');
+  }
+  setInterval(() => { if (!document.hidden && sessao()) sincronizar(); }, 30000);
+  addEventListener('online', () => sincronizar());
+  if (!sessao()) { sinc = dono ? 'entrar' : 'local'; aoSincronizar(false); return; }
+  sinc = 'ligando'; aoSincronizar(false);
+  await sincronizar();
+}
+async function entrar(email, senha) {
+  const j = await api('/auth/v1/token?grant_type=password', { corpo: { email, password: senha } });
+  if (dono && dono !== j.user.id) throw falha('outra_conta', 0);
+  if (!dono) { dono = j.user.id; cursor = ''; for (const c of COLS) for (const id in S[c]) pend[c + '/' + id] ??= 1; }   // junta o que já havia neste aparelho
+  guardarSessao(j); guardarLocal(); sinc = 'ligando'; aoSincronizar(false);
+}
+const VOLTA = () => '?redirect_to=' + encodeURIComponent(location.origin + location.pathname);
+const criarConta = (email, senha) => api('/auth/v1/signup' + VOLTA(), { corpo: { email, password: senha } });
+const pedirSenha = email => api('/auth/v1/recover' + VOLTA(), { corpo: { email } });
+async function trocarSenha(senha) { await api('/auth/v1/user', { metodo: 'PUT', corpo: { password: senha }, token: tokenNovaSenha }); tokenNovaSenha = ''; }
+// Sair tira os dados deste aparelho; eles continuam na conta.
+function sair() {
+  const s = sessao(); if (s) api('/auth/v1/logout?scope=local', { token: s.at }).catch(() => {});
+  guardarSessao(null); clearTimeout(tEnvio);
+  for (const c of COLS) S[c] = {}; pend = {}; dono = cursor = ''; maxTs = 0; sinc = 'local'; guardarLocal();
 }

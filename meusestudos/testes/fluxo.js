@@ -1,5 +1,6 @@
 // Teste de fluxo: cole no console com a página aberta localmente. Usa e depois restaura os dados locais.
 window.testar = async () => {
+  if (sessao()) return ['FALHA saia da conta antes: o teste mexe nos dados'];
   const bk = localStorage.getItem(LS), R = [], ok = (n, c) => R.push((c ? 'ok   ' : 'FALHA ') + n), w = ms => new Promise(r => setTimeout(r, ms));
   for (const c of COLS) S[c] = {}; pend = {}; ui.res = null;
   ok('68 assuntos', topicos().length === 68);
