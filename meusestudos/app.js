@@ -125,6 +125,7 @@ function perguntar(t, p, bt, fn) {
 const IC = {
   hoje: '<path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/>', cronograma: '<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 2v5M16 2v5"/>',
   apostila: '<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/>',
+  salas: '<circle cx="8.5" cy="8" r="3.6"/><path d="M2 20c0-4 2.7-6.5 6.5-6.5S15 16 15 20"/><path d="M15.500 4.800a3.600 3.600 0 0 1 0 6.400M17.500 14c2.800.8 4.500 3 4.500 6"/>',
   foco: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>', simulados: '<path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/>',
   chances: '<path d="M2 20c5 0 5-14 10-14s5 14 10 14z"/><path d="M17 3v17"/>',
   desempenho: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', ajustes: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
@@ -132,16 +133,17 @@ const IC = {
   sair: '<path d="M10 4H4v16h6"/><path class="seta" d="M9 12h11M16 8l4 4-4 4"/>', zerar: '<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 3v5h5"/>', nuvem: '<path d="M7 19a5 5 0 1 1 .6-9.9A6 6 0 0 1 19 11a4 4 0 0 1-1 8z"/>', copia: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'
 };
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
-const VIS = { hoje: 'Hoje', cronograma: 'Cronograma', apostila: 'Apostila', foco: 'Foco', simulados: 'Simulados', chances: 'Chances', desempenho: 'Desempenho', mais: 'Mais' };
+const VIS = { hoje: 'Hoje', cronograma: 'Cronograma', apostila: 'Apostila', foco: 'Foco', simulados: 'Simulados', salas: 'Salas', chances: 'Chances', desempenho: 'Desempenho', mais: 'Mais' };
 const ui = { modo: 'lista', busca: '', mat: '', sit: '', mes: null, res: null, resFiltro: 'erradas', iaMsg: '', dispo: '', amat: null, abusca: '', chNota: '', chTeste: null, porta: ['entrar', '', ''] };
 const SINC = { local: 'Salvo só neste aparelho', ligando: 'Conectando…', ok: 'Sincronizado', erro: 'Sem conexão. Salvo aqui, envio depois.', entrar: 'Entre de novo para sincronizar', tabela: 'Falta criar a tabela no Supabase' };
 const NUVEM = !window.claude?.use;   // no claude.ai a sincronização é da própria página, sem login
 function nav() {
-  $('#itens').innerHTML = Object.entries(VIS).map(([k, v]) => `<a href="#${k}" class="n-${k} ${k === 'mais' && ['foco', 'chances', 'desempenho'].includes(vista) ? 'par' : ''}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${v}</span></a>`).join('') +
+  $('#itens').innerHTML = Object.entries(VIS).filter(([k]) => k !== 'salas' || NUVEM).map(([k, v]) => `<a href="#${k}" class="n-${k} ${k === 'mais' && ['foco', 'salas', 'chances', 'desempenho'].includes(vista) ? 'par' : ''}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${v}</span></a>`).join('') +
     `<button class="fim" data-a="tema">${ic('tema')}Aparência</button><button data-a="ajustes">${ic('ajustes')}Ajustes</button>${sessao() ? `<button class="vai" data-a="sair">${ic('sair')}Sair</button>` : ''}${NUVEM ? `<button class="sinc" data-a="conta">${SINC[sinc]}</button>` : `<div class="sinc">${SINC[sinc]}</div>`}`;
 }
 function rota() {
   const h = location.hash.slice(1), nova = VIS[h] ? h : 'hoje';
+  if (conviteDe(h)) return entrarPorConvite(conviteDe(h));
   if (nova !== vista) { ui.res = null; scrollTo(0, 0); }
   vista = nova; desenhar();
 }
@@ -158,11 +160,13 @@ function desenhar() {
   const f = document.activeElement, chave = f?.closest?.('#main') && (f.id ? '#' + f.id : f.dataset.a && `[data-a="${f.dataset.a}"]` + (f.dataset.v ? `[data-v="${CSS.escape(f.dataset.v)}"]` : ''));
   const sel = f?.id && f.type === 'search' ? f.selectionStart : null;
   const naProva = vista === 'simulados' && S.run.exam && !ui.res;
-  document.body.classList.toggle('emprova', !!naProva);
-  $('#main').innerHTML = { hoje: vHoje, cronograma: vCronograma, apostila: vApostila, foco: vFoco, simulados: vSimulados, chances: vChances, desempenho: vDesempenho, mais: vMais }[vista]();
+  document.body.classList.toggle('emprova', !!naProva); document.body.classList.toggle('emsala', vista === 'salas' && !!Sala);
+  if (vista === 'salas' && salaNaTela()) return pintarSala();
+  $('#main').innerHTML = { hoje: vHoje, cronograma: vCronograma, apostila: vApostila, foco: vFoco, simulados: vSimulados, salas: vSalas, chances: vChances, desempenho: vDesempenho, mais: vMais }[vista]();
   if (chave) { const n = $('#main ' + chave); n?.focus({ preventScroll: true }); if (sel !== null && n) n.setSelectionRange(sel, sel); }
   if (vista === 'hoje') cipo();
   if (vista === 'chances') chSaida();
+  if (vista === 'salas') pintarSala();
   pulso(); barraCor();
 }
 let tSinc;
@@ -202,7 +206,7 @@ function vHoje() {
 <p>${feitos} de ${ts.length} assuntos concluídos.${fim ? ` O cronograma vai até ${longa(fim)}.` : ''}${c.prova && fp >= 0 ? ` ${fp ? (fp === 1 ? 'Falta 1 dia' : `Faltam ${fp} dias`) + ' para a prova.' : 'A prova é hoje.'}` : ''}</p></div><svg id="rio" role="img" aria-label="Progresso: ${pct(feitos, ts.length)}% do cronograma"></svg><p class="leg">Cada fruta é um assunto. Ela se abre quando você conclui.</p></header>
 <div class="pg"><div class="duas"><div class="col">
 ${atr.length ? `<div class="alerta"><span><strong>${n1(atr.length, 'assunto ficou', 'assuntos ficaram')} para trás.</strong> Dá para reorganizar as datas sem refazer tudo.</span><button class="b" data-a="replanejar">Reorganizar</button></div>` : ''}
-<section class="sec"><h2>${doDia.length ? 'Estudo de hoje' : prox.length ? 'Hoje está livre. O próximo estudo é este' : 'Cronograma concluído'}</h2>${cartoes || '<p>Aproveite para revisar com os simulados e o caderno de erros.</p>'}</section>
+<section class="sec" id="estudo"><div class="topo"><h2>${guiado() ? 'Seu plano de hoje' : doDia.length ? 'Estudo de hoje' : prox.length ? 'Hoje está livre. O próximo estudo é este' : 'Cronograma concluído'}</h2>${chaveModo()}</div>${guiado() ? vGuia() : cartoes || '<p>Aproveite para revisar com os simulados e o caderno de erros.</p>'}</section>
 <section class="sec"><div class="topo"><h2>A seguir</h2><a class="b t" href="#cronograma">Ver cronograma</a></div><div>${prox.slice(doDia.length ? 0 : 1, doDia.length ? 5 : 6).map(t => linha(t)).join('') || '<p class="mut">Nada marcado para os próximos dias.</p>'}</div></section></div>
 <div class="col"><section class="sec"><h2>${hm(tot)} nesta semana</h2><div class="dias">${dias.map(([d, m]) => `<div class="${d === h ? 'hj' : ''}" title="${hm(m)}"><span>${m ? hm(m).replace(' min', 'm') : ''}</span><i style="height:${Math.round(m / mx * 78)}px"></i>${DS[dt(d).getDay()]}</div>`).join('')}</div>
 <div class="med"><div><span>Meta de ${c.meta}h</span><strong>${pct(tot, c.meta * 60)}%</strong></div><div class="bar"><i style="width:${Math.min(100, pct(tot, c.meta * 60))}%"></i></div></div></section>
@@ -293,20 +297,21 @@ function capa(k, m) {
   const dentro = `<span class="ca">${p ? `<img src="apostilas/capas/${k}.webp" alt="" loading="lazy" decoding="async">${SELO}${l ? `<span class="li"><i style="width:${Math.max(3, pct(l.p, l.n))}%"></i></span>` : ''}` : `<span class="arte"><svg viewBox="0 0 24 24" aria-hidden="true">${TIPO[tp]}</svg><b>${silabas(e(t))}</b></span>`}</span>${p ? `<span class="tt">${e(t)}</span>` : ''}<span class="mut">${l ? `Página ${l.p} de ${l.n}` : p ? n1(p[0], 'página', 'páginas') + (aqui ? '' : ', abre no site') : e(de)}</span>`;
   return aqui ? `<button class="cp m-${m}" data-a="ler" data-v="${k}">${dentro}</button>` : `<a class="cp m-${m}" href="${e(u)}" target="_blank" rel="noopener noreferrer">${dentro}<span class="so"> (abre em outra aba)</span></a>`;
 }
-const estante = (ks, m) => `<div class="prat">${[...ks].sort((a, b) => !!PDFS[b] - !!PDFS[a]).map(k => capa(k, m)).join('')}</div>`;
+const estante = (ks, m, antes = '') => `<div class="prat">${antes}${[...ks].sort((a, b) => !!PDFS[b] - !!PDFS[a]).map(k => capa(k, m)).join('')}</div>`;
 function vApostila() {
   const h = hoje(), ts = topicos(), b = simples(ui.abusca.trim());
   ui.amat ??= (ts.find(t => t.d >= h && !t.st) || ts[0])?.m || '';
   const acha = ks => ks.some(k => simples(MATERIAIS[k][0] + ' ' + MATERIAIS[k][1]).includes(b));
+  const meus = minhas(), achaMeu = x => simples(x.t).includes(b);
   const secoes = Object.keys(MAT).filter(m => !ui.amat || m === ui.amat).map(m => {
-    const l = ts.filter(t => t.m === m).map(t => [t, codigos(AP_ASSUNTO[t.id])]).filter(([t, ks]) => !b || simples(t.a).includes(b) || acha(ks));
-    const g = codigos(AP_MAT[m]).filter(k => !b || acha([k]));
-    return !l.length && !g.length ? '' : `<section class="sec m-${m}">${g.length ? `<div class="geral"><h2>${NOME(m)}</h2><p>Para a matéria inteira</p>${estante(g, m)}</div>` : `<h2>${NOME(m)}</h2>`}<div>${l.map(([t, ks]) => `<article class="assunto" id="ap-${e(t.id)}" tabindex="-1"><div><h3>${e(t.a)}</h3><p class="mut peq">${t.st ? 'Concluído em ' + curta(t.st) : t.d === h ? 'Estudo de hoje' : 'Marcado para ' + curta(t.d)}</p></div>${ks.length ? estante(ks, m) : '<p class="mut">Sem material próprio. Use os da matéria inteira.</p>'}<div class="lb"><button class="b" data-a="estudar" data-v="${e(t.id)}">Estudar com cronômetro</button><button class="b t" data-a="abrir" data-v="${e(t.id)}">Anotações</button></div></article>`).join('')}</div></section>`;
+    const l = ts.filter(t => t.m === m).map(t => [t, codigos(AP_ASSUNTO[t.id]), meus.filter(x => x.tid === t.id)]).filter(([t, ks, mx]) => !b || simples(t.a).includes(b) || acha(ks) || mx.some(achaMeu));
+    const g = codigos(AP_MAT[m]).filter(k => !b || acha([k])), mg = meus.filter(x => x.m === m && !topico(x.tid) && (!b || achaMeu(x)));
+    return !l.length && !g.length && !mg.length ? '' : `<section class="sec m-${m}">${g.length || mg.length ? `<div class="geral"><h2>${NOME(m)}</h2><p>Para a matéria inteira</p>${estante(g, m, mg.map(capaMinha).join(''))}</div>` : `<h2>${NOME(m)}</h2>`}<div>${l.map(([t, ks, mx]) => `<article class="assunto" id="ap-${e(t.id)}" tabindex="-1"><div><h3>${e(t.a)}</h3><p class="mut peq">${t.st ? 'Concluído em ' + curta(t.st) : t.d === h ? 'Estudo de hoje' : 'Marcado para ' + curta(t.d)}</p></div>${ks.length || mx.length ? estante(ks, m, mx.map(capaMinha).join('')) : '<p class="mut">Sem material próprio. Use os da matéria inteira.</p>'}<div class="lb"><button class="b" data-a="estudar" data-v="${e(t.id)}">Estudar com cronômetro</button><button class="b t" data-a="abrir" data-v="${e(t.id)}">Anotações</button></div></article>`).join('')}</div></section>`;
   }).join('');
-  const meio = b ? [] : Object.entries(lidos()).filter(([k]) => PDFS[k] && MATERIAIS[k]).sort((x, y) => y[1].ts - x[1].ts).slice(0, 8).map(x => x[0]);
-  return `<div class="pg"><h1>Apostila</h1><div class="sec"><input type="search" id="abusca" data-c="abusca" value="${e(ui.abusca)}" placeholder="Buscar assunto, livro ou lei" aria-label="Buscar na apostila">
+  const meio = b ? [] : Object.entries(lidos()).filter(([k]) => !k.startsWith('sala:') && ficha(k)).sort((x, y) => y[1].ts - x[1].ts).slice(0, 8).map(x => x[0]);
+  return `<div class="pg"><div class="topo"><h1>Apostila</h1>${podeAnexar() ? '<button class="b p" data-a="anexar">Anexar apostila</button>' : ''}</div><div class="sec"><input type="search" id="abusca" data-c="abusca" value="${e(ui.abusca)}" placeholder="Buscar assunto, livro ou lei" aria-label="Buscar na apostila">
 <div class="chips" role="group" aria-label="Matéria">${[['', 'Todas'], ...Object.entries(MAT)].map(([k, n]) => `<button class="${k ? 'm-' + k : ''}" data-a="amat" data-v="${k}" aria-pressed="${ui.amat === k}">${n}</button>`).join('')}</div></div>
-${meio.length ? `<section class="sec"><h2>Continuar lendo</h2>${estante(meio, 'sim')}</section>` : ''}
+${meio.length ? `<section class="sec"><h2>Continuar lendo</h2><div class="prat">${meio.map(k => k.startsWith('meu:') ? capaMinha({ ...S.pdfs[k.slice(4)], id: k.slice(4) }) : capa(k, 'sim')).join('')}</div></section>` : ''}
 ${secoes || '<p>Nenhum material com essa busca. Tente outra palavra ou escolha “Todas”.</p>'}</div>`;
 }
 
@@ -404,7 +409,7 @@ function vResultado(id) {
   const p = S.exams[id]; if (!p) { ui.res = null; return vSimulados(); }
   const qs = p.qs.map(questao).filter(Boolean), ok = p.qs.filter(i => p.r[i] === 0).length, br = p.qs.filter(i => !(i in p.r)).length;
   const lista = qs.filter(q => ui.resFiltro === 'todas' || p.r[q.id] !== 0), ne = p.edital && notaEdital(p);
-  return `<div class="pg"><div class="topo"><h1>${e(p.tit)}</h1><button class="b" data-a="lista">Voltar aos simulados</button></div><div class="res"><div><div class="nota">${pct(ok, p.qs.length)}%</div><p>${ok} de ${p.qs.length} certas${br ? `, ${br} em branco` : ''}. Tempo: ${hm(Math.max(1, p.used / 60))}, cerca de ${Math.round(p.used / p.qs.length)} segundos por questão.</p>${ne ? `<p><strong>${n1(ne.feitos, 'ponto', 'pontos')} de ${ne.total}. ${ne.passou ? 'Atingiu o mínimo do edital.' : 'Ainda não atingiu o mínimo do edital.'}</strong></p><p class="mut peq">O mínimo é ${String(ne.min).replace('.', ',')} pontos, sem zerar nenhum bloco.${ne.zerou.length ? ` Você zerou ${ne.zerou.join(' e ')}.` : ''} Conhecimentos Específicos tem peso 2.</p><div><button class="b p" data-a="verchances" data-v="${e(id)}">Ver minhas chances com esta nota</button></div>` : ''}</div>
+  return `<div class="pg"><div class="topo"><h1>${e(p.tit)}</h1><button class="b" data-a="lista">Voltar aos simulados</button></div><div class="res"><div><div class="nota">${pct(ok, p.qs.length)}%</div><p>${ok} de ${p.qs.length} certas${br ? `, ${br} em branco` : ''}. Tempo: ${hm(Math.max(1, p.used / 60))}, cerca de ${Math.round(p.used / p.qs.length)} segundos por questão.</p>${ne ? `<p><strong>${n1(ne.feitos, 'ponto', 'pontos')} de ${ne.total}. ${ne.passou ? 'Atingiu o mínimo do edital.' : 'Ainda não atingiu o mínimo do edital.'}</strong></p><p class="mut peq">O mínimo é ${String(ne.min).replace('.', ',')} pontos, sem zerar nenhum bloco.${ne.zerou.length ? ` Você zerou ${ne.zerou.join(' e ')}.` : ''} Conhecimentos Específicos tem peso 2.</p><div><button class="b p" data-a="verchances" data-v="${e(id)}">Ver minhas chances com esta nota</button> <button class="b" data-a="usarguia">Montar meu estudo guiado</button></div>` : ''}</div>
 <div class="sec">${Object.keys(MAT).map(m => { const a = qs.filter(q => q.m === m), c = a.filter(q => p.r[q.id] === 0).length; return a.length ? `<div class="med m-${m}"><div><span>${NOME(m)}</span><strong class="num">${c} de ${a.length}</strong></div><div class="bar"><i style="width:${pct(c, a.length)}%"></i></div></div>` : ''; }).join('')}</div></div>
 <section><div class="topo"><h2>Correção</h2><div class="seg">${[['erradas', 'Para corrigir'], ['todas', 'Todas']].map(([k, n]) => `<button data-a="rfil" data-v="${k}" aria-pressed="${ui.resFiltro === k}">${n}</button>`).join('')}</div></div>
 ${lista.map(q => `<article class="quest"><div class="lb" style="justify-content:space-between"><h3>Questão ${p.qs.indexOf(q.id) + 1}${q.id in p.r ? '' : ' (em branco)'}</h3>${mat(q.m)}</div>${blocoQ(q, p.r[q.id], true)}${coment(q)}</article>`).join('') || '<p style="padding:1.5rem 0">Você acertou todas. Abra “Todas” para ler os comentários.</p>'}</section></div>`;
@@ -505,14 +510,14 @@ function escolher(campo, v, acao) { setCfg({ [campo]: v }); desenhar(); document
 function dZerar() {
   const ts = topicos(), notas = ts.filter(t => (t.nota || '').trim()).length, feitos = ts.filter(t => t.st).length, min = soma(registros(), l => l.min), np = provas().length, ia = Object.keys(S.ia).length, nl = Object.keys(lidos()).length;
   const l = [['Assuntos concluídos', feitos], ['Tempo de estudo', min ? hm(min) : 0], ['Simulados e correções', np], ['Questões no caderno de erros', caderno().length], ['Assuntos com anotações', notas], ['PDFs em leitura', nl], ['Questões criadas', ia]].filter(x => x[1]);
-  abrir(`<div class="f"><h2 id="dlg-t">Zerar meus estudos?</h2><p><strong>Você vai perder tudo o que estudou até agora</strong>${sessao() ? ', em todos os aparelhos desta conta' : ''}.</p>${l.length ? `<ul class="perde">${l.map(([n, v]) => `<li><span>${n}</span><strong>${v}</strong></li>`).join('')}</ul>` : '<p class="mut">Ainda não há progresso registrado.</p>'}<p class="mut">O cronograma volta às datas originais, e os assuntos que você criou somem. Aparência, data da prova e formato do simulado continuam.</p>
+  abrir(`<div class="f"><h2 id="dlg-t">Zerar meus estudos?</h2><p><strong>Você vai perder tudo o que estudou até agora</strong>${sessao() ? ', em todos os aparelhos desta conta' : ''}.</p>${l.length ? `<ul class="perde">${l.map(([n, v]) => `<li><span>${n}</span><strong>${v}</strong></li>`).join('')}</ul>` : '<p class="mut">Ainda não há progresso registrado.</p>'}<p class="mut">O cronograma volta às datas originais, e os assuntos que você criou somem. Aparência, data da prova, formato do simulado${minhas().length ? ', suas apostilas anexadas' : ''} e salas de estudo continuam.</p>
 <div class="lb"><button class="b p" data-a="fechar">Manter meus estudos</button><button class="b" data-a="exportar">Salvar uma cópia</button><button class="b perigo" data-a="zerarja">Apagar e recomeçar</button></div></div>`);
 }
 // ───────── Mais (só no celular) ─────────
 function vMais() {
   const it = (a, v, k, cor, t, sub = '', no = '') => `<${a === 'href' ? `a href="#${v}"` : `button data-a="${a}"`} class="item ${no}"><span class="q" style="--q:${cor}">${ic(k)}</span><span>${t}${sub ? `<span class="mut peq" style="display:block">${sub}</span>` : ''}</span></${a === 'href' ? 'a' : 'button'}>`, s = sessao();
   return `<div class="pg"><h1>Mais</h1>${s ? `<div class="cartaom eu" data-marca>${marcaSvg()}<div><strong>${e(s.email)}</strong><span class="mut peq sinc2">${SINC[sinc]}</span></div></div>` : ''}
-<div class="cartaom">${it('href', 'foco', 'foco', '#c2410c', 'Foco', 'Cronômetro e tempo estudado')}${it('href', 'chances', 'chances', '#4432d3', 'Chances', 'Sua nota contra o corte')}${it('href', 'desempenho', 'desempenho', '#0f7a4c', 'Desempenho', 'Horas e acertos')}</div>
+<div class="cartaom">${NUVEM ? it('href', 'salas', 'salas', '#b81d72', 'Salas de estudo', 'Conversa, materiais e vídeo com amigos') : ''}${it('href', 'foco', 'foco', '#c2410c', 'Foco', 'Cronômetro e tempo estudado')}${it('href', 'chances', 'chances', '#4432d3', 'Chances', 'Sua nota contra o corte')}${it('href', 'desempenho', 'desempenho', '#0f7a4c', 'Desempenho', 'Horas e acertos')}</div>
 <div class="cartaom">${it('tema', '', 'tema', '#6d28d9', 'Aparência', TEMAS[cfg().tema]?.[0] || '')}${it('ajustes', '', 'ajustes', '#52525b', 'Ajustes', 'Prova, metas e cópia de segurança')}${NUVEM ? it('conta', '', 'nuvem', '#1f62c9', 'Conta', 'Sincronizar agora') : ''}</div>
 <div class="cartaom">${s ? it('sair', '', 'sair', '#1c1447', 'Sair') : ''}${it('zerar', '', 'zerar', '#b91d4b', 'Zerar meus estudos', '', 'no')}</div></div>`;
 }
@@ -543,7 +548,7 @@ async function conta(f, modo, o) {
     if (modo === 'nova') { await trocarSenha(o.senha); return dConta('entrar', 'Senha trocada. Agora é só entrar.'); }
     await entrar(email, o.senha); fechar();
     await carregar(sincronizar(), 'Buscando seus dados');
-    tema(); desenhar(); aviso(sinc === 'ok' ? 'Tudo sincronizado.' : SINC[sinc]);
+    tema(); desenhar(); aviso(sinc === 'ok' ? 'Tudo sincronizado.' : SINC[sinc]); aoEntrar();
   } catch (x) { m.textContent = ERRO[x.code] || 'Não deu certo agora. Tente de novo em alguns minutos.'; m.hidden = false; }
   finally { bt.disabled = false; }
 }
@@ -559,7 +564,7 @@ async function importar(f) {
   try {
     const j = JSON.parse(await f.text()); if (j.app !== 'meus-estudos' || !j.dados) throw 0;
     perguntar('Restaurar esta cópia?', `Os itens da cópia de ${j.em ? longa(j.em) : 'data desconhecida'} substituem os que têm o mesmo registro aqui. O que só existe aqui é mantido.`, 'Restaurar', () => {
-      for (const c of COLS) if (c !== 'run') for (const [id, v] of Object.entries(j.dados[c] || {})) if (/^[\w-]+$/.test(id) && v && typeof v === 'object') salvar(c, id, v);
+      for (const c of COLS) if (c !== 'run' && c !== 'pdfs') for (const [id, v] of Object.entries(j.dados[c] || {})) if (/^[\w-]+$/.test(id) && v && typeof v === 'object') salvar(c, id, v);
       fechar(); tema(); desenhar(); aviso('Cópia restaurada.');
     });
   } catch { aviso('Esse arquivo não é uma cópia desta plataforma.'); }
@@ -577,7 +582,7 @@ const A = {
   },
   async sairja() {
     fechar(); if (sessao()) { $('#carga').classList.add('tchau'); await carregar(sincronizar(), 'Guardando seu progresso. Até logo!', 1900); $('#carga').classList.remove('tchau'); }
-    const n = Object.keys(pend).length, fn = () => { sair(); fechar(); ui.porta = ['entrar', '', '']; tema(); desenhar(); aviso('Você saiu. Este aparelho ficou sem dados.'); };
+    const n = Object.keys(pend).length, fn = () => { fecharSala(); salasL = null; sair(); fechar(); ui.porta = ['entrar', '', '']; tema(); desenhar(); aviso('Você saiu. Este aparelho ficou sem dados.'); };
     if (n) perguntar('Sair sem enviar tudo?', `${n1(n, 'alteração ainda não foi enviada e será perdida', 'alterações ainda não foram enviadas e serão perdidas')}. Se quiser guardar, volte e use Salvar cópia em Ajustes.`, 'Sair e perder', fn); else fn();
   },
   tema: dTema, poetema: v => escolher('tema', v, 'poetema'), poeletra: v => escolher('letra', v, 'poeletra'), zerar: dZerar,
@@ -621,6 +626,7 @@ const A = {
   foraia(id) { salvar('ia', id, { ...S.ia[id], fora: true }); aviso('A questão não aparecerá mais.', () => salvar('ia', id, { ...S.ia[id], fora: false })); }
 };
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b && !b.disabled) { ev.preventDefault(); if (b.dataset.a === 'zoom') { if (L?.dentro) zoom(L, L.z * (b.getAttribute('aria-label') === 'Aumentar' ? 1.25 : .8)); return; } A[b.dataset.a]?.(b.dataset.v); } });
+Object.assign(A, A_GUIA, A_MINHAS, A_SALAS, A_CHAMADA);
 const alvoTempo = v => v.startsWith('m:') ? { tid: '', m: v.slice(2) } : { tid: v, m: topico(v)?.m || 'pt' };
 document.addEventListener('submit', ev => {
   ev.preventDefault(); const f = ev.target, o = Object.fromEntries(new FormData(f)), v = f.dataset.v;
@@ -629,7 +635,8 @@ document.addEventListener('submit', ev => {
     foco() { const [a, b] = o.r.split('-').map(Number), x = alvoTempo(o.tid); iniciarFoco(x.tid, x.m, a, b); },
     tempo() { const x = alvoTempo(o.tid), min = Number(o.min); if (min > 0) salvar('logs', uid('l'), { dt: o.dt, min, ...x, ts: Date.now() }); if (o.ok && x.tid) mudarTopico(x.tid, { st: o.dt, rev: [] }); if (v === 'fim') salvar('run', 'timer', null); fechar(); desenhar(); aviso('Tempo salvo.'); },
     montar() { const l = todas().filter(q => !o.m || q.m === o.m); comecar(o.m ? NOME(o.m) : 'Simulado misto', agrupar(sortear(l, Number(o.n))), { treino: !!o.tr, lim: Number(o.min) * 60 }); },
-    criar() { criar(o.tid, Number(o.n), o.dif); },
+    criar() { criar(o.tid, Number(o.n), o.dif); }, anexar() { anexar(f, v, o); },
+    ...Object.fromEntries(Object.entries({ ...F_SALAS, ...F_CHAMADA }).map(([k, fn]) => [k, () => fn(f, o, v)])),
     conta() { conta(f, v, o); },
     ajustes() { setCfg({ prova: o.prova, meta: Number(o.meta), h: Number(o.h), tempo: Number(o.tempo), fmt: Object.fromEntries(Object.keys(MAT).map(m => [m, Number(o['f_' + m])])) }); fechar(); desenhar(); aviso('Ajustes salvos.'); }
   })[f.dataset.f]?.();
@@ -651,7 +658,7 @@ let diaAtual = hoje(); setInterval(() => { if (hoje() !== diaAtual) { diaAtual =
 tema(); const ligado = ligarBanco(); rota();
 {
   let primeira = true; try { primeira = !sessionStorage.getItem('me-abriu'); sessionStorage.setItem('me-abriu', 1); } catch { /* sem armazenamento */ }
-  const depois = () => { if (tokenNovaSenha) dConta('nova'); else if (recado) dConta('entrar', recado); };
+  const depois = () => { if (tokenNovaSenha) dConta('nova'); else if (recado) dConta('entrar', recado); else aoEntrar(); };
   if (primeira) carregar(Promise.all([ligado, document.fonts?.ready]), sessao() ? 'Buscando seus dados' : 'Abrindo').then(depois); else depois();
 }
 if (window.claude?.use) {

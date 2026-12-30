@@ -37,7 +37,7 @@ window.testar = async () => {
   mudarTopico('r4', { d: mais(hoje(), -3) }); mudarTopico('r5', { d: mais(hoje(), -2) });
   const l = plano('livres'), ds = l.map(a => a[1]); ok('dias livres distintos', l.length === 2 && new Set(ds).size === 2 && ds.every(k => k >= hoje() && !topicos().some(t => t.d === k)));
   const m = plano('empurrar'); ok('empurrar mantém todos', m.length === 68 && m.every((a, i) => !i || a[1] > m[i - 1][1]) && m[0][0] === 'r4'); A.aplicar('empurrar'); ok('sem atrasados', !topicos().some(t => t.d < hoje())); A.desfazer(); ok('desfez datas', topico('r4').d === mais(hoje(), -3));
-  for (const v of Object.keys(VIS)) { vista = v; ui.res = null; desenhar(); ok('tela ' + v, $('#main').textContent.length > 100); }
+  salasL = []; for (const v of Object.keys(VIS)) { vista = v; ui.res = null; desenhar(); ok('tela ' + v, $('#main').textContent.length > 100); }
   ok('todo assunto tem apostila', PLANO.every(p => materiais(AP_ASSUNTO[p.id]).length));
   ok('códigos de apostila existem', [...Object.values(AP_MAT), ...Object.values(AP_ASSUNTO)].join(' ').split(' ').every(k => MATERIAIS[k]));
   delete S.cfg.leitura; A.apostila('r50'); ok('abre apostila do assunto', vista === 'apostila' && document.activeElement.id === 'ap-r50' && !!$('#ap-r50 a[href*="crase"]'));
@@ -49,6 +49,14 @@ window.testar = async () => {
   { const toque = (d, x, y, alvo = d) => { for (const n of ['pointerdown', 'click']) alvo.dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, clientX: x, clientY: y })); };
     dTopico('r8'); const r = $('#dlg').getBoundingClientRect(); toque($('#dlg'), r.left + 5, r.top + 5); ok('toque dentro não fecha', $('#dlg').open); toque($('#dlg'), 2, 2); ok('toque fora fecha', !$('#dlg').open);
     dTopico('r8'); $('#tn').value = 'rascunho'; toque($('#dlg'), 2, 2); ok('texto não salvo pode ser recuperado', !$('#dlg').open && $('#aviso').textContent.includes('Reabrir')); A.desfazer(); ok('reabre com o texto', $('#dlg').open && $('#tn').value === 'rascunho'); fechar(); }
+  { const ex = S.exams, lg = S.logs, g0 = S.cfg.guia, m0 = S.cfg.main; S.exams = {}; S.logs = {}; const g1 = montarGuia(), ms = g1.l.filter(p => p.id).map(p => topico(p.id).m); ok('guiado sem prova já monta plano', g1.l.length >= 2 && ms[0] !== ms[1]);
+    const qs = agrupar(todas()).map(q => q.id); S.exams = { t1: { ts: Date.now(), dt: hoje(), tit: 'x', qs, r: Object.fromEntries(qs.map(i => [i, questao(i).m === 'inf' ? 1 : 0])), used: 9, lim: 9, edital: true } };
+    ok('guiado aponta a matéria em que errou', topico(montarGuia().l.find(p => p.id).id).m === 'inf'); ok('guiado inclui os erros', montarGuia().l.some(p => p.k === 'erros'));
+    setCfg({ modo: 'guia' }); vista = 'hoje'; desenhar(); ok('plano guiado na tela', !!$('.passog')); A.modoestudo(''); ok('volta ao próprio cronograma', !$('.passog') && !!$('#estudo'));
+    S.exams = ex; S.logs = lg; S.cfg.main = m0; S.cfg.guia = g0; for (const k of ['main', 'guia']) if (!S.cfg[k]) delete S.cfg[k]; }
+  ok('dica de entrada', (dDica(), /É só uma dica/.test($('#dlg').textContent) && /Chances/.test($('#dlg').textContent))); fechar();
+  ok('link seguro', !endereco('javascript:alert(1)') && !endereco('data:text/html,x') && !!endereco('https://a.b')); ok('conversa escapada', !comLinks('<img src=x onerror=1> https://a.b/"><script>').includes('<img') && !/<script/.test(comLinks('https://a.b/"><script>')) && !/href="[^"]*"[^ ]*>[^<]*<script/.test(comLinks('https://a.b/"><script>')));
+  ok('convite', conviteDe('sala=abcdef1234') === 'ABCDEF1234' && !conviteDe('sala=<b>') && !conviteDe('hoje')); ok('miniatura segura', !imgSegura('javascript:1') && !imgSegura('data:image/svg+xml,x'));
   A.excluir('r9'); ok('excluir', topicos().length === 67);
   S.topics.zz = { a: '<img src=x onerror=1>', d: hoje(), m: 'pt', h: 1 }; vista = 'hoje'; desenhar(); ok('texto escapado', !$('#main img'));
   livre = false;

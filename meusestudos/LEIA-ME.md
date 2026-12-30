@@ -5,7 +5,7 @@ Plataforma de estudos para o concurso SEDUC/AM, Assistente Técnico. Sem instala
 - `index.html`, `estilo.css`: página e visual
 - `app.js`: telas, cronômetro, simulados e revisões
 - `dados.js`: gravação no aparelho, login e sincronização (Supabase no site, banco da página no claude.ai)
-- `supabase.sql`: tabela e regras de acesso, para rodar uma vez no SQL Editor do Supabase
+- `supabase.sql`: tabelas, arquivos e regras de acesso. Rode inteiro no SQL Editor do Supabase; pode rodar de novo a cada mudança, sem perder dados
 - `marca.js`, `logo.svg`: logo do guaraná e carregamento, que acompanham o ponteiro
 - `plano.js`: cronograma importado da planilha (o id é a linha da planilha)
 - `apostilas.js`: links das apostilas gratuitas por matéria e por assunto (só o endereço, sem copiar o conteúdo)
@@ -22,3 +22,9 @@ A tela de entrada organiza o acesso e protege os dados de cada conta no Supabase
 - `celular.css`: letra, medidas e janelas no padrão do iPhone. `leitor.js` e `lib/`: leitor de PDF (pdf.js, licença Apache 2.0).
 - `apostilas/pdf/`: cópias só de obras com licença aberta, reprodução permitida ou textos de lei; a licença de cada uma está em `PDFS`, no fim de `apostilas.js`. `apostilas/capas/`: miniaturas.
 - `testes/telas.js`: `await medir()` procura conteúdo cortado ou vazando em 13 tamanhos de tela.
+- `guia.js`: dica de entrada e estudo guiado. O plano do dia usa as provas (as recentes pesam mais), o peso de cada matéria no edital, o tempo estudado e as revisões. O cronograma não muda, e a pessoa escolhe o modo na tela Hoje.
+- `minhas.js`: apostilas próprias em PDF, guardadas por matéria no Storage do Supabase, só para a conta que enviou.
+- `salas.js`, `salas.css`: salas de estudo com conversa, materiais, anotações e áudios. Só participantes leem. Sair ou retirar alguém troca o canal da sala; retirar também troca o convite.
+- `chamada.js`: chamada de vídeo direta entre os aparelhos (WebRTC), até 6 pessoas, sem gravação. Usa só STUN: em redes que bloqueiam a ligação direta é preciso acrescentar um servidor TURN em `REDE`.
+
+Limites: PDF de até 50 MB, 200 MB por conta, 20 pessoas por sala. O plano gratuito do Supabase guarda 1 GB somando todo mundo.

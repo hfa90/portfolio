@@ -3,6 +3,12 @@ const PJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
 let pdfjs = null, L = null, tLido = 0;
 const TOQUE = matchMedia('(pointer:coarse)');
 const abreAqui = k => { const p = PDFS[k]; return !!p && (p[1] === 'aqui' || p[1] === 'la' || (p[1] === 'moldura' && !TOQUE.matches)); };
+// De onde vem cada livro: a estante do site, as apostilas da pessoa (meu:) ou uma sala (sala:).
+function ficha(k) {
+  if (k.startsWith('meu:')) { const x = S.pdfs[k.slice(4)]; return x && { t: x.t, de: 'Sua apostila de ' + NOME(x.m), modo: 'nuvem', cam: x.p }; }
+  if (k.startsWith('sala:')) { const x = Sala?.itens.get(k.slice(5)); return x?.dados.p && { t: x.texto, de: 'Enviado por ' + nomeDe(x.user_id), modo: 'nuvem', cam: x.dados.p }; }
+  const m = MATERIAIS[k], p = PDFS[k]; return m && p && { t: m[0], de: m[1], u: m[3], modo: p[1], lic: p[2] };
+}
 const lidos = () => S.cfg.leitura || {};
 function marcarLido(agora) {
   clearTimeout(tLido); if (!L?.n) return;
@@ -12,24 +18,24 @@ function marcarLido(agora) {
 const IB = { menos: '<path d="M5 12h14"/>', mais: '<path d="M5 12h14M12 5v14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>' };
 const ib = (a, k, r, cls = 'ib') => `<button type="button" class="${cls}" data-a="${a}" aria-label="${r}"><svg viewBox="0 0 24 24" aria-hidden="true">${IB[k]}</svg></button>`;
 async function ler(k) {
-  const m = MATERIAIS[k], p = PDFS[k], d = $('#leitor'); if (!m || !p) return;
-  if (!abreAqui(k)) return void open(m[3], '_blank', 'noopener');
+  const f = ficha(k), d = $('#leitor'); if (!f) return aviso('Este PDF não está mais disponível.');
+  if (f.modo !== 'nuvem' && !abreAqui(k)) return void open(f.u, '_blank', 'noopener');
   fecharLivro();
   const eu = L = { k, p: 1, n: 0, z: 1, doc: null };
-  d.innerHTML = `<header><div><h2 id="lt" tabindex="-1">${e(m[0])}</h2><p class="mut peq">${e(m[1])}${p[2] ? '. ' + e(p[2][0].toUpperCase() + p[2].slice(1)) : ''}. <a href="${e(m[3])}" target="_blank" rel="noopener noreferrer">Ver original</a></p></div>${ib('fecharlivro', 'x', 'Fechar', 'fx')}</header>` +
-    (p[1] === 'moldura' ? `<iframe src="${e(m[3])}" title="${e(m[0])}"></iframe>` : `<div class="folhas" tabindex="0" aria-label="Páginas"><div class="espera" role="status">${marcaSvg()}<p>Abrindo o livro…</p></div></div><footer hidden>${ib('zoom', 'menos', 'Diminuir')}${ib('zoom', 'mais', 'Aumentar')}<label>Página <input type="number" id="lp" min="1" inputmode="numeric"><span class="num" id="ln"></span></label></footer>`);
+  d.innerHTML = `<header><div><h2 id="lt" tabindex="-1">${e(f.t)}</h2><p class="mut peq">${e(f.de)}${f.lic ? '. ' + e(f.lic[0].toUpperCase() + f.lic.slice(1)) : ''}${f.u ? `. <a href="${e(f.u)}" target="_blank" rel="noopener noreferrer">Ver original</a>` : ''}</p></div>${ib('fecharlivro', 'x', 'Fechar', 'fx')}</header>` +
+    (f.modo === 'moldura' ? `<iframe src="${e(f.u)}" title="${e(f.t)}"></iframe>` : `<div class="folhas" tabindex="0" aria-label="Páginas"><div class="espera" role="status">${marcaSvg()}<p>Abrindo o livro…</p></div></div><footer hidden>${ib('zoom', 'menos', 'Diminuir')}${ib('zoom', 'mais', 'Aumentar')}<label>Página <input type="number" id="lp" min="1" inputmode="numeric"><span class="num" id="ln"></span></label></footer>`);
   if (!d.open) d.showModal(); $('#lt').focus();
-  if (p[1] === 'moldura') return;
+  if (f.modo === 'moldura') return;
   try {
-    pdfjs ||= await import('./lib/pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.min.mjs', location.href).href;
-    const tarefa = pdfjs.getDocument({ url: p[1] === 'aqui' ? `apostilas/pdf/${k}.pdf` : m[3], disableAutoFetch: true, disableStream: true, rangeChunkSize: 524288, isEvalSupported: false, cMapUrl: PJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PJS + 'standard_fonts/' });
+    await abrirPdfjs(); const url = f.modo === 'nuvem' ? await assinar(f.cam) : f.modo === 'aqui' ? `apostilas/pdf/${k}.pdf` : f.u; if (L !== eu) return;
+    const tarefa = pdfjs.getDocument({ url, disableAutoFetch: true, disableStream: true, rangeChunkSize: 524288, isEvalSupported: false, cMapUrl: PJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PJS + 'standard_fonts/' });
     eu.tarefa = tarefa; if (L !== eu) return tarefa.destroy();
     const doc = await tarefa.promise; if (L !== eu) return;
     const v = (await doc.getPage(1)).getViewport({ scale: 1 }); if (L !== eu) return;
     eu.doc = doc; eu.n = doc.numPages; montarLivro(eu, v.width / v.height);
   } catch (x) {
     if (L !== eu) return; console.warn('leitor', x?.name || x);
-    $('#leitor .folhas').innerHTML = `<div class="espera" role="alert"><p>Este PDF não abriu aqui. Confira a conexão ou use o site de quem publicou.</p><div class="lb"><button class="b p" data-a="ler" data-v="${k}">Tentar de novo</button><a class="b" href="${e(m[3])}" target="_blank" rel="noopener noreferrer">Abrir o original</a></div></div>`;
+    $('#leitor .folhas').innerHTML = `<div class="espera" role="alert"><p>Este PDF não abriu aqui. Confira a conexão${f.u ? ' ou use o site de quem publicou' : ' e tente de novo'}.</p><div class="lb"><button class="b p" data-a="ler" data-v="${e(k)}">Tentar de novo</button>${f.u ? `<a class="b" href="${e(f.u)}" target="_blank" rel="noopener noreferrer">Abrir o original</a>` : ''}</div></div>`;
   }
 }
 function montarLivro(l, prop) {

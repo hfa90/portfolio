@@ -1,5 +1,5 @@
 // Dados: tudo é salvo neste aparelho e também sincronizado: no claude.ai pelo banco da página, no site pelo Supabase, com login.
-const COLS = ['topics', 'logs', 'exams', 'ia', 'cfg', 'run'];
+const COLS = ['topics', 'logs', 'exams', 'ia', 'cfg', 'run', 'pdfs'];
 const LS = 'meus-estudos-1';
 const S = Object.fromEntries(COLS.map(c => [c, {}]));   // S.topics.r8 = {...}
 let pend = {};            // "colecao/id" que ainda não chegaram ao banco
@@ -168,10 +168,11 @@ function sair() {
   guardarSessao(null); clearTimeout(tEnvio);
   for (const c of COLS) S[c] = {}; pend = {}; dono = cursor = ''; maxTs = 0; sinc = 'local'; guardarLocal();
 }
-// Recomeçar: apaga o progresso (aqui e na conta) e devolve uma função que desfaz. Os ajustes ficam.
+// Recomeçar: apaga o progresso (aqui e na conta) e devolve uma função que desfaz. Os ajustes, o nome nas salas e as apostilas anexadas ficam.
+const fica = (c, id) => c === 'pdfs' || (c === 'cfg' && (id === 'main' || id === 'nome'));
 function zerar() {
   const antes = JSON.parse(JSON.stringify(S)), t = Math.max(Date.now(), maxTs + 1);
-  for (const c of COLS) for (const id of Object.keys(S[c])) if (c + id !== 'cfgmain') { delete S[c][id]; pend[c + '/' + id] = t + Math.random(); }
+  for (const c of COLS) for (const id of Object.keys(S[c])) if (!fica(c, id)) { delete S[c][id]; pend[c + '/' + id] = t + Math.random(); }
   guardarLocal(); agendarEnvio(500);
-  return () => { for (const c of COLS) for (const [id, v] of Object.entries(antes[c])) if (c + id !== 'cfgmain') salvar(c, id, v); };
+  return () => { for (const c of COLS) for (const [id, v] of Object.entries(antes[c])) if (!fica(c, id)) salvar(c, id, v); };
 }
