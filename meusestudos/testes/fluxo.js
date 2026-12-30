@@ -1,0 +1,39 @@
+// Teste de fluxo: cole no console com a página aberta localmente. Usa e depois restaura os dados locais.
+window.testar = async () => {
+  const bk = localStorage.getItem(LS), R = [], ok = (n, c) => R.push((c ? 'ok   ' : 'FALHA ') + n), w = ms => new Promise(r => setTimeout(r, ms));
+  for (const c of COLS) S[c] = {}; pend = {}; ui.res = null;
+  ok('68 assuntos', topicos().length === 68);
+  ok('ordem é permutação', todas().every(q => [...ordem(q)].sort().join() === '0,1,2,3,4'));
+  const d = [0, 0, 0, 0, 0]; todas().forEach(q => d[ordem(q).indexOf(0)]++); R.push('gabaritos A-E: ' + d);
+  A.completa(); let x = S.run.exam;
+  ok('prova 40 sem repetição', x.qs.length === 40 && new Set(x.qs).size === 40 && x.lim === 12600);
+  ok('data da prova', cfg().prova === '2027-03-21');
+  ok('distribuição', Object.entries(cfg().fmt).every(([m, n]) => x.qs.filter(i => questao(i).m === m).length === n));
+  A.resp(0); A.passo(1); A.resp(1); A.cortar(2); A.marcar(); A.pausaex(); ok('pausa esconde', !document.querySelector('.alts')); A.pausaex();
+  A.entregar(); ok('confirma entrega', $('#dlg').open && $('#dlg').textContent.includes('38')); A.sim();
+  let p = provas()[0]; ok('nota 1/40', p.qs.filter(i => p.r[i] === 0).length === 1 && !S.run.exam && ui.res === p.id);
+  ok('39 no caderno', caderno().length === 39);
+  const nt = f => notaEdital({ qs: p.qs, r: Object.fromEntries(p.qs.map(i => [i, f(questao(i).m) ? 0 : 1])) });
+  ok('nota máxima 60', nt(() => true).feitos === 60 && nt(() => true).passou); ok('só específicos: 40 pontos, mas zera gerais', nt(m => m === 'ce').feitos === 40 && !nt(m => m === 'ce').passou); ok('só gerais: 20 pontos, não passa', nt(m => m !== 'ce').feitos === 20 && !nt(m => m !== 'ce').passou);
+  ok('resultado mostra pontos', /de 60\. Ainda não/.test($('#main').textContent));
+  S.cfg.main = { meta: 9, prova: '', tempo: 240, fmt: { ...ESTIMATIVA } }; ok('ajuste antigo recebe o edital', cfg().tempo === 210 && cfg().fmt.pt === 8 && cfg().prova === '2027-03-21' && cfg().meta === 9);
+  S.cfg.main = { prova: '2027-04-01', tempo: 200, fmt: { ...ESTIMATIVA, pt: 12 } }; ok('ajuste pessoal é mantido', cfg().tempo === 200 && cfg().fmt.pt === 12 && cfg().prova === '2027-04-01'); delete S.cfg.main;
+  A.erros(); ok('treino de erros 30', S.run.exam.qs.length === 30); const alvo = S.run.exam.qs[0]; A.resp(0); ok('comentário aparece', !!$('.coment')); A.resp(1); ok('não troca após corrigir', S.run.exam.r[alvo] === 0); A.entregar();
+  ok('1 acerto não basta', caderno().includes(alvo)); await w(5);
+  comecar('t', [questao(alvo)], { treino: true }); A.resp(0); A.entregar(); ok('2 acertos tiram do caderno', !caderno().includes(alvo));
+  comecar('lim', [questao('pt1')], { lim: 60 }); S.run.exam.since -= 61000; pulso(); ok('tempo esgota e entrega', !S.run.exam); ok('tempo limitado a 60s', provas().at(-1).used === 60);
+  iniciarFoco('r4', 'ce', 25, 5); S.run.timer.since -= 26 * 6e4; pulso(); ok('bloco registra 25 min', minDe(l => l.tid === 'r4') === 25 && S.run.timer.desc > Date.now());
+  A.voltarfoco(); S.run.timer.since -= 10 * 6e4; A.encerrar(); ok('encerrar sugere 10', $('#xm').value === '10'); A.descartar(); ok('descartar', !S.run.timer);
+  A.feito('r5'); ok('concluir', topico('r5').st === hoje()); ok('revisão amanhã', proxRev(topico('r5')) === mais(hoje(), 1)); A.desfazer(); ok('desfazer', !topico('r5').st);
+  mudarTopico('r4', { d: mais(hoje(), -3) }); mudarTopico('r5', { d: mais(hoje(), -2) });
+  const l = plano('livres'), ds = l.map(a => a[1]); ok('dias livres distintos', l.length === 2 && new Set(ds).size === 2 && ds.every(k => k >= hoje() && !topicos().some(t => t.d === k)));
+  const m = plano('empurrar'); ok('empurrar mantém todos', m.length === 68 && m.every((a, i) => !i || a[1] > m[i - 1][1]) && m[0][0] === 'r4'); A.aplicar('empurrar'); ok('sem atrasados', !topicos().some(t => t.d < hoje())); A.desfazer(); ok('desfez datas', topico('r4').d === mais(hoje(), -3));
+  for (const v of Object.keys(VIS)) { vista = v; ui.res = null; desenhar(); ok('tela ' + v, $('#main').textContent.length > 100); }
+  ok('todo assunto tem apostila', PLANO.every(p => materiais(AP_ASSUNTO[p.id]).length));
+  ok('códigos de apostila existem', [...Object.values(AP_MAT), ...Object.values(AP_ASSUNTO)].join(' ').split(' ').every(k => MATERIAIS[k]));
+  A.apostila('r50'); ok('abre apostila do assunto', vista === 'apostila' && document.activeElement.id === 'ap-r50' && !!$('#ap-r50 a[href*="crase"]'));
+  A.excluir('r9'); ok('excluir', topicos().length === 67);
+  S.topics.zz = { a: '<img src=x onerror=1>', d: hoje(), m: 'pt', h: 1 }; vista = 'hoje'; desenhar(); ok('texto escapado', !$('#main img'));
+  if (bk) localStorage.setItem(LS, bk); else localStorage.removeItem(LS);
+  return R;
+};
