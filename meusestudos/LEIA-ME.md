@@ -37,3 +37,7 @@ A tela de entrada organiza o acesso e protege os dados de cada conta no Supabase
 - `chamada.js`: chamada de vídeo direta entre os aparelhos (WebRTC), até 6 pessoas, sem gravação. Usa só STUN: em redes que bloqueiam a ligação direta é preciso acrescentar um servidor TURN em `REDE`.
 
 Limites: PDF de até 50 MB, 200 MB por conta, 20 pessoas por sala. O plano gratuito do Supabase guarda 1 GB somando todo mundo.
+
+- `videos.js`: tela Videoaulas e a aba Vídeos do painel. A administração cola o link do YouTube, escolhe matéria e módulo e organiza a ordem; só o código do vídeo é guardado. O vídeo toca dentro da página pelo player incorporado do YouTube, com os controles da plataforma embaixo dele, e a posição fica na conta. Vídeo cujo dono bloqueou a incorporação não toca aqui. No iPhone aparecem os controles do YouTube, porque só eles abrem a tela cheia.
+- Aparência: a padrão é Papel. A escolha fica na conta e também no aparelho (`me-tema`), para a página já abrir com ela.
+- Leis dos resumos conferidas nos textos do Planalto e da Imprensa Oficial do Amazonas em 30/12/2026.

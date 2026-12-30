@@ -45,7 +45,8 @@ A administração direta e indireta dos três Poderes obedece à legalidade, imp
 - Cargos, empregos e funções são acessíveis a brasileiros que cumpram os requisitos da lei, e a estrangeiros, na forma da lei.
 - O concurso vale por até 2 anos, prorrogável uma vez por igual período.
 - Função de confiança é exclusiva de quem tem cargo efetivo. Cargo em comissão é de livre nomeação e exoneração. As duas servem só para direção, chefia e assessoramento.
-- Acumulação remunerada é proibida, salvo com horários compatíveis: dois cargos de professor; um de professor com outro técnico ou científico; dois de profissionais de saúde com profissão regulamentada.
+- Acumulação remunerada é proibida, salvo com horários compatíveis: dois cargos de professor; um de professor com outro de qualquer natureza; dois de profissionais de saúde com profissão regulamentada.
+- Mudança recente: até dezembro de 2025, o segundo cargo do professor tinha de ser técnico ou científico. A Emenda Constitucional nº 138/2025 tirou essa exigência.
 # Responsabilidade
 A pessoa jurídica responde pelos danos que seus agentes, nessa qualidade, causarem a terceiros. Ela pode cobrar do agente que agiu com dolo ou culpa.
 A improbidade leva à suspensão dos direitos políticos, perda da função, indisponibilidade dos bens e ressarcimento.
@@ -284,9 +285,18 @@ A Lei nº 3.951, de 2013, é o Plano de Cargos, Carreiras e Remuneração (PCCR)
 - Lei nº 1.762/1986: Estatuto dos Funcionários Públicos Civis do Amazonas, com direitos, deveres, licenças e penalidades.
 - Lei nº 1.778/1987: Estatuto do Magistério.
 # Ideias centrais
-- O ingresso é por concurso público, no início da carreira (art. 8º).
-- O avanço vem depois, por progressão e promoção, conforme as regras da própria lei.
-- Cargo é o conjunto de atribuições; classe e referência marcam a posição dentro da carreira.
+- Ingresso: concurso público, na classe e na referência iniciais (art. 8º, parágrafo único).
+- Estágio probatório: 3 anos, com avaliação ano a ano (art. 17). Depois dele vem a estabilidade (art. 18).
+- Cargo é o conjunto de atribuições, deveres e responsabilidades de um servidor (art. 3º).
+# Apoio específico à educação: o grupo do Assistente Técnico
+- Jornada integral de 30 horas por semana (art. 6º).
+- Progressão horizontal: muda a referência dentro da mesma classe. Exige 18 meses e não depende de vaga (art. 27, II).
+- Promoção vertical: passa da última referência de uma classe para a primeira da classe seguinte. Exige 24 meses na classe e depende de vaga (art. 27, I).
+- As duas seguem antiguidade e merecimento. Sem aprovação no estágio probatório, não há nenhuma delas.
+# Magistério
+- Professores e pedagogos têm progressão horizontal, promoção vertical por titulação e progressão diagonal por avaliação de desempenho (art. 24).
+> A promoção do apoio depende de vaga. A do magistério, por titulação, não depende.
+Estes pontos seguem o texto publicado em 2013. A lei teve mudanças depois, sobretudo de remuneração.
 > Leia o texto oficial pelo menos uma vez, dando atenção ao ingresso, à progressão e à promoção. O link está ao lado deste resumo.`,
 r57: `# Tipos de pronome
 - Pessoais do caso reto (eu, tu, ele, nós, vós, eles) fazem papel de sujeito.
@@ -357,7 +367,8 @@ Igualdade de condições de acesso e permanência, liberdade de aprender e ensin
 - Escolas: elaboram e executam a proposta pedagógica, administram pessoal e recursos e cumprem os dias letivos (art. 12).
 - Docentes: participam da proposta pedagógica e zelam pela aprendizagem (art. 13).
 # Organização
-A carga mínima anual é distribuída por, no mínimo, 200 dias de efetivo trabalho escolar, sem contar os exames finais (art. 24). No ensino fundamental, são 800 horas; no médio, a carga é maior, por mudanças recentes na lei.
+A carga mínima anual é distribuída por, no mínimo, 200 dias de efetivo trabalho escolar, sem contar os exames finais (art. 24). No ensino fundamental, são 800 horas. No ensino médio, são 1.000 horas, pela Lei nº 14.945/2024.
+A escola avisa o Conselho Tutelar quando o aluno passa de 30% do percentual de faltas permitido em lei (art. 12, VIII).
 > Estado prioriza o ensino médio. Município prioriza o fundamental.`,
 r64: `# Concordância verbal
 O verbo concorda com o núcleo do sujeito, e não com a palavra mais próxima. “A lista de candidatos foi publicada.”
@@ -416,6 +427,8 @@ Inclui igualdade de acesso e permanência na escola, respeito dos educadores, co
 - Maus-tratos envolvendo os alunos.
 - Faltas injustificadas repetidas e evasão, esgotados os recursos da escola.
 - Elevados níveis de repetência.
+- Negligência, abuso ou abandono, hipótese incluída em 2025 pela Lei nº 15.240.
+O dever cabe aos dirigentes de toda a educação básica. O texto antigo falava só em ensino fundamental.
 # Conselho Tutelar (art. 131)
 Órgão permanente e autônomo, não jurisdicional, encarregado pela sociedade de zelar pelos direitos da criança e do adolescente. Ele não julga nem aplica pena.
 > A criança que comete ato infracional recebe medida de proteção. O adolescente pode receber medida socioeducativa.`,

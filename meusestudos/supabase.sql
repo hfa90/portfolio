@@ -239,13 +239,17 @@ create index if not exists estudos_log_nivel on public.estudos_log (nivel, id de
 create index if not exists estudos_log_quando on public.estudos_log (quando);
 create table if not exists public.estudos_conteudo (
   id uuid primary key default gen_random_uuid(),
-  tipo text not null check (tipo in ('aviso', 'apostila', 'questao', 'assunto', 'concurso', 'ocultar')),
+  tipo text not null check (tipo in ('aviso', 'apostila', 'questao', 'assunto', 'concurso', 'ocultar', 'video')),
   dados jsonb not null check (jsonb_typeof(dados) = 'object' and octet_length(dados::text) < 60000),
   publicado boolean not null default true,
   autor uuid references auth.users (id) on delete set null,
   criado timestamptz not null default now(),
   up timestamptz not null default now()
 );
+-- Quem já tinha a tabela ganha o tipo "video"; de um vídeo, só entra o código de 11 letras do YouTube.
+alter table public.estudos_conteudo drop constraint if exists estudos_conteudo_tipo_check;
+alter table public.estudos_conteudo add constraint estudos_conteudo_tipo_check
+  check (tipo in ('aviso', 'apostila', 'questao', 'assunto', 'concurso', 'ocultar', 'video') and (tipo <> 'video' or coalesce(dados ->> 'y', '') ~ '^[A-Za-z0-9_-]{11}$'));
 create table if not exists public.estudos_forum (
   id uuid primary key default gen_random_uuid(),
   pai uuid references public.estudos_forum (id) on delete cascade,      -- nulo = dúvida; preenchido = resposta
@@ -360,6 +364,19 @@ begin
   delete from public.estudos_conteudo where id = p_id returning * into c;
   if c.id is null then raise exception 'nao_achei'; end if;
   perform public.estudos_anota(null, 'adm_conteudo_apagou', jsonb_build_object('tipo', c.tipo, 'nome', left(coalesce(c.dados ->> 't', c.dados ->> 'a', c.dados ->> 'q', c.dados ->> 'orgao', c.dados ->> 'k', ''), 120)));
+end $$;
+
+-- Ordem e módulos das videoaulas: recebe [{id, o, s}] e muda só esses dois campos.
+create or replace function public.estudos_adm_videos_organizar(p jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare n int;
+begin
+  perform public.estudos_so_admin();
+  if jsonb_typeof(p) is distinct from 'array' or jsonb_array_length(p) > 1000 then raise exception 'formato'; end if;
+  update public.estudos_conteudo c set up = now(), dados = c.dados || jsonb_build_object('o', public.estudos_num(x.v ->> 'o'), 's', left(coalesce(x.v ->> 's', ''), 80))
+    from (select distinct on (v ->> 'id') v from jsonb_array_elements(p) v) x where c.tipo = 'video' and c.id::text = x.v ->> 'id';
+  get diagnostics n = row_count;
+  perform public.estudos_anota(null, 'adm_videos', jsonb_build_object('n', n));
 end $$;
 
 -- ───────── Presença e registros de cada conta ─────────

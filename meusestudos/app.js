@@ -27,7 +27,7 @@ const soma = (a, f) => a.reduce((x, y) => x + f(y), 0);
 // Prova de Assistente Técnico, item 10 dos Editais 01 e 02/2026 da SEDUC/AM.
 const EDITAL = { prova: '2027-03-21', fmt: { pt: 8, rl: 4, geo: 3, inf: 3, leg: 2, ce: 20 }, tempo: 210 };
 const PESO = { pt: 1, rl: 1, geo: 1, inf: 1, leg: 1, ce: 2 };
-const PADRAO = { meta: 12, h: 2, tema: 'auto', letra: 'n', ...EDITAL };
+const PADRAO = { meta: 12, h: 2, tema: 'suave', letra: 'n', ...EDITAL };
 const ESTIMATIVA = { pt: 10, rl: 10, geo: 5, inf: 5, leg: 10, ce: 20 };   // formato usado antes do edital
 function cfg() {
   const c = { ...PADRAO, ...S.cfg.main };
@@ -36,17 +36,22 @@ function cfg() {
     if (Object.keys(MAT).every(m => Number(c.fmt[m]) === ESTIMATIVA[m])) c.fmt = EDITAL.fmt;
     if (Number(c.tempo) === 240) c.tempo = EDITAL.tempo;
   }
+  if (c.tema === 'auto' && !c.tv) c.tema = PADRAO.tema;      // “auto” era o padrão antigo; só vale quando a pessoa escolhe
   return c;
 }
 let vista = 'hoje';
 const setCfg = o => { salvar('cfg', 'main', { ...cfg(), ...o, ed: 1 }); tema(); };
+// A última aparência também fica no aparelho: a página já abre com ela, antes de entrar na conta.
+const LST = 'me-tema', temaAqui = () => { try { return JSON.parse(localStorage.getItem(LST)) || {}; } catch { return {}; } };
+const guardarTema = o => { try { localStorage.setItem(LST, JSON.stringify(o)); } catch { /* sem armazenamento */ } };
 function tema() {
-  const c = cfg(), r = document.documentElement;
+  const fora = trancado(), g = temaAqui(), c = fora ? { tema: TEMAS[g.tema] ? g.tema : PADRAO.tema, letra: ['g', 'gg'].includes(g.letra) ? g.letra : 'n' } : cfg(), r = document.documentElement;
+  if (!fora && !g.porta) guardarTema({ tema: c.tema, letra: c.letra });
   c.tema === 'auto' ? r.removeAttribute('data-tema') : r.setAttribute('data-tema', c.tema);
   r.setAttribute('data-letra', c.letra); barraCor();
 }
 // Cor da barra de status do celular: acompanha o topo da tela.
-function barraCor() { const v = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(); $('meta[name=theme-color]').content = document.body.classList.contains('fora') || document.body.classList.contains('emescolha') ? '#ffc63a' : v(vista === 'hoje' ? '--her' : '--bg'); }
+function barraCor() { const v = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(); $('meta[name=theme-color]').content = document.body.classList.contains('fora') || document.body.classList.contains('emescolha') ? v('--her') : v(vista === 'hoje' ? '--her' : '--bg'); }
 
 // ───────── modelo ─────────
 const base = Object.fromEntries(PLANO.map(p => [p.id, p]));
@@ -136,6 +141,7 @@ function perguntar(t, p, bt, fn) {
 const IC = {
   hoje: '<path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/>', cronograma: '<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 2v5M16 2v5"/>',
   apostila: '<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/>',
+  videos: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.200l5 2.800-5 2.800z"/>',
   salas: '<circle cx="8.5" cy="8" r="3.6"/><path d="M2 20c0-4 2.7-6.5 6.5-6.5S15 16 15 20"/><path d="M15.500 4.800a3.600 3.600 0 0 1 0 6.400M17.500 14c2.800.8 4.500 3 4.500 6"/>',
   foco: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>', simulados: '<path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/>',
   chances: '<path d="M2 20c5 0 5-14 10-14s5 14 10 14z"/><path d="M17 3v17"/>',
@@ -146,13 +152,14 @@ const IC = {
   sair: '<path d="M10 4H4v16h6"/><path class="seta" d="M9 12h11M16 8l4 4-4 4"/>', zerar: '<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 3v5h5"/>', nuvem: '<path d="M7 19a5 5 0 1 1 .6-9.9A6 6 0 0 1 19 11a4 4 0 0 1-1 8z"/>', copia: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'
 };
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
-const VIS = { hoje: 'Hoje', cronograma: 'Cronograma', mapa: 'Mapa', apostila: 'Apostila', foco: 'Foco', simulados: 'Simulados', forum: 'Fórum', salas: 'Salas', chances: 'Chances', desempenho: 'Desempenho', admin: 'Administração', mais: 'Mais' };
+const VIS = { hoje: 'Hoje', cronograma: 'Cronograma', mapa: 'Mapa', apostila: 'Apostila', videos: 'Videoaulas', foco: 'Foco', simulados: 'Simulados', forum: 'Fórum', salas: 'Salas', chances: 'Chances', desempenho: 'Desempenho', admin: 'Administração', mais: 'Mais' };
 const ui = { modo: 'lista', busca: '', mat: '', sit: '', mes: null, res: null, resFiltro: 'erradas', iaMsg: '', dispo: '', amat: null, abusca: '', chNota: '', chTeste: null, porta: ['entrar', '', ''] };
 const SINC = { local: 'Salvo só neste aparelho', ligando: 'Conectando…', ok: 'Sincronizado', erro: 'Sem conexão. Salvo aqui, envio depois.', entrar: 'Entre de novo para sincronizar', tabela: 'Falta criar a tabela no Supabase' };
 const NUVEM = !window.claude?.use;   // no claude.ai a sincronização é da própria página, sem login
 function nav() {
-  $('#itens').innerHTML = Object.entries(VIS).filter(([k]) => k === 'admin' ? Acesso.admin : !['salas', 'forum'].includes(k) || NUVEM).map(([k, v]) => `<a href="#${k}" class="n-${k} ${k === 'mais' && ['foco', 'mapa', 'forum', 'salas', 'chances', 'desempenho', 'admin'].includes(vista) ? 'par' : ''}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${v}</span></a>`).join('') +
-    `${NUVEM && concurso() ? `<button class="fim" data-a="trocarconc">${ic('trocar')}Trocar concurso</button>` : ''}<button class="${NUVEM && concurso() ? '' : 'fim'}" data-a="tema">${ic('tema')}Aparência</button><button data-a="ajustes">${ic('ajustes')}Ajustes</button>${sessao() ? `<button class="vai" data-a="sair">${ic('sair')}Sair</button>` : ''}${NUVEM ? `<button class="sinc" data-a="conta">${SINC[sinc]}</button>` : `<div class="sinc">${SINC[sinc]}</div>`}`;
+  $('#itens').innerHTML = Object.entries(VIS).filter(([k]) => k === 'admin' ? Acesso.admin : !['salas', 'forum'].includes(k) || NUVEM).map(([k, v]) => `<a href="#${k}" class="n-${k} ${k === 'mais' && ['videos', 'foco', 'mapa', 'forum', 'salas', 'chances', 'desempenho', 'admin'].includes(vista) ? 'par' : ''}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${v}</span></a>`).join('') +
+    `<div class="pes">${NUVEM && concurso() ? `<button data-a="trocarconc" title="Trocar concurso">${ic('trocar')}Concurso</button>` : ''}<button data-a="ajustes">${ic('ajustes')}Ajustes</button>${sessao() ? `<button class="vai" data-a="sair">${ic('sair')}Sair</button>` : ''}</div>`;
+  $('#faixa .sinc').textContent = SINC[sinc];
 }
 function rota() {
   const h = location.hash.slice(1), nova = VIS[h] ? h : 'hoje';
@@ -166,19 +173,21 @@ const ir = v => { if (vista !== v) { ui.res = null; scrollTo(0, 0); registrarLog
 let livre = false;            // os testes locais ligam isto para rodar sem conta
 const trancado = () => NUVEM && !livre && (!sessao() || !!tokenNovaSenha);
 function desenhar() {
-  const fora = trancado(); document.body.classList.toggle('fora', fora); $('#porta').hidden = !fora;
+  if (P && (vista !== 'videos' || ui.vid !== P.x.id || trancado())) soltarV();
+  const fora = trancado(); document.body.classList.toggle('fora', fora); document.body.classList.remove('capa'); $('#porta').hidden = !fora;
   if (fora) { $('#main').innerHTML = ''; barraCor(); return porta(); }
   $('#porta').innerHTML = '';
-  const esc = escolhendo(), soConc = !esc && !temConteudo() && ['hoje', 'cronograma', 'mapa', 'apostila', 'foco', 'simulados', 'chances', 'desempenho'].includes(vista);
+  const esc = escolhendo(), soConc = !esc && !temConteudo() && ['hoje', 'cronograma', 'mapa', 'apostila', 'videos', 'foco', 'simulados', 'chances', 'desempenho'].includes(vista);
   document.body.classList.toggle('emescolha', esc); document.body.classList.toggle('semconteudo', !esc && !temConteudo());
   if (esc) { $('#barra').hidden = true; document.body.classList.remove('emprova', 'emsala'); $('#main').innerHTML = vEscolha(); return barraCor(); }
-  nav();
+  nav(); document.body.classList.toggle('capa', soConc || vista === 'hoje');
   const f = document.activeElement, chave = f?.closest?.('#main') && (f.id ? '#' + f.id : f.dataset.a && `[data-a="${f.dataset.a}"]` + (f.dataset.v ? `[data-v="${CSS.escape(f.dataset.v)}"]` : ''));
   const sel = f?.id && f.type === 'search' ? f.selectionStart : null;
   const naProva = !soConc && vista === 'simulados' && S.run.exam && !ui.res;
   document.body.classList.toggle('emprova', !!naProva); document.body.classList.toggle('emsala', vista === 'salas' && !!Sala);
   if (vista === 'salas' && salaNaTela()) return pintarSala();
-  $('#main').innerHTML = soConc ? vConcurso() : { hoje: vHoje, mapa: vMapa, forum: vForum, admin: vAdmin, cronograma: vCronograma, apostila: vApostila, foco: vFoco, simulados: vSimulados, salas: vSalas, chances: vChances, desempenho: vDesempenho, mais: vMais }[vista]();
+  if (!soConc && aulaNaTela()) { pintarAula(); pulso(); return barraCor(); }
+  $('#main').innerHTML = soConc ? vConcurso() : { hoje: vHoje, mapa: vMapa, forum: vForum, admin: vAdmin, cronograma: vCronograma, apostila: vApostila, videos: vVideos, foco: vFoco, simulados: vSimulados, salas: vSalas, chances: vChances, desempenho: vDesempenho, mais: vMais }[vista]();
   if (chave) { const n = $('#main ' + chave); n?.focus({ preventScroll: true }); if (sel !== null && n) n.setSelectionRange(sel, sel); }
   if (soConc) { pulso(); return barraCor(); }
   if (vista === 'hoje') cipo();
@@ -189,9 +198,10 @@ function desenhar() {
 }
 let tSinc;
 function aoSincronizar(mudou) {
-  if (!mudou) { document.querySelectorAll('#nav .sinc,.sinc2').forEach(s => { s.textContent = SINC[sinc]; }); return; }
+  if (!mudou) { document.querySelectorAll('.sinc,.sinc2').forEach(s => { s.textContent = SINC[sinc]; }); return; }
   clearTimeout(tSinc);
   tSinc = setTimeout(function tentar() {
+    temaDaPorta();
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && document.activeElement.closest('#main')) { tSinc = setTimeout(tentar, 1500); return; }
     tema(); desenhar();
   }, 150);
@@ -220,7 +230,7 @@ function vHoje() {
 <button class="b" data-a="apostila" data-v="${e(t.id)}">Abrir apostila</button>
 <button class="b t" data-a="abrir" data-v="${e(t.id)}">Ver detalhes</button></div></article>`;
   }).join('');
-  return `<header class="rio"><button class="aj" data-a="tema" aria-label="Mudar aparência">${ic('tema')}</button><div class="tx"><div class="lg" data-marca>${marcaSvg()}<b>Meus estudos</b></div><h1>${cap(fmt(h, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1>
+  return `<header class="rio"><div class="tx"><div class="lg" data-marca>${marcaSvg()}<b>Meus estudos</b></div><h1>${cap(fmt(h, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1>
 <p>${feitos} de ${ts.length} assuntos concluídos.${fim ? ` O cronograma vai até ${longa(fim)}.` : ''}${c.prova && fp >= 0 ? ` ${fp ? (fp === 1 ? 'Falta 1 dia' : `Faltam ${fp} dias`) + ' para a prova.' : 'A prova é hoje.'}` : ''}</p></div><svg id="rio" role="img" aria-label="Progresso: ${pct(feitos, ts.length)}% do cronograma"></svg><p class="leg">Cada fruta é um assunto. Ela se abre quando você conclui.</p></header>
 <div class="pg"><div class="duas"><div class="col">
 ${avisosAdm()}${atr.length ? `<div class="alerta"><span><strong>${n1(atr.length, 'assunto ficou', 'assuntos ficaram')} para trás.</strong> Dá para reorganizar as datas sem refazer tudo.</span><button class="b" data-a="replanejar">Reorganizar</button></div>` : ''}
@@ -283,7 +293,7 @@ function dTopico(id) {
 <p class="mut peq">${min ? hm(min) + ' estudadas' : 'Sem tempo registrado'}. ${v ? `${ok} de ${v} respostas certas.` : 'Nenhuma questão respondida.'}${hist.length > 1 ? ` Simulados deste assunto: ${hist.slice(-5).map(p => pct(p.qs.filter(i => p.r[i] === 0).length, p.qs.length) + '%').join(', depois ')}.` : ''}${t.st && proxRev(t) ? ` Próxima revisão em ${curta(proxRev(t))}.` : ''}</p>
 ${(t.nota || '').trim() ? `<div class="notaass"><strong>Suas anotações</strong><p class="ler">${e(t.nota)}</p></div>` : ''}
 <form data-f="ideia" data-v="${e(id)}" class="ideias"><label for="ideia">Suas palavras-chave, que aparecem no mapa</label>${(t.ideias || []).length ? `<div class="chipsi">${t.ideias.map((i, k) => `<button type="button" data-a="tiraideia" data-v="${e(id)}|${k}" aria-label="Tirar ${e(i)}">${e(i)}<span aria-hidden="true">✕</span></button>`).join('')}</div>` : ''}<div class="lin3"><input id="ideia" name="i" maxlength="60" placeholder="Ex.: LIMPE" autocomplete="off"><button class="b">Adicionar</button></div></form>
-<div class="lb"><button class="b" data-a="editar" data-v="${e(id)}">Editar</button><button class="b" data-a="apostila" data-v="${e(id)}">Apostila</button><button class="b" data-a="praticar" data-v="${e(id)}">Treinar questões</button>${NUVEM && sessao() ? `<button class="b" data-a="duvidade" data-v="${e(id)}">Tirar dúvida</button>` : ''}${t.st ? `<button class="b" data-a="feito" data-v="${e(id)}">Reabrir</button>` : ''}<button class="b t x" data-a="excluir" data-v="${e(id)}">Excluir</button></div></div>`);
+<div class="lb"><button class="b" data-a="editar" data-v="${e(id)}">Editar</button><button class="b" data-a="apostila" data-v="${e(id)}">Apostila</button>${videosDo(id).length ? `<button class="b" data-a="aula" data-v="${e(videosDo(id)[0].id)}">Videoaula</button>` : ''}<button class="b" data-a="praticar" data-v="${e(id)}">Treinar questões</button>${NUVEM && sessao() ? `<button class="b" data-a="duvidade" data-v="${e(id)}">Tirar dúvida</button>` : ''}${t.st ? `<button class="b" data-a="feito" data-v="${e(id)}">Reabrir</button>` : ''}<button class="b t x" data-a="excluir" data-v="${e(id)}">Excluir</button></div></div>`);
 }
 // Reorganização: devolve [[id, novaData], ...]
 function plano(tipo, h = hoje()) {
@@ -523,7 +533,7 @@ function vDesempenho() {
 // ───────── Ajustes ─────────
 function dAjustes() {
   const c = cfg();
-  abrir(`<form data-f="ajustes"><h2 id="dlg-t">Ajustes</h2><div><button type="button" class="b" data-a="tema">Aparência e tamanho da letra</button></div>
+  abrir(`<form data-f="ajustes"><h2 id="dlg-t">Ajustes</h2>
 <div class="cam"><label>Data da prova<input type="date" name="prova" id="ap" value="${e(c.prova)}"></label><label>Meta semanal (horas)<input type="number" name="meta" id="am" min="1" max="100" value="${c.meta}" required></label><label>Horas por assunto<input type="number" name="h" id="ah" min="0.25" max="12" step="0.25" value="${c.h}" required></label></div>
 <h3>Formato da prova completa</h3><div class="cam">${Object.keys(MAT).map(m => `<label>${NOME(m)}<input type="number" name="f_${m}" id="af${m}" min="0" max="60" value="${Number(c.fmt[m]) || 0}" required></label>`).join('')}<label>Tempo (minutos)<input type="number" name="tempo" id="at" min="10" max="360" value="${c.tempo}" required></label></div>
 <div class="lb"><button class="b p">Salvar ajustes</button><button type="button" class="b" data-a="fechar">Voltar</button></div>
@@ -532,13 +542,15 @@ ${NUVEM ? `<h3>Conta</h3><p class="mut peq">${sessao() ? `Você entrou como ${e(
 <h3>Começar do zero</h3><p class="mut peq">Apaga seu progresso e recomeça o cronograma a partir de hoje.</p><div><button type="button" class="b x" data-a="zerar">Zerar meus estudos</button></div></form>`);
 }
 // Aparência: vale na hora, sem precisar salvar.
-const TEMAS = { auto: ['Automática', 'Segue o aparelho', 'linear-gradient(105deg,#ffc63a 50%,#2b2063 50%)', '#fff'], claro: ['Clara', 'Amarelo vivo', '#ffc63a', '#1c1447'], noite: ['Noturna', 'Para estudar à noite', '#2b2063', '#fff'], suave: ['Papel', 'Tons mornos, sem brilho', '#ece3cf', '#372e22'], contraste: ['Alto contraste', 'Preto, branco e amarelo', '#000', '#ffd52e'] };
+const TEMAS = { suave: ['Papel', 'Tons mornos, sem brilho', '#ece3cf', '#372e22'], claro: ['Clara', 'Amarelo vivo', '#ffc63a', '#1c1447'], noite: ['Noturna', 'Para estudar à noite', '#2b2063', '#fff'], contraste: ['Alto contraste', 'Preto, branco e amarelo', '#000', '#ffd52e'], auto: ['Automática', 'Clara de dia, noturna à noite, como o aparelho', 'linear-gradient(105deg,#ffc63a 50%,#2b2063 50%)', '#fff'] };
+function temaDaPorta() { const { porta, ...g } = temaAqui(); if (!porta || trancado() || sinc !== 'ok') return; guardarTema(g); setCfg({ ...(TEMAS[g.tema] ? { tema: g.tema, tv: 1 } : {}), ...(g.letra ? { letra: g.letra } : {}) }); }
 function dTema() {
-  const c = cfg();
-  abrir(`<div class="f"><h2 id="dlg-t">Aparência</h2><div class="temas" role="group" aria-label="Tema">${Object.entries(TEMAS).map(([k, [n, d, fundo, cor]]) => `<button data-a="poetema" data-v="${k}" aria-pressed="${c.tema === k}"><i style="background:${fundo};color:${cor}" aria-hidden="true">${marcaSvg()}<span>Aa</span></i><span>${n}<small>${d}</small></span></button>`).join('')}</div>
+  const c = trancado() ? { ...PADRAO, ...temaAqui() } : cfg();
+  abrir(`<div class="f"><h2 id="dlg-t">Aparência</h2><p class="mut">A página passa a abrir sempre com a que você escolher.</p><div class="temas" role="group" aria-label="Tema">${Object.entries(TEMAS).map(([k, [n, d, fundo, cor]]) => `<button data-a="poetema" data-v="${k}" aria-pressed="${c.tema === k}"><i style="background:${fundo};color:${cor}" aria-hidden="true">${marcaSvg()}<span>Aa</span></i><span>${n}<small>${d}</small></span></button>`).join('')}</div>
 <h3>Tamanho da letra</h3><div class="seg" role="group" aria-label="Tamanho da letra">${[['n', 'Normal'], ['g', 'Grande'], ['gg', 'Maior']].map(([k, n]) => `<button data-a="poeletra" data-v="${k}" aria-pressed="${c.letra === k}">${n}</button>`).join('')}</div><div class="lb"><button class="b p" data-a="fechar">Pronto</button></div></div>`);
 }
-function escolher(campo, v, acao) { setCfg({ [campo]: v }); desenhar(); document.querySelectorAll(`#dlg [data-a="${acao}"]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); }
+// Antes de entrar, a escolha fica só no aparelho e passa para a conta depois que ela termina de carregar.
+function escolher(campo, v, acao) { if (trancado()) { guardarTema({ ...temaAqui(), [campo]: v, porta: 1 }); tema(); } else { setCfg({ [campo]: v, ...(campo === 'tema' ? { tv: 1 } : {}) }); desenhar(); } document.querySelectorAll(`#dlg [data-a="${acao}"]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); }
 let zSalas = [];      // salas mostradas no aviso: só elas são apagadas
 async function salasDoZerar() {
   const z = $('#zsalas'), b = $('#dlg [data-a=zerarja]'); b.disabled = true; z.innerHTML = '<p class="mut">Conferindo as salas que você criou…</p>';
@@ -549,7 +561,7 @@ async function salasDoZerar() {
 }
 function dZerar() {
   const ts = topicos(), notas = ts.filter(t => (t.nota || '').trim()).length, feitos = ts.filter(t => t.st).length, min = soma(registros(), l => l.min), np = provas().length, ia = Object.keys(S.ia).length, nl = Object.keys(lidos()).length;
-  const l = [['Assuntos concluídos', feitos], ['Tempo de estudo', min ? hm(min) : 0], ['Simulados e correções', np], ['Questões no caderno de erros', caderno().length], ['Assuntos com anotações', notas], ['PDFs em leitura', nl], ['Questões criadas', ia]].filter(x => x[1]);
+  const l = [['Assuntos concluídos', feitos], ['Tempo de estudo', min ? hm(min) : 0], ['Simulados e correções', np], ['Questões no caderno de erros', caderno().length], ['Assuntos com anotações', notas], ['PDFs em leitura', nl], ['Videoaulas começadas', Object.keys(vistas()).length], ['Questões criadas', ia]].filter(x => x[1]);
   abrir(`<div class="f"><h2 id="dlg-t">Zerar meus estudos?</h2><p><strong>Você vai perder tudo o que estudou até agora</strong>${sessao() ? ', em todos os aparelhos desta conta' : ''}.</p>${l.length ? `<ul class="perde">${l.map(([n, v]) => `<li><span>${n}</span><strong>${v}</strong></li>`).join('')}</ul>` : '<p class="mut">Ainda não há progresso registrado.</p>'}<p class="mut">O cronograma recomeça a partir de hoje, sem nada atrasado. Os assuntos que você criou somem, e a meta, a data da prova, o formato do simulado e a cidade voltam ao padrão. Só continuam a aparência${minhas().length ? ', suas apostilas anexadas' : ''} e as salas criadas por outras pessoas.</p><div id="zsalas" role="status"></div>
 <div class="lb"><button class="b p" data-a="fechar">Manter meus estudos</button><button class="b" data-a="exportar">Salvar uma cópia</button><button class="b perigo" data-a="zerarja">Apagar e recomeçar</button></div></div>`);
   zSalas = []; if (sessao()) salasDoZerar();
@@ -558,8 +570,8 @@ function dZerar() {
 function vMais() {
   const it = (a, v, k, cor, t, sub = '', no = '') => `<${a === 'href' ? `a href="#${v}"` : `button data-a="${a}"`} class="item ${no}"><span class="q" style="--q:${cor}">${ic(k)}</span><span>${t}${sub ? `<span class="mut peq" style="display:block">${sub}</span>` : ''}</span></${a === 'href' ? 'a' : 'button'}>`, s = sessao();
   return `<div class="pg"><h1>Mais</h1>${s ? `<div class="cartaom eu" data-marca>${marcaSvg()}<div><strong>${e(s.email)}</strong><span class="mut peq sinc2">${SINC[sinc]}</span></div></div>` : ''}
-${Acesso.admin ? `<div class="cartaom">${it('href', 'admin', 'admin', '#1c1447', 'Administração', 'Contas, conteúdo e registros')}</div>` : ''}<div class="cartaom">${it('href', 'mapa', 'mapa', '#0e7c86', 'Mapa da prova', 'O que fazer agora, do seu jeito')}${NUVEM ? it('href', 'forum', 'forum', '#d9591c', 'Fórum', 'Dúvidas sobre as questões') : ''}${NUVEM ? it('href', 'salas', 'salas', '#b81d72', 'Salas de estudo', 'Conversa, materiais e vídeo com amigos') : ''}${it('href', 'foco', 'foco', '#c2410c', 'Foco', 'Cronômetro e tempo estudado')}${it('href', 'chances', 'chances', '#4432d3', 'Chances', 'Sua nota contra o corte')}${it('href', 'desempenho', 'desempenho', '#0f7a4c', 'Desempenho', 'Horas e acertos')}</div>
-<div class="cartaom">${NUVEM && concurso() ? it('trocarconc', '', 'trocar', '#0f7a4c', 'Trocar concurso', e(concurso().orgao)) : ''}${it('tema', '', 'tema', '#6d28d9', 'Aparência', TEMAS[cfg().tema]?.[0] || '')}${it('ajustes', '', 'ajustes', '#52525b', 'Ajustes', 'Prova, metas e cópia de segurança')}${NUVEM ? it('conta', '', 'nuvem', '#1f62c9', 'Conta', 'Sincronizar agora') : ''}</div>
+${Acesso.admin ? `<div class="cartaom">${it('href', 'admin', 'admin', '#1c1447', 'Administração', 'Contas, conteúdo e registros')}</div>` : ''}<div class="cartaom">${it('href', 'mapa', 'mapa', '#0e7c86', 'Mapa da prova', 'O que fazer agora, do seu jeito')}${it('href', 'videos', 'videos', '#dc2b2b', 'Videoaulas', 'Aulas em vídeo por matéria')}${NUVEM ? it('href', 'forum', 'forum', '#d9591c', 'Fórum', 'Dúvidas sobre as questões') : ''}${NUVEM ? it('href', 'salas', 'salas', '#b81d72', 'Salas de estudo', 'Conversa, materiais e vídeo com amigos') : ''}${it('href', 'foco', 'foco', '#c2410c', 'Foco', 'Cronômetro e tempo estudado')}${it('href', 'chances', 'chances', '#4432d3', 'Chances', 'Sua nota contra o corte')}${it('href', 'desempenho', 'desempenho', '#0f7a4c', 'Desempenho', 'Horas e acertos')}</div>
+<div class="cartaom">${NUVEM && concurso() ? it('trocarconc', '', 'trocar', '#0f7a4c', 'Trocar concurso', e(concurso().orgao)) : ''}${it('ajustes', '', 'ajustes', '#52525b', 'Ajustes', 'Prova, metas e cópia de segurança')}${NUVEM ? it('conta', '', 'nuvem', '#1f62c9', 'Conta', 'Sincronizar agora') : ''}</div>
 <div class="cartaom">${s ? it('sair', '', 'sair', '#1c1447', 'Sair') : ''}${it('zerar', '', 'zerar', '#b91d4b', 'Zerar meus estudos', '', 'no')}</div></div>`;
 }
 // ───────── Conta ─────────
@@ -589,7 +601,7 @@ async function conta(f, modo, o) {
     if (modo === 'nova') { await trocarSenha(o.senha); return dConta('entrar', 'Senha trocada. Agora é só entrar.'); }
     await entrar(email, o.senha); fechar();
     await carregar(sincronizar(), 'Buscando seus dados');
-    tema(); ligarRegistro(); desenhar(); aviso(sinc === 'ok' ? 'Tudo sincronizado.' : SINC[sinc]); aoEntrar();
+    temaDaPorta(); tema(); ligarRegistro(); desenhar(); aviso(sinc === 'ok' ? 'Tudo sincronizado.' : SINC[sinc]); aoEntrar();
   } catch (x) { m.textContent = ERRO[x.code] || 'Não deu certo agora. Tente de novo em alguns minutos.'; m.hidden = false; }
   finally { bt.disabled = false; }
 }
@@ -674,7 +686,7 @@ const A = {
   foraia(id) { salvar('ia', id, { ...S.ia[id], fora: true }); aviso('A questão não aparecerá mais.', () => salvar('ia', id, { ...S.ia[id], fora: false })); }
 };
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b && !b.disabled) { ev.preventDefault(); if (b.dataset.a === 'zoom') { if (L?.dentro) zoom(L, L.z * (b.getAttribute('aria-label') === 'Aumentar' ? 1.25 : .8)); return; } A[b.dataset.a]?.(b.dataset.v); } });
-Object.assign(A, A_GUIA, A_MINHAS, A_SALAS, A_CHAMADA, A_CONC, A_AGENDA, A_REG, A_ESTUDO, A_MAPA, A_FORUM, A_ADMIN);
+Object.assign(A, A_GUIA, A_MINHAS, A_SALAS, A_CHAMADA, A_CONC, A_AGENDA, A_REG, A_ESTUDO, A_MAPA, A_FORUM, A_ADMIN, A_VIDEOS);
 const alvoTempo = v => v.startsWith('m:') ? { tid: '', m: v.slice(2) } : { tid: v, m: topico(v)?.m || 'pt' };
 document.addEventListener('submit', ev => {
   ev.preventDefault(); const f = ev.target, o = Object.fromEntries(new FormData(f)), v = f.dataset.v;
@@ -684,7 +696,7 @@ document.addEventListener('submit', ev => {
     tempo() { const x = alvoTempo(o.tid), min = Number(o.min); if (min > 0) salvar('logs', uid('l'), { dt: o.dt, min, ...x, ts: Date.now() }); if (v === 'fim') { guardarEtapas(); salvar('run', 'timer', null); } fechar(); desenhar(); aviso('Tempo salvo.'); },
     montar() { const l = todas().filter(q => !o.m || q.m === o.m); comecar(o.m ? NOME(o.m) : 'Simulado misto', agrupar(sortear(l, Number(o.n))), { treino: !!o.tr, lim: Number(o.min) * 60 }); },
     criar() { criar(o.tid, Number(o.n), o.dif); }, anexar() { anexar(f, v, o); },
-    ...Object.fromEntries(Object.entries({ ...F_SALAS, ...F_CHAMADA, ...F_AGENDA, ...F_REG, ...F_MAPA, ...F_FORUM, ...F_ADMIN }).map(([k, fn]) => [k, () => fn(f, o, v)])),
+    ...Object.fromEntries(Object.entries({ ...F_SALAS, ...F_CHAMADA, ...F_AGENDA, ...F_REG, ...F_MAPA, ...F_FORUM, ...F_ADMIN, ...F_VIDEOS }).map(([k, fn]) => [k, () => fn(f, o, v)])),
     conta() { conta(f, v, o); },
     ajustes() { setCfg({ prova: o.prova, meta: Number(o.meta), h: Number(o.h), tempo: Number(o.tempo), fmt: Object.fromEntries(Object.keys(MAT).map(m => [m, Number(o['f_' + m])])) }); fechar(); desenhar(); aviso('Ajustes salvos.'); }
   })[f.dataset.f]?.();

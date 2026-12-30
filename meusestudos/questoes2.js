@@ -1051,7 +1051,7 @@ QUESTOES.push(
 'O decreto regulamentar explica e viabiliza a execução da lei, sem ultrapassá-la.'],
 ['ce93',['r4'],'De acordo com a Constituição Federal, a proibição de acumular cargos públicos remunerados',
 ['admite exceções, como a de dois cargos de professor, havendo compatibilidade de horários.','não admite exceções, mesmo quando os horários são compatíveis e os cargos são de professor.','vale somente para cargos da administração direta federal.','não se aplica a empregos em sociedades de economia mista.','admite a acumulação de até três cargos de nível médio.'],
-'Art. 37, XVI: dois de professor; um de professor com outro técnico ou científico; dois de profissionais de saúde. A regra se estende à administração indireta.'],
+'Art. 37, XVI: dois de professor; um de professor com outro de qualquer natureza (EC nº 138/2025); dois de profissionais de saúde. A regra se estende à administração indireta.'],
 ['ce94',['r4'],'A Constituição Federal prevê que a investidura em cargo público efetivo depende de',
 ['aprovação prévia em concurso público de provas ou de provas e títulos.','aprovação em entrevista e análise do currículo do candidato.','indicação da autoridade superior, seguida de estágio probatório.','concurso público somente de títulos, conforme a complexidade do cargo.','sorteio entre os candidatos que preencherem os requisitos.'],
 'É o art. 37, II. Não existe concurso só de títulos. A exceção são os cargos em comissão, de livre nomeação e exoneração.'],
