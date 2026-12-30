@@ -168,11 +168,13 @@ function sair() {
   guardarSessao(null); clearTimeout(tEnvio);
   for (const c of COLS) S[c] = {}; pend = {}; dono = cursor = ''; maxTs = 0; sinc = 'local'; guardarLocal();
 }
-// Recomeçar: apaga o progresso (aqui e na conta) e devolve uma função que desfaz. Os ajustes, o nome nas salas e as apostilas anexadas ficam.
-const fica = (c, id) => c === 'pdfs' || (c === 'cfg' && (id === 'main' || id === 'nome'));
+// Recomeçar: apaga o progresso (aqui e na conta) e devolve uma função que desfaz. Só ficam a aparência, o nome nas salas e as apostilas anexadas.
+const fica = (c, id) => c === 'pdfs' || (c === 'cfg' && id === 'nome');
 function zerar() {
   const antes = JSON.parse(JSON.stringify(S)), t = Math.max(Date.now(), maxTs + 1);
   for (const c of COLS) for (const id of Object.keys(S[c])) if (!fica(c, id)) { delete S[c][id]; pend[c + '/' + id] = t + Math.random(); }
+  if (antes.cfg.main) { const { tema = 'auto', letra = 'n' } = antes.cfg.main; salvar('cfg', 'main', { tema, letra, ed: 1 }); }
   guardarLocal(); agendarEnvio(500);
-  return () => { for (const c of COLS) for (const [id, v] of Object.entries(antes[c])) if (!fica(c, id)) salvar(c, id, v); };
+  return () => { for (const c of COLS) for (const id of Object.keys(S[c])) if (!fica(c, id) && !(id in antes[c])) salvar(c, id, null);
+    for (const c of COLS) for (const [id, v] of Object.entries(antes[c])) if (!fica(c, id)) salvar(c, id, v); };
 }

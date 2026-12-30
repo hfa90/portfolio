@@ -278,8 +278,8 @@ ${id ? `<div class="lb"><button type="button" class="b p" data-a="estudar" data-
 <div class="lb"><button class="b p">Salvar</button><button type="button" class="b" data-a="fechar">Fechar</button>${id ? `<button type="button" class="b t x" data-a="excluir" data-v="${e(id)}">Excluir</button>` : ''}</div></form>`);
 }
 // Reorganização: devolve [[id, novaData], ...]
-function plano(tipo) {
-  const h = hoje(), pen = topicos().filter(t => !t.st), atr = pen.filter(t => t.d < h); if (!atr.length) return [];
+function plano(tipo, h = hoje()) {
+  const pen = topicos().filter(t => !t.st), atr = pen.filter(t => t.d < h); if (!atr.length) return [];
   if (tipo === 'livres') {
     const oc = new Set(topicos().filter(t => t.d >= h).map(t => t.d)); let d = h;
     return atr.map(t => { while (oc.has(d)) d = mais(d, 1); oc.add(d); return [t.id, d]; });
@@ -287,6 +287,16 @@ function plano(tipo) {
   const datas = pen.filter(t => t.d >= h).map(t => t.d); let d = datas.at(-1) || mais(h, -1);
   while (datas.length < pen.length) { d = mais(d, 1); if (dt(d).getDay()) datas.push(d); }
   return pen.map((t, i) => [t.id, datas[i]]);
+}
+// Cronograma recomeçado hoje: mantém a ordem e as folgas, sem domingos, e termina antes da prova. Sem dias para todos, junta assuntos no mesmo dia.
+function recomeco(h = hoje()) {
+  const ts = topicos(), n = ts.length, prova = cfg().prova; if (!ts.some(t => t.d < h)) return [];
+  const livres = []; for (let d = h; d < prova; d = mais(d, 1)) if (dt(d).getDay()) livres.push(d);
+  if (!livres.length) return plano('empurrar', h);
+  if (livres.length < n) return ts.map((t, i) => [t.id, livres[Math.floor(i * livres.length / n)]]);
+  const datas = new Set(ts.map(t => t.d).filter(d => livres.includes(d)));
+  for (let i = livres.length; datas.size < n;) datas.add(livres[--i]);
+  const l = [...datas].sort(); return ts.map((t, i) => [t.id, l[i]]);
 }
 function dReplanejar() {
   const a = plano('livres'), b = plano('empurrar'), fim = p => longa(p.reduce((m, x) => x[1] > m ? x[1] : m, topicos().at(-1).d));
@@ -508,7 +518,7 @@ function dAjustes() {
 <div class="lb"><button class="b p">Salvar ajustes</button><button type="button" class="b" data-a="fechar">Voltar</button></div>
 ${NUVEM ? `<h3>Conta</h3><p class="mut peq">${sessao() ? `Você entrou como ${e(sessao().email)}. ${SINC[sinc]}.` : 'Você ainda não entrou.'}</p><div class="lb"><button type="button" class="b" data-a="conta">${sessao() ? 'Ver conta' : 'Entrar ou criar conta'}</button>${sessao() ? '<button type="button" class="b" data-a="sair">Sair</button>' : ''}</div>` : ''}
 <h3>Cópia de segurança</h3><p class="mut peq">${SINC[sinc]}. A cópia guarda cronograma, horas, anotações e simulados.</p><div class="lb"><button type="button" class="b" data-a="exportar">Salvar cópia</button><label class="b" style="display:inline-grid;place-items:center;color:inherit;cursor:pointer">Restaurar cópia<input type="file" id="imp" accept=".json,application/json" style="position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0"></label></div>
-<h3>Começar do zero</h3><p class="mut peq">Apaga seu progresso e volta o cronograma ao início.</p><div><button type="button" class="b x" data-a="zerar">Zerar meus estudos</button></div></form>`);
+<h3>Começar do zero</h3><p class="mut peq">Apaga seu progresso e recomeça o cronograma a partir de hoje.</p><div><button type="button" class="b x" data-a="zerar">Zerar meus estudos</button></div></form>`);
 }
 // Aparência: vale na hora, sem precisar salvar.
 const TEMAS = { auto: ['Automática', 'Segue o aparelho', 'linear-gradient(105deg,#ffc63a 50%,#2b2063 50%)', '#fff'], claro: ['Clara', 'Amarelo vivo', '#ffc63a', '#1c1447'], noite: ['Noturna', 'Para estudar à noite', '#2b2063', '#fff'], suave: ['Papel', 'Tons mornos, sem brilho', '#ece3cf', '#372e22'], contraste: ['Alto contraste', 'Preto, branco e amarelo', '#000', '#ffd52e'] };
@@ -518,11 +528,20 @@ function dTema() {
 <h3>Tamanho da letra</h3><div class="seg" role="group" aria-label="Tamanho da letra">${[['n', 'Normal'], ['g', 'Grande'], ['gg', 'Maior']].map(([k, n]) => `<button data-a="poeletra" data-v="${k}" aria-pressed="${c.letra === k}">${n}</button>`).join('')}</div><div class="lb"><button class="b p" data-a="fechar">Pronto</button></div></div>`);
 }
 function escolher(campo, v, acao) { setCfg({ [campo]: v }); desenhar(); document.querySelectorAll(`#dlg [data-a="${acao}"]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); }
+let zSalas = [];      // salas mostradas no aviso: só elas são apagadas
+async function salasDoZerar() {
+  const z = $('#zsalas'), b = $('#dlg [data-a=zerarja]'); b.disabled = true; z.innerHTML = '<p class="mut">Conferindo as salas que você criou…</p>';
+  try {
+    const l = await minhasSalas(); if (!z.isConnected) return; zSalas = l; b.disabled = false;
+    z.innerHTML = l.length ? `<p><strong>${l.length === 1 ? 'A sala que você criou também será apagada' : `As ${l.length} salas que você criou também serão apagadas`}: ${l.map(s => e(s.nome)).join(', ')}.</strong> A conversa, os áudios, as apostilas e as anotações somem para todos que participam. Isso não dá para desfazer.</p>` : '';
+  } catch { if (z.isConnected) z.innerHTML = '<p>Sem conexão para conferir as suas salas. <button class="b" data-a="zerar">Tentar de novo</button></p>'; }
+}
 function dZerar() {
   const ts = topicos(), notas = ts.filter(t => (t.nota || '').trim()).length, feitos = ts.filter(t => t.st).length, min = soma(registros(), l => l.min), np = provas().length, ia = Object.keys(S.ia).length, nl = Object.keys(lidos()).length;
   const l = [['Assuntos concluídos', feitos], ['Tempo de estudo', min ? hm(min) : 0], ['Simulados e correções', np], ['Questões no caderno de erros', caderno().length], ['Assuntos com anotações', notas], ['PDFs em leitura', nl], ['Questões criadas', ia]].filter(x => x[1]);
-  abrir(`<div class="f"><h2 id="dlg-t">Zerar meus estudos?</h2><p><strong>Você vai perder tudo o que estudou até agora</strong>${sessao() ? ', em todos os aparelhos desta conta' : ''}.</p>${l.length ? `<ul class="perde">${l.map(([n, v]) => `<li><span>${n}</span><strong>${v}</strong></li>`).join('')}</ul>` : '<p class="mut">Ainda não há progresso registrado.</p>'}<p class="mut">O cronograma volta às datas originais, e os assuntos que você criou somem. Aparência, data da prova, formato do simulado${minhas().length ? ', suas apostilas anexadas' : ''} e salas de estudo continuam.</p>
+  abrir(`<div class="f"><h2 id="dlg-t">Zerar meus estudos?</h2><p><strong>Você vai perder tudo o que estudou até agora</strong>${sessao() ? ', em todos os aparelhos desta conta' : ''}.</p>${l.length ? `<ul class="perde">${l.map(([n, v]) => `<li><span>${n}</span><strong>${v}</strong></li>`).join('')}</ul>` : '<p class="mut">Ainda não há progresso registrado.</p>'}<p class="mut">O cronograma recomeça a partir de hoje, sem nada atrasado. Os assuntos que você criou somem, e a meta, a data da prova, o formato do simulado e a cidade voltam ao padrão. Só continuam a aparência${minhas().length ? ', suas apostilas anexadas' : ''} e as salas criadas por outras pessoas.</p><div id="zsalas" role="status"></div>
 <div class="lb"><button class="b p" data-a="fechar">Manter meus estudos</button><button class="b" data-a="exportar">Salvar uma cópia</button><button class="b perigo" data-a="zerarja">Apagar e recomeçar</button></div></div>`);
+  zSalas = []; if (sessao()) salasDoZerar();
 }
 // ───────── Mais (só no celular) ─────────
 function vMais() {
@@ -597,7 +616,15 @@ const A = {
     if (n) perguntar('Sair sem enviar tudo?', `${n1(n, 'alteração ainda não foi enviada e será perdida', 'alterações ainda não foram enviadas e serão perdidas')}. Se quiser guardar, volte e use Salvar cópia em Ajustes.`, 'Sair e perder', fn); else fn();
   },
   tema: dTema, poetema: v => escolher('tema', v, 'poetema'), poeletra: v => escolher('letra', v, 'poeletra'), zerar: dZerar,
-  zerarja() { const volta = zerar(); ui.res = null; ui.chNota = ''; ui.chTeste = null; $('#barra').innerHTML = ''; fechar(); ir('hoje'); tema(); scrollTo(0, 0); aviso('Tudo zerado. Bons estudos!', volta); },
+  async zerarja() {
+    const l = zSalas, n = l.length;
+    if (n) {
+      const z = $('#zsalas'), b = $('#dlg [data-a=zerarja]'); b.disabled = true; b.textContent = 'Apagando…';
+      try { while (l.length) { await apagarSalaToda(l[0].id); l.shift(); } }
+      catch (x) { console.warn('zerar salas', x.code); if (z.isConnected) { b.disabled = false; b.textContent = 'Apagar e recomeçar'; z.innerHTML = `<p role="alert"><strong>Não deu para apagar ${l.length === 1 ? 'a sala' : 'as salas'} ${l.map(s => e(s.nome)).join(', ')}.</strong> Seus estudos continuam aqui. Confira a conexão e tente de novo.</p>`; } else aviso('Não deu para apagar as salas. Seus estudos continuam aqui.'); return; }
+    }
+    const volta = zerar(); recomeco().forEach(([id, d]) => mudarTopico(id, { d })); ui.res = null; ui.chNota = ''; ui.chTeste = null; $('#barra').innerHTML = ''; fechar(); ir('hoje'); tema(); scrollTo(0, 0); aviso(n ? 'Tudo zerado. Desfazer traz os estudos de volta, mas não ' + (n === 1 ? 'a sala.' : 'as salas.') : 'Tudo zerado. Bons estudos!', volta);
+  },
   ler: k => ler(k), fecharlivro() { $('#leitor').close(); },
   amat(v) { ui.amat = v; desenhar(); $('.chips [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); },
   fechar, ajustes: dAjustes, exportar, montar: dMontar, criar: () => dCriar(), explicar, praticar, replanejar: dReplanejar,

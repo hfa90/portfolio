@@ -25,6 +25,13 @@ async function buscarSalas() {
   catch (x) { salasL = { erro: x.diz }; } finally { buscandoSalas = false; }
   if (vista === 'salas' && !Sala) desenhar();
 }
+// Apaga a sala inteira: primeiro os arquivos, depois a sala, que leva junto a conversa e as anotações.
+async function apagarSalaToda(id) {
+  for (let l; (l = await rest(`estudos_itens?select=id,dados&limit=100&apagado=eq.false&tipo=in.(pdf,audio)&sala=eq.${id}`)).length;) { await apagarArq(l.map(x => x.dados.p).filter(Boolean)); for (const x of l) await rest('estudos_itens?id=eq.' + x.id, { metodo: 'PATCH', corpo: { apagado: true }, cab: { Prefer: 'return=minimal' } }); }
+  await rest('estudos_salas?id=eq.' + id, { metodo: 'DELETE' }); salasL = null;
+  if (Sala?.id === id) { Sala.linha?.avisa('sala'); fecharSala(); }
+}
+const minhasSalas = async () => { if (!sessao()) return []; try { return await rest('estudos_salas?select=id,nome&order=criada&dono=eq.' + meuUid()); } catch (x) { if (ERROSALA[x.code] === 'tabela') return []; throw x; } };
 const conviteDe = h => (/^sala=([A-Z0-9]{10})$/i.exec(h) || [])[1]?.toUpperCase();
 let pronto = false;
 const convitePend = v => { try { if (v === undefined) return sessionStorage.getItem('me-convite'); v ? sessionStorage.setItem('me-convite', v) : sessionStorage.removeItem('me-convite'); } catch { /* sem armazenamento */ } return null; };
@@ -232,8 +239,7 @@ const A_SALAS = {
   tirar(id) { const s = Sala, n = nomeDe(id); perguntar(`Retirar ${n} da sala?`, 'O convite atual deixa de valer. O que a pessoa enviou continua aqui.', 'Retirar', async () => { try { await rpc('estudos_sala_tirar', { p_sala: s.id, p_user: id }); s.linha?.avisa('sala'); await buscarItens(s, true); aviso(n + ' não participa mais da sala.'); } catch { aviso('Não deu certo agora. Tente de novo.'); } }); },
   sairsala() { const s = Sala, so = Object.keys(s.membros).length === 1; if (so) return A.apagarsala(); perguntar('Sair desta sala?', s.dono === meuUid() ? 'Quem está há mais tempo passa a cuidar da sala. Para voltar, você precisa de um convite.' : 'Para voltar, você precisa de um convite.', 'Sair da sala', async () => { try { s.linha?.avisa('sala'); await rpc('estudos_sala_sair', { p_sala: s.id }); s.linha?.avisa('sala'); fecharSala(); salasL = null; desenhar(); aviso('Você saiu da sala.'); } catch { aviso('Não deu certo agora. Tente de novo.'); } }); },
   apagarsala() { const s = Sala; perguntar(`Apagar a sala “${s.nome}”?`, 'A conversa, os áudios, as apostilas e as anotações somem para todos, e não dá para desfazer.', 'Apagar sala', async () => {
-    try { for (let l; (l = await rest(`estudos_itens?select=id,dados&limit=100&apagado=eq.false&tipo=in.(pdf,audio)&sala=eq.${s.id}`)).length;) { await apagarArq(l.map(x => x.dados.p).filter(Boolean)); for (const x of l) await rest('estudos_itens?id=eq.' + x.id, { metodo: 'PATCH', corpo: { apagado: true }, cab: { Prefer: 'return=minimal' } }); }
-      await rest('estudos_salas?id=eq.' + s.id, { metodo: 'DELETE' }); s.linha?.avisa('sala'); fecharSala(); salasL = null; desenhar(); aviso('Sala apagada.'); } catch (x) { console.warn('apagar sala', x.code); aviso('Não deu para apagar tudo agora. Tente de novo.'); } }); },
+    try { await apagarSalaToda(s.id); desenhar(); aviso('Sala apagada.'); } catch (x) { console.warn('apagar sala', x.code); aviso('Não deu para apagar tudo agora. Tente de novo.'); } }); },
 };
 document.addEventListener('click', ev => { const m = $('#s-an'); if (m && !m.hidden && !ev.target.closest('#s-mais')) { m.hidden = true; $('#s-mais').setAttribute('aria-expanded', 'false'); } });
 // O teclado do iPhone cobre a página: a sala acompanha a altura que sobra.
