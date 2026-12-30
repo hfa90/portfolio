@@ -24,7 +24,7 @@ const MATERIAIS = {
   regra3: tmat('Regra de três', 'regra-de-tres-simples-e-composta'), porc: tmat('Porcentagem', 'porcentagem'), eq1: tmat('Equação do 1º grau', 'equacao-do-primeiro-grau'), unid: tmat('Unidades de medida', 'unidades-de-medida'),
   area: tmat('Área e perímetro', 'area-e-perimetro'), volume: tmat('Medidas de volume', 'medidas-de-volume'), media: tmat('Média, moda e mediana', 'media-moda-e-mediana'),
   // Geo-história do Amazonas
-  geodiv: ['Geodiversidade do Estado do Amazonas', 'Serviço Geológico do Brasil. Está na bibliografia do edital de 2026', 'Livro', 'https://rigeo.sgb.gov.br/handle/doc/14690'],
+  geodiv: ['Geodiversidade do Estado do Amazonas', 'Serviço Geológico do Brasil', 'Livro', 'https://rigeo.sgb.gov.br/handle/doc/14690'],
   histam: ['História do Amazonas', 'InfoEscola', 'Página', 'https://www.infoescola.com/historia/historia-do-amazonas'], geoam: ['Geografia do Amazonas', 'InfoEscola', 'Página', 'https://www.infoescola.com/geografia/geografia-do-amazonas/'], estado: tmat('Estado do Amazonas', 'estado-do-amazonas'),
   fapesp: ['A Amazônia foi densamente povoada no passado', 'Agência FAPESP', 'Reportagem', 'https://agencia.fapesp.br/a-amazonia-foi-densamente-povoada-no-passado-e-a-acao-humana-moldou-a-floresta-existente-hoje/39387'],
   goeldi: ['Amazônia antropogênica', 'Museu Paraense Emílio Goeldi', 'Livro', 'https://repositorio.museu-goeldi.br/items/81fa2293-e246-4208-8b83-a3e559501f55/full'],
@@ -46,13 +46,13 @@ const MATERIAIS = {
   // Noções de Informática
   infmec: ['Informática Básica, Profuncionário (Caderno 7)', 'MEC e Instituto Federal de Brasília', 'Apostila em PDF', 'https://www.gov.br/mec/pt-br/profuncionario/documentos/caderno-7.pdf'],
   infufv: ['Informática Básica I', 'Universidade Federal de Viçosa', 'Apostila em PDF', 'https://www.cead.ufv.br/site/wp-content/uploads/2023/10/tad002-informatica-basica-i.pdf'],
-  lolivros: ['Guias do LibreOffice em português', 'LibreOffice. Está na bibliografia do Edital 02/2026', 'Página com livros', 'https://books.libreoffice.org/pt-br/'],
+  lolivros: ['Guias do LibreOffice em português', 'LibreOffice', 'Página com livros', 'https://books.libreoffice.org/pt-br/'],
   loguia: ['Guia de Introdução ao LibreOffice 7.0', 'LibreOffice', 'Livro em PDF', 'https://documentation.libreoffice.org/assets/Uploads/Documentation/pt-br/GS70/GuiaDeIntroducao.pdf'],
   writer: ['Ajuda do Writer', 'LibreOffice', 'Página', 'https://help.libreoffice.org/latest/pt-BR/text/swriter/main0000.html'], calc: ['Ajuda do Calc', 'LibreOffice', 'Página', 'https://help.libreoffice.org/latest/pt-BR/text/scalc/main0000.html'], impress: ['Ajuda do Impress', 'LibreOffice', 'Página', 'https://help.libreoffice.org/latest/pt-BR/text/simpress/main0000.html'],
   hardware: tmat('Hardware e software', 'hardware-e-software'), nuvem: ['Computação em nuvem', 'InfoEscola', 'Página', 'https://www.infoescola.com/informatica/computacao-em-nuvem/'],
   nuvemsc: ['Ferramentas de produtividade em nuvem', 'Universidade Federal de São Carlos', 'Apostila em PDF', 'https://www.servidores.ufscar.br/glauber/wp-content/uploads/2021/11/Ferramentas-de-produtividade-em-nuvem-no-contexto-educacional.pdf'],
   cert: ['Cartilha de Segurança: todos os fascículos', 'CERT.br', 'Página com PDFs', CB], autent: ['Fascículo Autenticação', 'CERT.br', 'Cartilha em PDF', CB + 'autenticacao/fasciculo-autenticacao.pdf'], phish: ['Fascículo Golpes: evite fraudes', 'CERT.br', 'Cartilha em PDF', CB + 'golpes-evite-fraudes/fasciculo-golpes-evite-fraudes.pdf'],
-  malic: ['Fascículo Códigos Maliciosos', 'CERT.br. Está na bibliografia do Edital 02/2026', 'Cartilha em PDF', CB + 'codigos-maliciosos/fasciculo-codigos-maliciosos.pdf'], backup: ['Fascículo Backup', 'CERT.br', 'Cartilha em PDF', CB + 'backup/fasciculo-backup.pdf'],
+  malic: ['Fascículo Códigos Maliciosos', 'CERT.br', 'Cartilha em PDF', CB + 'codigos-maliciosos/fasciculo-codigos-maliciosos.pdf'], backup: ['Fascículo Backup', 'CERT.br', 'Cartilha em PDF', CB + 'backup/fasciculo-backup.pdf'],
   sei: ['Manual do SEI', 'Enap', 'Livro', 'https://repositorio.enap.gov.br/handle/1/2257'], dec8539: ['Decreto nº 8.539/2015: processo eletrônico federal', 'Planalto', 'Texto da norma', 'https://planalto.gov.br/ccivil_03/_Ato2015-2018/2015/Decreto/D8539.htm'],
   // Legislação
   cf: ['Constituição Federal, texto compilado', 'Planalto', 'Texto da lei', PL + 'constituicao/constituicaocompilado.htm'], ceam: ['Constituição do Estado do Amazonas', 'Tribunal de Justiça do Amazonas', 'Texto da lei em PDF', 'https://www.tjam.jus.br/phocadownloadpap/constituicao_do_estado_do_amazonas.pdf'],
@@ -69,16 +69,28 @@ const MATERIAIS = {
   arq: ['Gestão de Documentos (curso do SIGA)', 'Arquivo Nacional, cópia da UFMG', 'Apostila em PDF', 'https://www.ufmg.br/prorh/wp-content/uploads/2022/10/curso_gestao_docs_siga.pdf'], arqguia: ['Guia de Gestão de Documentos', 'Arquivo Nacional', 'Livro em PDF', 'https://www.gov.br/arquivonacional/pt-br/servicos/publicacoes/Guiadegestaodedocumentos.pdf'],
   lai: ['Lei de Acesso à Informação', 'Planalto', 'Texto da lei', PL + '_ato2011-2014/2011/lei/l12527.htm'], laiman: ['Aplicação da LAI, 4ª edição', 'Controladoria-Geral da União', 'Livro em PDF', 'https://www.gov.br/mpa/pt-br/acesso-a-informacao/aplicacao-da-lai-2019-4a-edicao-1.pdf'],
 };
+// Obras da bibliografia do edital e cadernos de prova, acrescentados em 30/12/2026.
+Object.assign(MATERIAIS, {
+  dec6583: ['Decreto nº 6.583/2008: Acordo Ortográfico', 'Planalto', 'Texto da norma', PL + '_ato2007-2010/2008/decreto/d6583.htm'], volp: ['VOLP: vocabulário ortográfico, 6ª edição', 'Academia Brasileira de Letras', 'Página', 'https://www2.academia.org.br/nossa-lingua/vocabulario-ortografico'],
+  estgeo: ['Estudos de geografia do Amazonas', 'Seduc/AM, Oliveira e Mourão', 'Livro em PDF', 'https://zenodo.org/records/15499533'], atlas: ['Atlas geográfico escolar, 9ª edição', 'IBGE', 'Livro', 'https://www.ibge.gov.br/geociencias/atlas/nacional/16633-atlas-geografico-escolar.html'], batalha: ['A batalha da borracha na Segunda Guerra Mundial', 'Edufac, Pedro Martinello', 'Livro', 'https://www3.ufac.br/editora/publicacoes/a-batalha-da-borracha-na-segunda-guerra-mundial'],
+  cf143: ['Constituição Federal, até a Emenda 143', 'Câmara dos Deputados', 'Texto da lei em PDF', 'https://www2.camara.leg.br/atividade-legislativa/legislacao/constituicao1988/arquivos/ConstituicaoTextoAtualizado_EC%20143.pdf'], eca24: ['ECA, edição de 2024', 'Ministério dos Direitos Humanos. Mudanças posteriores estão no Planalto', 'Texto da lei em PDF', 'https://www.gov.br/mdh/pt-br/navegue-por-temas/crianca-e-adolescente/publicacoes/eca_mdhc_2024.pdf'],
+  l14945: ['Lei nº 14.945/2024: novo Ensino Médio', 'Planalto', 'Texto da lei', PL + '_ato2023-2026/2024/lei/l14945.htm'], l15388: ['Lei nº 15.388/2026: Plano Nacional de Educação', 'Planalto', 'Texto da lei', PL + '_ato2023-2026/2026/lei/l15388.htm'], l4605: ['Lei nº 4.605/2018: concursos públicos no Amazonas', 'Imprensa Oficial do Amazonas', 'Texto da lei', 'https://legisla.imprensaoficial.am.gov.br/diario_am/12/2018/5/705'],
+});
+{ const CN = 'https://www.gov.br/gestao/pt-br/concursonacional/', CP = CN + 'caderno-de-provas/', GB = CN + 'gabaritos-finais/cpnu2024_gabaritosoficiais_todos-os-blocos-'; Object.assign(MATERIAIS, {
+  cnb8m: ['CPNU 2024, nível médio: Português', 'Cesgranrio, prova da manhã', 'Prova em PDF', CP + 'manha/prova-8-gabarito-1-nivel-intermediario-manha.pdf'], cnb8t: ['CPNU 2024, nível médio: Direito, Matemática e Realidade', 'Cesgranrio, prova da tarde', 'Prova em PDF', CP + 'tarde/prova-16-gabarito-1-nivel-intermediario-tarde.pdf'],
+  cnb7m: ['CPNU 2024, Gestão Governamental: manhã', 'Cesgranrio, nível superior', 'Prova em PDF', CP + 'manha/prova-7-gabarito-1-gestao-governamental-e-administacao-publica-manha.pdf'], cnb7t: ['CPNU 2024, Gestão Governamental: tarde', 'Cesgranrio, nível superior', 'Prova em PDF', CP + 'tarde/prova-15-gabarito-1-gestao-governamental-e-administracao-publica-tarde.pdf'],
+  cngabm: ['Gabaritos finais do CPNU 2024: manhã', 'Cesgranrio', 'Gabarito em PDF', GB + 'manha.pdf'], cngabt: ['Gabaritos finais do CPNU 2024: tarde', 'Cesgranrio', 'Gabarito em PDF', GB + 'tarde.pdf'] }); }
+const CADERNOS = 'cnb8m cnb8t cnb7m cnb7t cngabm cngabt';
 // Material que serve para a matéria inteira.
-const AP_MAT = { pt: 'ptufv ptgeral', rl: 'rltj matufv matpnap', geo: 'histam geoam geodiv', inf: 'infmec infufv', leg: 'cf ceam l1762 l1778 r138', ce: 'gestpub orgproc arq' };
+const AP_MAT = { pt: 'ptufv ptgeral', rl: 'rltj matufv matpnap', geo: 'estgeo histam geoam geodiv atlas', inf: 'infmec infufv', leg: 'cf143 cf ceam l1762 l1778 l4605 l15388 r138', ce: 'gestpub orgproc arq' };
 // Assunto do cronograma → materiais, do mais direto ao mais longo.
 const AP_ASSUNTO = {
-  r8: 'interp interpex', r15: 'conot', r22: 'coesao', r29: 'classes', r36: 'periodo coord subord', r43: 'regv regn regex', r50: 'crase', r57: 'pron coloc', r64: 'conc', r71: 'hiper ordemex', r78: 'sinon homon pontu orto acent',
+  r8: 'interp interpex', r15: 'conot', r22: 'coesao', r29: 'classes', r36: 'periodo coord subord', r43: 'regv regn regex', r50: 'crase', r57: 'pron coloc', r64: 'conc', r71: 'hiper ordemex', r78: 'sinon homon pontu orto acent volp dec6583',
   r9: 'rltj tabv', r16: 'rltj tabv', r23: 'venn rltj', r30: 'natur', r37: 'multi mmc', r44: 'inteiros racio', r51: 'razao grand', r58: 'regra3 porc', r65: 'eq1', r72: 'unid volume', r79: 'area volume media',
-  r5: 'fapesp goeldi quilom', r10: 'histam', r17: 'casam histam', r24: 'oliberal caban senado durango cabart', r31: 'parintins boilei boiiphan unesco tombados', r38: 'borracha histam', r45: 'retir posborr soldados soldufam borracha', r52: 'snuc ucisa seca calha', r59: 'zfm suframa pim', r66: 'econam crescer manejo estado suframa', r73: 'mapa estado', r80: 'geoam geodiv hidro quilom',
+  r5: 'fapesp goeldi quilom', r10: 'histam', r17: 'casam histam', r24: 'oliberal caban senado durango cabart', r31: 'parintins boilei boiiphan unesco tombados', r38: 'borracha histam', r45: 'retir posborr soldados soldufam borracha batalha', r52: 'snuc ucisa seca calha', r59: 'zfm suframa pim', r66: 'estgeo econam crescer manejo estado suframa', r73: 'mapa estado estgeo atlas', r80: 'estgeo geoam geodiv hidro quilom',
   r11: 'hardware infmec', r18: 'infmec infufv', r25: 'writer loguia lolivros', r32: 'calc loguia lolivros', r39: 'impress loguia lolivros', r46: 'infmec', r53: 'infmec nuvemsc', r60: 'nuvem nuvemsc', r67: 'autent phish malic backup', r74: 'lgpd lgpdg', r81: 'backup malic sei dec8539',
-  r12: 'cf', r19: 'ceam', r26: 'l1762 l1762p', r33: 'l1762 l1762p', r40: 'l1762 l1762p', r47: 'l1762 l1762p', r54: 'l3951', r61: 'ldb', r68: 'eca',
-  r4: 'cf gestpub', r6: 'teoadm orgproc', r13: 'direta orgproc', r20: 'orgproc gestpub', r27: 'orgproc teoadm gestpub', r34: 'gestpub atend', r41: 'pubpriv gestpub', r48: 'qualid gestpub', r55: 'gestpub atend enap2', r62: 'arq arqguia enap3', r69: 'arq lai laiman', r75: 'manual3 redacao', r76: 'arqguia arq sei', r82: 'atend l1762 lgpd manual3 lai sei',
+  r12: 'cf143 cf', r19: 'ceam', r26: 'l1762 l1762p', r33: 'l1762 l1762p', r40: 'l1762 l1762p', r47: 'l1762 l1762p', r54: 'l3951', r61: 'ldb l14945', r68: 'eca24 eca',
+  r4: 'cf143 cf gestpub', r6: 'teoadm orgproc', r13: 'direta orgproc', r20: 'orgproc gestpub', r27: 'orgproc teoadm gestpub', r34: 'gestpub atend', r41: 'pubpriv gestpub', r48: 'qualid gestpub', r55: 'gestpub atend enap2', r62: 'arq arqguia enap3', r69: 'arq lai laiman', r75: 'manual3 redacao', r76: 'arqguia arq sei', r82: 'atend l1762 lgpd manual3 lai sei',
 };
 // PDFs: código → [páginas, onde abre, licença]. 'aqui' = cópia em apostilas/pdf, só de obras com licença aberta ou textos de lei;
 // 'la' = lido do site de origem, que permite; 'moldura' = o próprio site aparece dentro do leitor, só no computador; 'fora' = abre em outra aba.
@@ -88,6 +100,7 @@ const PDFS = {
   orgproc: [109, 'aqui', CAPES], teoadm: [115, 'aqui', CAPES], gestpub: [58, 'aqui', CAPES], infmec: [232, 'aqui', GOV], atend: [25, 'aqui', GOV], laiman: [56, 'aqui', GOV], arqguia: [73, 'aqui', 'Creative Commons'],
   autent: [22, 'aqui', CERT], phish: [21, 'aqui', CERT], malic: [29, 'aqui', CERT], backup: [14, 'aqui', CERT], casam: [29, 'aqui', 'Creative Commons BY-NC-SA 4.0'], parintins: [27, 'aqui', 'Creative Commons BY 4.0'], soldufam: [18, 'aqui', 'Creative Commons BY 4.0'],
   posborr: [27, 'aqui', 'Creative Commons BY 3.0'], soldados: [19, 'aqui', 'Creative Commons BY-NC 4.0'], loguia: [515, 'aqui', 'Creative Commons BY 4.0'], l1762: [25, 'aqui', LEI], ceam: [97, 'aqui', LEI], lgpdg: [20, 'aqui', CITA], enap2: [15, 'aqui', ENAP], enap3: [12, 'aqui', ENAP],
+  estgeo: [360, 'aqui', 'Creative Commons BY 4.0; imagens reduzidas para abrir mais rápido'], cf143: [161, 'aqui', LEI], eca24: [210, 'aqui', GOV], cnb8m: [8, 'aqui', GOV], cnb8t: [16, 'aqui', GOV], cnb7m: [12, 'aqui', GOV], cnb7t: [12, 'aqui', GOV], cngabm: [3, 'aqui', GOV], cngabt: [9, 'aqui', GOV],
   quilom: [128, 'la'], ptgeral: [65, 'moldura'], matufv: [116, 'moldura'], rltj: [21, 'moldura'], nuvemsc: [58, 'moldura'], durango: [175, 'moldura'],
   arq: [109, 'fora'], calha: [12, 'fora'], l1762p: [106, 'fora'], mapa: [1, 'fora'],
 };

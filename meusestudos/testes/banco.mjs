@@ -15,5 +15,10 @@ for (const [id, r, q, a, x, t] of Q) {
   if (a[0].length > Math.max(...a.slice(1).map(s => s.length))) maior++;
 }
 for (const m in prova) if (c[m] < prova[m] * 20) falhas.push(`${m}: ${c[m]} questões, faltam ${prova[m] * 20 - c[m]} para 20 provas`);
+// Questões de provas reais
+const R = new Function('PLANO', le('questoes.js') + le('questoes2.js') + le('oficiais.js') + ';return { O: OFICIAIS, R: RECORTES, P: PROVAS_OF, T: TEXTOS }')([...plano.matchAll(/(\d+)/g)].map(x => ({ id: 'r' + x[1], m: 'x' })));
+for (const q of R.O) { if (q.a.length !== 5 || new Set(q.a.map(s => s.trim())).size !== 5 || q.certa < 0 || !q.x || q.x.length < 40 || !R.P[q.of] || (q.rec && !R.R[q.rec]) || (q.t && !R.T[q.t])) falhas.push(q.id + ': questão real com defeito'); }
+for (const k in R.R) if (k !== 'cn8' && !R.O.some(q => q.rec === k)) falhas.push(k + ': recorte sem questão');
+console.log(R.O.length, 'questões de provas reais');
 console.log(Q.length, 'questões', c, `a correta é a mais longa em ${Math.round(maior / Q.length * 100)}%`);
 console.log(falhas.length ? falhas.join('\n') : 'nenhuma falha'); process.exitCode = falhas.length ? 1 : 0;

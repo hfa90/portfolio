@@ -10,6 +10,9 @@ Plataforma de estudos para o concurso SEDUC/AM, Assistente Técnico. Sem instala
 - `plano.js`: cronograma importado da planilha (o id é a linha da planilha)
 - `apostilas.js`: links das apostilas gratuitas por matéria e por assunto (só o endereço, sem copiar o conteúdo)
 - `questoes.js`, `questoes2.js`: banco com 804 questões inéditas, suficiente para 20 provas completas sem repetir. A primeira alternativa é a correta; o app embaralha. Questão nova entra no fim, com id novo.
+- `oficiais.js`: 91 questões de provas reais, com o gabarito final. As do Concurso Nacional de 2024 (Cesgranrio) aparecem recortadas do caderno oficial em PDF, na hora, sem alteração; as da Seduc/AM de 2018 estão escritas. Anuladas e de gabarito discutível ficaram de fora.
+- `fontes.js`: bibliografia do Edital 01/2026, selo "Oficial do edital", de onde veio cada questão, comentário da correção e o recorte das provas.
+- Sorteio: treinos, simulado do assunto e prova completa usam só questões que a pessoa ainda não viu. O que apareceu sem resposta fica em `cfg/vistasq`. Quando as novas acabam, o app avisa e pergunta. Zerar os estudos também zera isso.
 - `testes/banco.mjs`: `node testes/banco.mjs` confere o formato do banco e simula 20 provas
 - `testes/fluxo.js`: teste dos fluxos principais, para rodar no console com a página aberta localmente
 
@@ -22,7 +25,7 @@ A tela de entrada organiza o acesso e protege os dados de cada conta no Supabase
 - `emails/`: modelos dos e-mails de confirmação e de troca de senha, para colar no Supabase (Authentication, Emails). As imagens são carregadas do site.
 - `celular.css`: letra, medidas e janelas no padrão do iPhone. `leitor.js` e `lib/`: leitor de PDF (pdf.js, licença Apache 2.0).
 - `apostilas/pdf/`: cópias só de obras com licença aberta, reprodução permitida ou textos de lei; a licença de cada uma está em `PDFS`, no fim de `apostilas.js`. `apostilas/capas/`: miniaturas.
-- `concursos.js`, `mapabr.js`, `editais/`: tela de escolha do concurso, com dados conferidos nos editais em 30/12/2026, contorno dos estados (IBGE) e os PDFs. Só o concurso com `conteudo: true` abre cronograma, questões e simulados; os outros têm uma tela própria com edital, datas e inscrição.
+- `concursos.js`, `mapabr.js`, `editais/`: tela de escolha do concurso, com dados conferidos nos editais em 30/12/2026, contorno dos estados (IBGE) e os PDFs. Só o concurso com `conteudo: true` abre cronograma, questões e simulados; os outros têm uma tela própria com edital, datas e inscrição. Depois do concurso vem o cargo (`CARGOS`); só o que tem `pronto: true` abre o material.
 - `agenda.js`: criar, editar, mover e excluir assuntos, pela lista ou pelo dia no calendário.
 - `estudo.js`, `resumos.js`: estudo em etapas na tela Foco (leitura, simulado do assunto e conclusão) e resumos próprios. O assunto só conclui com leitura e simulado feitos; os limites (5 minutos de leitura, 15 segundos por questão, 70% de acerto) ficam no alto de `estudo.js`.
 - `mapa.js`: mapa mental da prova, em mapa, trilha ou lista, conforme a preferência e o fôlego do dia.

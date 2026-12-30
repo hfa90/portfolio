@@ -7,11 +7,30 @@ const CONCURSOS = {
   'pp-pe': { uf: 'PE', estado: 'Pernambuco', orgao: 'Polícia Penal de Pernambuco', nome: 'Secretaria de Administração Penitenciária', cargo: 'Policial Penal', nivel: 'Superior', banca: 'Cebraspe', vagas: '700', extra: 'para início imediato', salario: 'R$ 5.667,92', ini: '2026-11-12', fim: '2027-01-04', prova: '2027-03-21', edital: 'editais/policia-penal-pe-2026.pdf', site: 'https://www.cebraspe.org.br/concursos', cor: ['#1c3f8f', '#ffe08a'] },
   'cdhu-sp': { uf: 'SP', estado: 'São Paulo', orgao: 'CDHU São Paulo', nome: 'Companhia de Desenvolvimento Habitacional e Urbano', cargo: '17 cargos', nivel: 'Médio e superior', banca: 'Vunesp', vagas: '100', extra: 'em 17 cargos', salario: 'até R$ 16.388,66', ini: '2027-01-11', fim: '2027-02-18', prova: '2027-04-11', edital: 'editais/cdhu-sp-2026.pdf', site: 'https://www.vunesp.com.br', cor: ['#3a3a44', '#ffd9d9'] },
 };
+// Cargos do Edital 01/2026 da Seduc/AM. Escolaridade: Anexo II. Remuneração inicial: item 2.3. Provas: itens 3.2 e 10.1.
+const CARGOS = {
+  'seduc-am': {
+    at: { n: 'Assistente Técnico', faz: 'Cuida de documentos, atende o público e apoia a escola e a secretaria.', esc: 'Ensino médio', mais: 'e noções de informática', sal: 'R$ 2.512,38', h: '30 horas por semana', prova: '40 questões, à tarde', pronto: true, d: 'papel', c: '#1f62c9' },
+    me: { n: 'Merendeiro', faz: 'Prepara e serve a merenda e cuida da cozinha da escola.', esc: 'Fundamental incompleto', mais: 'a partir do 2º ano, e noções de cozinha', sal: 'R$ 2.153,45', h: '30 horas por semana', prova: '40 questões, à tarde, e prova prática', d: 'panela', c: '#dc6a12' },
+    pr: { n: 'Professor', faz: 'Dá aulas nos anos iniciais ou em uma disciplina.', esc: 'Ensino superior', mais: 'na área da vaga', sal: 'R$ 2.932,18 ou R$ 5.864,31', h: '20 ou 40 horas por semana', prova: '50 questões e redação, de manhã', d: 'quadro', c: '#0f7a4c' },
+    pe: { n: 'Pedagogo', faz: 'Orienta professores, alunos e famílias.', esc: 'Ensino superior', mais: 'em Pedagogia', sal: 'R$ 2.932,18 ou R$ 5.864,31', h: '20 ou 40 horas por semana', prova: '50 questões e redação, de manhã', d: 'conversa', c: '#8a2f8f' },
+    ap: { n: 'Apoio de nível superior', faz: 'Assistente social, bibliotecário, contador, engenheiro, estatístico, nutricionista ou psicólogo.', esc: 'Ensino superior', mais: 'na profissão, com registro no conselho', sal: 'R$ 4.398,30', h: '30 horas por semana', prova: '50 questões e redação, de manhã', d: 'maleta', c: '#b81d4b' },
+  },
+};
+const DESC = {
+  papel: '<rect x="26" y="14" width="46" height="62" rx="6" fill="#fff"/><path d="M36 30h26M36 41h26M36 52h16" stroke="#1c1447" stroke-width="4"/><rect x="58" y="46" width="44" height="32" rx="5" fill="#1c1447"/><rect x="63" y="51" width="34" height="20" rx="2" fill="#ffc63a"/><path d="M52 82h56" stroke="#fff" stroke-width="6"/>',
+  panela: '<path d="M44 26c-5-6 5-9 0-16M60 26c-5-6 5-9 0-16M76 26c-5-6 5-9 0-16" stroke="#fff" stroke-width="4" fill="none"/><path d="M28 40h64v28a14 14 0 0 1-14 14H42a14 14 0 0 1-14-14z" fill="#1c1447"/><rect x="22" y="33" width="76" height="9" rx="4.500" fill="#ffc63a"/><path d="M28 52H16M92 52h12" stroke="#1c1447" stroke-width="7"/>',
+  quadro: '<rect x="18" y="12" width="84" height="54" rx="6" fill="#1c1447"/><path d="M30 30h26M30 42h16" stroke="#fff" stroke-width="4"/><path d="M64 48l10-20 10 20M68 41h12" stroke="#ffc63a" stroke-width="4" fill="none"/><path d="M40 66l-8 18M80 66l8 18" stroke="#fff" stroke-width="6"/>',
+  conversa: '<path d="M18 16h52a7 7 0 0 1 7 7v24a7 7 0 0 1-7 7H40L26 66V54h-8a7 7 0 0 1-7-7V23a7 7 0 0 1 7-7z" fill="#fff"/><path d="M25 30h38M25 41h24" stroke="#1c1447" stroke-width="4"/><path d="M60 46h42a7 7 0 0 1 7 7v17a7 7 0 0 1-7 7h-6v11L83 77H60a7 7 0 0 1-7-7V53a7 7 0 0 1 7-7z" fill="#ffc63a"/><path d="M70 62h.1M81 62h.1M92 62h.1" stroke="#1c1447" stroke-width="6"/>',
+  maleta: '<path d="M46 28v-9a6 6 0 0 1 6-6h16a6 6 0 0 1 6 6v9" stroke="#fff" stroke-width="6" fill="none"/><rect x="18" y="28" width="84" height="52" rx="9" fill="#1c1447"/><path d="M18 50h84" stroke="#fff" stroke-width="4"/><rect x="50" y="43" width="20" height="15" rx="4" fill="#ffc63a"/>',
+};
 const NOMEUF = { AC: 'Acre', AL: 'Alagoas', AM: 'Amazonas', AP: 'Amapá', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MG: 'Minas Gerais', MS: 'Mato Grosso do Sul', MT: 'Mato Grosso', PA: 'Pará', PB: 'Paraíba', PE: 'Pernambuco', PI: 'Piauí', PR: 'Paraná', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RO: 'Rondônia', RR: 'Roraima', RS: 'Rio Grande do Sul', SC: 'Santa Catarina', SE: 'Sergipe', SP: 'São Paulo', TO: 'Tocantins' };
 const corSegura = c => /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#1c1447';
 const linkSeguro = u => /^(https:\/\/|editais\/[\w-]+\.pdf$)/i.test(u || '') ? u : '';
 const concurso = () => CONCURSOS[S.cfg.concurso?.id] || null;
-const temConteudo = () => !concurso() || !!concurso().conteudo;
+// Quem escolheu a Seduc antes de existir esta etapa já estudava para Assistente Técnico.
+const cargosDe = id => CARGOS[id] || null, cargoAtual = () => { const l = cargosDe(S.cfg.concurso?.id); if (!l) return null; const k = l[S.cfg.concurso.cargo] ? S.cfg.concurso.cargo : 'at'; return { ...l[k], id: k }; };
+const temConteudo = () => !concurso() || (!!concurso().conteudo && (!cargoAtual() || !!cargoAtual().pronto));
 function situacao(c, h = hoje()) {
   if (h > c.prova) return ['fim', 'Prova já realizada', 3];
   if (h < c.ini) return ['breve', `Inscrições a partir de ${curta(c.ini)}`, 1];
@@ -27,34 +46,51 @@ function estadoSvg(uf, cls = '') {
   return `<svg class="uf ${cls}" viewBox="${contorno[uf]}" aria-hidden="true"><path d="${UFS[uf]}"/></svg>`;
 }
 const escolhendo = () => !trancado() && NUVEM && (!!ui.escolher || (!livre && !concurso()));
+const passosEsc = n => `<ol class="passosesc" aria-label="Etapas">${['Concurso', 'Cargo'].map((t, i) => `<li class="${i + 1 < n ? 'foi' : i + 1 === n ? 'at' : ''}" ${i + 1 === n ? 'aria-current="step"' : ''}><b>${i + 1}</b>${t}</li>`).join('')}</ol>`;
+// Segunda etapa: o cargo. Um cartão por cargo, com o que faz, quem pode fazer, quanto ganha e se o material está pronto.
+function vCargos() {
+  const id = ui.cargode, c = CONCURSOS[id], l = Object.entries(cargosDe(id)), at = S.cfg.concurso?.id === id && cargoAtual()?.id;
+  return `<div class="esc" style="--c1:${corSegura(c.cor?.[0])};--c2:${corSegura(c.cor?.[1])}">
+<header><div class="lgp" data-marca>${marcaSvg()}<b>Meus estudos</b></div><button class="b" data-a="voltarcargo">Voltar aos concursos</button></header>
+<section class="esc-tit">${passosEsc(2)}<h1 id="crg-t" tabindex="-1">Qual cargo você quer?</h1><p>${e(c.orgao)}. Escolha o que combina com a sua escolaridade. Você pode trocar quando quiser.</p></section>
+<div class="cargos">${l.map(([k, x]) => `<article class="cargo ${x.pronto ? 'pronto' : ''}" style="--cc:${x.c}"><div class="cgd"><svg viewBox="0 0 120 92" preserveAspectRatio="xMinYMid" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round" fill="none">${DESC[x.d]}</svg><span class="cgs">${x.pronto ? 'Pronto para estudar' : 'Em preparação'}</span></div>
+<h2>${e(x.n)}</h2><p>${e(x.faz)}</p><dl><div><dt>Precisa ter</dt><dd>${e(x.esc)} <span class="mut">${e(x.mais)}</span></dd></div><div><dt>Salário inicial</dt><dd>${e(x.sal)}</dd></div><div><dt>Trabalho</dt><dd>${e(x.h)}</dd></div><div><dt>Prova</dt><dd>${e(x.prova)}</dd></div></dl>
+${x.pronto ? `<p class="cgt">Cronograma, ${todas().length} questões, apostilas e simulados.</p>` : ''}<button class="b ${x.pronto ? 'p' : ''}" data-a="usarcargo" data-v="${k}">${at === k ? 'Continuar neste cargo' : x.pronto ? 'Estudar para este cargo' : 'Quero este cargo'}</button></article>`).join('')}</div>
+<p class="esc-pe">São ${e(c.vagas)} vagas, somando todos os cargos. Escolaridade, salário e formato da prova conferidos no Edital 01/2026 em 30 de dezembro de 2026.</p></div>`;
+}
 function vEscolha() {
+  if (ui.cargode && cargosDe(ui.cargode) && CONCURSOS[ui.cargode]) return vCargos();
   const l = listaConcursos(), c = l.find(x => x.id === ui.cid) || l.find(x => x.id === S.cfg.concurso?.id) || l.find(x => x.conteudo) || l[0], h = hoje(), dias = entre(h, c.prova), ufs = new Set(l.map(x => x.uf));
   const vale = { aberta: 'Abertos agora', breve: 'Abrem em 2027', fechada: 'Aguardando a prova', fim: 'Encerrados' };
   return `<div class="esc" style="--c1:${corSegura(c.cor?.[0])};--c2:${corSegura(c.cor?.[1])}">
 <header><div class="lgp" data-marca>${marcaSvg()}<b>Meus estudos</b></div>${concurso() ? '<button class="b" data-a="voltarconc">Voltar aos estudos</button>' : '<button class="b t" data-a="sair">Sair</button>'}</header>
-<div class="esc-corpo"><div class="esc-esq"><section class="esc-tit"><h1>Para qual concurso você vai estudar?</h1><p>Toque em um estado colorido ou em um concurso da lista. Você pode trocar quando quiser.</p></section><div class="esc-mapa"><svg viewBox="0 0 895 905" role="group" aria-label="Mapa do Brasil com os concursos">${Object.keys(UFS).map(u => { const tem = ufs.has(u); return `<path d="${UFS[u]}" class="${tem ? 'tem' : ''} ${u === c.uf ? 'at' : ''}" ${tem ? `data-a="verestado" data-v="${u}" role="button" tabindex="0" aria-label="${NOMEUF[u]}: ${n1(l.filter(x => x.uf === u).length, 'concurso', 'concursos')}"` : ''}><title>${NOMEUF[u]}</title></path>`; }).join('')}</svg></div></div>
+<div class="esc-corpo"><div class="esc-esq"><section class="esc-tit">${passosEsc(1)}<h1>Para qual concurso você vai estudar?</h1><p>Toque em um estado colorido ou em um concurso da lista. Você pode trocar quando quiser.</p></section><div class="esc-mapa"><svg viewBox="0 0 895 905" role="group" aria-label="Mapa do Brasil com os concursos">${Object.keys(UFS).map(u => { const tem = ufs.has(u); return `<path d="${UFS[u]}" class="${tem ? 'tem' : ''} ${u === c.uf ? 'at' : ''}" ${tem ? `data-a="verestado" data-v="${u}" role="button" tabindex="0" aria-label="${NOMEUF[u]}: ${n1(l.filter(x => x.uf === u).length, 'concurso', 'concursos')}"` : ''}><title>${NOMEUF[u]}</title></path>`; }).join('')}</svg></div></div>
 <article class="esc-ficha" aria-live="polite"><div class="esc-uf">${estadoSvg(c.uf)}<div><span>Estado</span><strong>${e(c.estado || NOMEUF[c.uf])}</strong></div></div>
 <div class="esc-sel ${c.s[0]}"><i aria-hidden="true"></i>${c.s[1]}</div><h2 id="esc-n" tabindex="-1">${e(c.orgao)}</h2><p>${e(c.nome)}</p>
 <dl><div><dt>Cargos</dt><dd>${e(c.cargo)}</dd></div><div><dt>Escolaridade</dt><dd>${e(c.nivel)}</dd></div><div><dt>Vagas</dt><dd>${e(c.vagas)} ${e(c.extra || '')}</dd></div><div><dt>Salário</dt><dd>${e(c.salario)}</dd></div><div><dt>Banca</dt><dd>${e(c.banca)}</dd></div><div><dt>Prova</dt><dd>${longa(c.prova)} de ${c.prova.slice(0, 4)}${dias > 0 ? `, em ${n1(dias, 'dia', 'dias')}` : ''}</dd></div></dl>
 <p class="esc-pront">${c.conteudo ? `<strong>Pronto para estudar:</strong> cronograma, ${todas().length} questões, apostilas e simulados para Assistente Técnico.` : '<strong>Material de estudo em preparação.</strong> Por enquanto, a tela deste concurso reúne o edital, as datas e a inscrição.'}</p>
-<div class="lb"><button class="b p" data-a="usarconc" data-v="${e(c.id)}">${c.conteudo ? 'Estudar para este concurso' : 'Acompanhar este concurso'}</button>${linkSeguro(c.edital) ? `<a class="b" href="${e(linkSeguro(c.edital))}" download target="_blank" rel="noopener">Baixar edital</a>` : ''}</div></article></div>
+<div class="lb"><button class="b p" data-a="usarconc" data-v="${e(c.id)}">${cargosDe(c.id) ? 'Escolher meu cargo' : c.conteudo ? 'Estudar para este concurso' : 'Acompanhar este concurso'}</button>${linkSeguro(c.edital) ? `<a class="b" href="${e(linkSeguro(c.edital))}" download target="_blank" rel="noopener">Baixar edital</a>` : ''}</div></article></div>
 ${Object.entries(vale).map(([k, n]) => { const g = l.filter(x => x.s[0] === k); return g.length ? `<section class="esc-lista"><h2>${n}</h2><div>${g.map(x => `<button class="esc-item ${x.id === c.id ? 'at' : ''}" data-a="verconc" data-v="${e(x.id)}" aria-pressed="${x.id === c.id}" style="--c1:${corSegura(x.cor?.[0])};--c2:${corSegura(x.cor?.[1])}">${estadoSvg(x.uf)}<span><b>${e(x.orgao)}</b><span>${e(x.estado || NOMEUF[x.uf])}</span><small>${x.s[1]}</small></span></button>`).join('')}</div></section>` : ''; }).join('')}
 <p class="esc-pe">Informações conferidas nos editais em 30 de dezembro de 2026. Editais podem ser retificados: antes de se inscrever, confira no site da banca. Contorno dos estados: IBGE.</p></div>`;
 }
 // Tela principal de um concurso que ainda não tem material: o que fazer agora, com as datas do edital.
 function vConcurso() {
-  const c = { ...concurso(), id: S.cfg.concurso.id }, h = hoje(), s = situacao(c), d = entre(h, c.prova);
+  const cg = cargoAtual(), c = { ...concurso(), id: S.cfg.concurso.id, ...(cg && { cargo: cg.n, nivel: cg.esc + ' ' + cg.mais, salario: cg.sal, extra: 'somando todos os cargos' }) }, h = hoje(), s = situacao(c), d = entre(h, c.prova);
   const passos = [[c.ini, 'Abertura das inscrições'], [c.fim, 'Último dia de inscrição'], [c.prova, 'Prova']];
-  return `<div class="concpg" style="--c1:${corSegura(c.cor?.[0])};--c2:${corSegura(c.cor?.[1])}"><header>${estadoSvg(c.uf, 'fundo')}<div><p>${e(c.estado || NOMEUF[c.uf])}</p><h1>${e(c.orgao)}</h1><p class="grande">${d > 0 ? `${d === 1 ? 'Falta' : 'Faltam'} <b>${n1(d, 'dia', 'dias')}</b> para a prova.` : d ? 'A prova já foi realizada.' : 'A prova é hoje.'}</p>
-<div class="lb">${linkSeguro(c.edital) ? `<a class="b p" href="${e(linkSeguro(c.edital))}" download target="_blank" rel="noopener">Baixar edital</a>` : ''}${linkSeguro(c.site) ? `<a class="b" href="${e(linkSeguro(c.site))}" target="_blank" rel="noopener noreferrer">${s[0] === 'aberta' ? 'Fazer inscrição no site da banca' : 'Abrir o site da banca'}</a>` : ''}<button class="b" data-a="trocarconc">Trocar de concurso</button></div></div></header>
+  return `<div class="concpg" style="--c1:${corSegura(c.cor?.[0])};--c2:${corSegura(c.cor?.[1])}"><header>${estadoSvg(c.uf, 'fundo')}<div><p>${e(c.estado || NOMEUF[c.uf])}</p><h1>${e(c.orgao)}</h1>${cg ? `<p class="grande"><b>${e(cg.n)}</b></p>` : ''}<p class="grande">${d > 0 ? `${d === 1 ? 'Falta' : 'Faltam'} <b>${n1(d, 'dia', 'dias')}</b> para a prova.` : d ? 'A prova já foi realizada.' : 'A prova é hoje.'}</p>
+<div class="lb">${linkSeguro(c.edital) ? `<a class="b p" href="${e(linkSeguro(c.edital))}" download target="_blank" rel="noopener">Baixar edital</a>` : ''}${linkSeguro(c.site) ? `<a class="b" href="${e(linkSeguro(c.site))}" target="_blank" rel="noopener noreferrer">${s[0] === 'aberta' ? 'Fazer inscrição no site da banca' : 'Abrir o site da banca'}</a>` : ''}<button class="b" data-a="trocarconc">Trocar concurso ou cargo</button></div></div></header>
 <div class="pg"><section class="sec"><h2>Datas do edital</h2><ol class="marcos">${passos.map(([q, t]) => `<li class="${q < h ? 'foi' : ''}"><b>${longa(q)} de ${q.slice(0, 4)}</b><span>${t}</span><small>${q < h ? 'Já passou' : q === h ? 'É hoje' : `Em ${n1(entre(h, q), 'dia', 'dias')}`}</small></li>`).join('')}</ol></section>
-<section class="sec"><h2>Sobre a vaga</h2><dl class="disputa">${[['Cargos', c.cargo], ['Escolaridade', c.nivel], ['Vagas', c.vagas + ' ' + (c.extra || '')], ['Salário', c.salario], ['Banca', c.banca]].map(([a, b]) => `<div><dt>${a}</dt><dd>${e(b)}</dd></div>`).join('')}</dl></section>
-<div class="alerta calmo"><span><strong>Cronograma, questões e apostilas deste concurso ainda não existem aqui.</strong> Seu interesse já ficou registrado. Enquanto isso, você pode estudar com o material da Seduc Amazonas, que tem Português, Lógica e Informática.</span><button class="b" data-a="usarconc" data-v="seduc-am">Abrir o da Seduc</button></div></div></div>`;
+<section class="sec"><h2>Sobre a vaga</h2><dl class="disputa">${[[cg ? 'Cargo' : 'Cargos', c.cargo], ['Escolaridade', c.nivel], ...(cg ? [['Trabalho', cg.h], ['Prova', cg.prova]] : []), ['Vagas', c.vagas + ' ' + (c.extra || '')], ['Salário', c.salario], ['Banca', c.banca]].map(([a, b]) => `<div><dt>${a}</dt><dd>${e(b)}</dd></div>`).join('')}</dl></section>
+<div class="alerta calmo"><span><strong>O material ${cg ? `de ${e(cg.n)}` : 'deste concurso'} ainda está em preparação.</strong> Seu interesse já ficou registrado. ${cg ? 'Enquanto isso, você pode usar o de Assistente Técnico: Português, Geo-história do Amazonas, Informática e Legislação também caem na sua prova, com conteúdo parecido, mas não igual.' : 'Enquanto isso, você pode estudar com o material da Seduc Amazonas, que tem Português, Lógica e Informática.'}</span><button class="b" data-a="usarat">Usar o de Assistente Técnico</button></div></div></div>`;
 }
 const A_CONC = {
   verconc(id) { ui.cid = id; desenhar(); if (innerWidth < 900) $('.esc-ficha')?.scrollIntoView({ block: 'start', behavior: CALMO.matches ? 'auto' : 'smooth' }); $('#esc-n')?.focus({ preventScroll: true }); },
   verestado(uf) { const l = listaConcursos().filter(c => c.uf === uf), i = l.findIndex(c => c.id === ui.cid); if (l.length) A.verconc(l[(i + 1) % l.length].id); },
-  usarconc(id) { if (!CONCURSOS[id]) return; salvar('cfg', 'concurso', { id, ts: Date.now() }); registrarLog('concurso', { id }); ui.escolher = false; ui.cid = null; ir('hoje'); scrollTo(0, 0); if (temConteudo()) dicaEntrada(); },
-  trocarconc() { ui.escolher = true; fechar(); desenhar(); scrollTo(0, 0); }, voltarconc() { ui.escolher = false; desenhar(); scrollTo(0, 0); },
+  usarconc(id) { if (!CONCURSOS[id]) return; if (cargosDe(id)) { ui.cargode = id; ui.escolher = true; desenhar(); scrollTo(0, 0); return void $('#crg-t')?.focus({ preventScroll: true }); } A.fixarconc(id); },
+  usarcargo(k) { const id = ui.cargode; if (cargosDe(id)?.[k]) A.fixarconc(id, k); },
+  usarat() { A.fixarconc('seduc-am', 'at'); },
+  voltarcargo() { ui.cargode = ''; desenhar(); scrollTo(0, 0); },
+  fixarconc(id, cargo) { salvar('cfg', 'concurso', { id, ...(cargo && { cargo }), ts: Date.now() }); registrarLog('concurso', { id, ...(cargo && { cargo }) }); ui.escolher = false; ui.cid = null; ui.cargode = ''; ir('hoje'); scrollTo(0, 0); if (temConteudo()) dicaEntrada(); },
+  trocarconc() { ui.escolher = true; ui.cargode = ''; fechar(); desenhar(); scrollTo(0, 0); }, voltarconc() { ui.escolher = false; ui.cargode = ''; desenhar(); scrollTo(0, 0); },
 };
 document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches?.('path[data-a]')) { ev.preventDefault(); A[ev.target.dataset.a](ev.target.dataset.v); } });

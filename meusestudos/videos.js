@@ -42,8 +42,21 @@ function vAula(x) {
   const d = x.dados;
   return `<div class="pg aulapg m-${d.m}"><div><button class="b" data-a="todasaulas">Todas as aulas</button>${emEstudo() ? ' <button class="b p" data-a="ir" data-v="foco">Voltar ao estudo</button>' : ''}</div><div class="cine"><div class="telav" id="tocador" data-v="${e(x.id)}"><div class="tv">${capaTocar(x)}</div>
 <div class="ctv" hidden><input type="range" class="cipov" id="cipov" min="0" max="1000" value="0" step="1" aria-label="Posição do vídeo"><div class="bts">${btv('vplay', 'play', 'Tocar')}${btv('vpula', 'volta', 'Voltar 10 segundos', '-10')}${btv('vpula', 'vai', 'Avançar 10 segundos', '10')}<span class="tpv" id="tpv">0:00</span><span class="fl"></span><button type="button" class="bv vleg" data-a="vleg" aria-pressed="false" aria-label="Legendas" title="Legendas" hidden>${icv('leg')}</button><button type="button" class="bv vvel" data-a="vvel" aria-label="Velocidade normal" title="Velocidade">1×</button>${btv('vsom', 'som', 'Tirar o som')}${btv('vcheia', 'cheia', 'Tela cheia')}</div></div></div><p id="msgv" class="alerta" role="alert" hidden></p>
-<header class="sec"><span class="mat">${e(NOME(d.m))}${d.s ? ', ' + e(d.s) : ''}</span><h1>${e(d.t)}</h1>${d.x ? `<p class="ler descv">${e(d.x)}</p>` : ''}<div class="lb" id="acoesv">${acoesV(x)}</div></header></div>
+<header class="sec"><span class="mat">${e(NOME(d.m))}${d.s ? ', ' + e(d.s) : ''}</span><h1>${e(d.t)}</h1>${d.x ? `<p class="ler descv">${e(d.x)}</p>` : ''}<div class="lb" id="acoesv">${acoesV(x)}</div></header><section class="sec apv" id="apv" aria-label="Apostilas desta aula">${apostilasV(x)}</section></div>
 <aside class="filav" id="filav" aria-label="Aulas desta matéria">${filaV(x)}</aside></div>`;
+}
+// Assunto da aula: o que a administração marcou ou, sem marca, o mais parecido pelo nome do módulo e do vídeo, na mesma matéria.
+const palavras = s => new Set(simples(s).split(/[^a-z0-9]+/).filter(w => w.length > 3 && !/^(aula|para|como|sobre|parte|curso|entre|pela|pelo|mais|outros|outras|nocoes|geral|seus|suas|questoes|concurso|concursos|prova|provas|exercicios|resumo|completo|completa|estado|amazonas|publico|publica|basico|basica)$/.test(w)).map(w => w.replace(/(oes|ao|aes)$/, 'a').replace(/s$/, '')));
+function assuntoV(x) {
+  const t = x.dados.tid && topico(x.dados.tid); if (t) return [t, true];
+  const ts = topicos().filter(y => y.m === x.dados.m).map(y => [y, palavras(y.a)]), tem = {}; for (const [, w] of ts) for (const k of w) tem[k] = (tem[k] || 0) + 1;
+  const tit = palavras(x.dados.t), md = palavras(x.dados.s || ''); let melhor = null, nt = .3;
+  for (const [y, w] of ts) { let s = 0; for (const k of w) s += ((tit.has(k) ? 2 : 0) + (md.has(k) ? 1 : 0)) / tem[k]; if (s > nt) { nt = s; melhor = y; } }
+  return melhor ? [melhor, false] : null;
+}
+function apostilasV(x) {
+  const a = assuntoV(x), m = x.dados.m; if (a) { const [doAss, geral] = materialDe(a[0]); return `<h2>Apostilas desta aula</h2><p class="mut">${a[1] ? '' : 'Assunto mais próximo desta aula: '}${e(a[0].a)}</p>${doAss}${geral.includes('class="cp') ? `<details class="fontes" ${doAss ? '' : 'open'}><summary>Livros de ${e(NOME(m))}</summary>${geral}</details>` : ''}${a[1] ? '' : `<div class="lb"><button class="b" data-a="praticar" data-v="${e(a[0].id)}">Fazer questões deste assunto</button></div>`}`; }
+  return `<h2>Apostilas de ${e(NOME(m))}</h2>${estante(codigos(AP_MAT[m]), m, [...minhas().filter(y => y.m === m && !y.tid).map(capaMinha), ...apostilasAdm(m, '').map(capaAdm)].join(''))}<div class="lb"><button class="b" data-a="abreapmat" data-v="${m}">Ver todas as apostilas da matéria</button></div>`;
 }
 const capaTocar = x => `<button type="button" class="tocar" data-a="vtoca" data-v="${e(x.id)}" aria-label="Tocar: ${e(x.dados.t)}">${capaV(x, 'gde')}</button>`;
 const acoesV = x => { const ok = vista1(x.id).ok, t = x.dados.tid && topico(x.dados.tid); return `<button class="b ${ok ? 'feita' : 'p'}" data-a="vok" data-v="${e(x.id)}" aria-pressed="${!!ok}">${ok ? 'Assistida' : 'Marcar como assistida'}</button>${t ? `<button class="b" data-a="praticar" data-v="${e(t.id)}">Fazer questões do assunto</button><button class="b" data-a="apostila" data-v="${e(t.id)}">Abrir apostila</button>` : ''}`; };
@@ -51,7 +64,7 @@ const filaV = x => modulosDe(videos(false, x.dados.m)).map(([s, a]) => `<div><h2
 const seguinteV = x => { const l = emOrdem(), i = l.findIndex(y => y.id === x.id), n = l[i + 1]; return n?.dados.m === x.dados.m ? n : null; };
 // A tela é redesenhada a cada sincronização; com a aula aberta, só as laterais mudam, para o vídeo não parar.
 const aulaNaTela = () => vista === 'videos' && ui.vid && $('#tocador')?.dataset.v === ui.vid && videos().some(x => x.id === ui.vid);
-function pintarAula() { const x = videos().find(y => y.id === ui.vid), p = (s, h) => { const n = $(s); if (n && n.innerHTML !== h && n.dataset.h !== h) { const f = n.contains(document.activeElement) && document.activeElement.dataset; n.innerHTML = n.dataset.h = h; if (f?.a) n.querySelector(`[data-a="${f.a}"][data-v="${CSS.escape(f.v || '')}"]`)?.focus({ preventScroll: true }); } }; p('#acoesv', acoesV(x)); p('#filav', filaV(x)); }
+function pintarAula() { const x = videos().find(y => y.id === ui.vid), p = (s, h) => { const n = $(s); if (n && n.innerHTML !== h && n.dataset.h !== h) { const f = n.contains(document.activeElement) && document.activeElement.dataset; n.innerHTML = n.dataset.h = h; if (f?.a) n.querySelector(`[data-a="${f.a}"][data-v="${CSS.escape(f.v || '')}"]`)?.focus({ preventScroll: true }); } }; p('#acoesv', acoesV(x)); p('#apv', apostilasV(x)); p('#filav', filaV(x)); }
 
 // ───────── player ─────────
 let P = null;      // { x, f, t, d, st, vel, mudo, leg, faixas, nativo, vivo, salvo }
@@ -147,6 +160,7 @@ document.addEventListener('input', ev => {
   }, 350);
 });
 const A_VIDEOS = {
+  abreapmat(m) { ui.amat = m; ui.abusca = ''; ir('apostila'); desenhar(); scrollTo(0, 0); },
   aula(id) { fechar(); const x = videos().find(y => y.id === id); if (!x) return aviso('Esta aula saiu do ar.'); if (emEstudo()?.id === x.dados.tid) abriuMaterial('vid:' + id); soltarV(); if (vista !== 'videos') ir('videos'); ui.vid = id; $('#main').innerHTML = ''; desenhar(); scrollTo(0, 0); tocarV(id); },
   todasaulas() { ui.vid = ''; desenhar(); scrollTo(0, 0); }, vmat(v) { ui.vmat = v; desenhar(); }, vtoca: id => tocarV(id),
   vok(id) { const ok = vista1(id).ok; marcarVista(id, { ok: ok ? 0 : 1, ...(ok ? { p: 0 } : {}) }); desenhar(); },

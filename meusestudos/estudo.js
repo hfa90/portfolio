@@ -13,15 +13,17 @@ function estudar(id) {
   const t = topico(id); if (!t) return;
   if (T()) { fechar(); ir('foco'); if (T().tid !== id) aviso('Já existe um cronômetro aberto. Encerre-o para trocar de assunto.'); return; }
   if (t.st || est(id).fim) mudarTopico(id, { est: { rep: (est(id).rep || 0) + 1 } });      // estudar de novo recomeça as etapas; as provas antigas continuam no histórico
-  if (S.run.sim && S.run.sim.tid !== id) salvar('run', 'sim', null);
+  if (S.run.sim && S.run.sim.tid !== id) { guardarVistas(S.run.sim); salvar('run', 'sim', null); }
   iniciarFoco(id, t.m, 50, 10, 1); registrarLog('estudo_iniciou', { tid: id, a: t.a.slice(0, 80) });
 }
 const deEstudo = (id, ate) => provas().filter(p => p.estudo && p.tid === id && (!ate || p.ts < ate));
 const questoesDe = id => todas().filter(q => q.r.includes(id));
-// Até 10 questões do assunto. Quem repete recebe primeiro as que errou. Com menos de 5 no banco, completa com a matéria.
+// Até 10 questões do assunto que a pessoa ainda não viu. Com menos de 5, completa com novas da matéria; só depois repete, começando pelas que errou.
 function sortearEstudo(id) {
-  const t = topico(id), minhasQ = questoesDe(id), ult = deEstudo(id).at(-1), erradas = ult && est(id).rep ? minhasQ.filter(q => ult.qs.includes(q.id) && ult.r[q.id] !== 0) : [];
-  const l = [...erradas, ...sortear(minhasQ.filter(q => !erradas.includes(q)), 10)].slice(0, 10);
+  const t = topico(id), minhasQ = questoesDe(id), nova = naoVista();
+  const l = sortear(minhasQ.filter(nova), 10);
+  if (l.length < 5) l.push(...sortear(todas().filter(q => q.m === t.m && !q.t && nova(q) && !l.includes(q)), 5 - l.length));
+  if (l.length < 5) l.push(...sortear(minhasQ.filter(q => !l.includes(q)), 5 - l.length));
   if (l.length < 5) l.push(...sortear(todas().filter(q => q.m === t.m && !q.t && !l.includes(q)), 5 - l.length));
   return agrupar(l);
 }
@@ -45,7 +47,7 @@ function avaliar(id) {
 const prontoConcluir = id => { const x = est(id); return !!x.lido && !!S.exams[x.sim]; };
 function fecharEstudo(id, av) {
   const antes = S.topics[id], t = T(), min = t?.tid === id && !t.desc ? Math.round(decorrido(t) / 60) : 0; guardarEtapas();
-  if (min >= 1) registrar(uid('l'), min, t); if (t?.tid === id) salvar('run', 'timer', null); salvar('run', 'sim', null); $('#barra').innerHTML = '';
+  if (min >= 1) registrar(uid('l'), min, t); if (t?.tid === id) salvar('run', 'timer', null); guardarVistas(S.run.sim); salvar('run', 'sim', null); $('#barra').innerHTML = '';
   mudarTopico(id, { st: hoje(), rev: [], est: { ...est(id), fim: Date.now() }, av: { pc: Math.round(av.pc * 100), bom: av.bom, ts: Date.now() } });
   registrarLog('assunto_concluiu', { tid: id, a: topico(id).a.slice(0, 80), pc: Math.round(av.pc * 100), bom: av.bom }, av.bom ? 'info' : 'aviso'); return antes;
 }
@@ -62,7 +64,7 @@ function dConcluir(id) {
   }
   const er = v.p.qs.filter(i => v.p.r[i] !== 0).length;
   abrir(`<div class="f fimno"><h2 id="dlg-t">Este estudo foi insatisfatório</h2><p class="as">${e(t.a)}</p><p><strong>Há um risco grave de não pontuar bem neste assunto se você não repetir e melhorar o que está errando.</strong> ${NOME(t.m)} vale ${EDITAL.fmt[t.m] * PESO[t.m]} dos 60 pontos da prova.</p>
-<ul class="motivos">${v.mot.map(([a, b]) => `<li><strong>${a}</strong><span>${b}</span></li>`).join('')}</ul><p>Com as suas respostas até agora, a nota estimada é de ${pts} pontos, contra ${Math.ceil(x.c1)} da nota de corte estimada. A chance de ficar entre as vagas está em ${pcent(ch)}. Dá para virar: repetir hoje, começando pelo que errou, é o que mais ajuda.</p>
+<ul class="motivos">${v.mot.map(([a, b]) => `<li><strong>${a}</strong><span>${b}</span></li>`).join('')}</ul><p>Com as suas respostas até agora, a nota estimada é de ${pts} pontos, contra ${Math.ceil(x.c1)} da nota de corte estimada. A chance de ficar entre as vagas está em ${pcent(ch)}. Dá para virar: releia o que errou e faça outro simulado hoje, com questões novas.</p>
 <div class="lb"><button class="b p" data-a="repetir" data-v="${e(id)}">Repetir agora</button>${er ? `<button class="b" data-a="vererros" data-v="${e(id)}">Ver o que errei</button>` : ''}<button class="b t" data-a="concluirassim" data-v="${e(id)}">Concluir mesmo assim</button></div></div>`);
 }
 function dFalta(id) {
@@ -87,14 +89,14 @@ function materialDe(t) {
 const marcaEt = (n, st) => `<div class="etm" aria-hidden="true"><svg viewBox="-30 -30 60 60">${st === 'ok' ? fruta(0, 0, 1, FOLHA) : `<circle r="21" class="${st}"/><text y="7.500" text-anchor="middle">${n}</text>`}</svg></div>`;
 function vEstudo() {
   const t = emEstudo(), tm = T(), x = est(t.id), sim = S.run.sim?.tid === t.id ? S.run.sim : null, p = S.exams[x.sim], lido = !!x.lido, ks = x.ks || [], pronto = prontoConcluir(t.id), fimD = tm.desc && tm.desc <= Date.now();
-  const [doAss, geral] = lido && !ui.reler ? ['', ''] : materialDe(t), nq = Math.max(5, Math.min(10, questoesDe(t.id).length)), v = p && avaliar(t.id), ab = !lido || ui.reler;
+  const [doAss, geral] = lido && !ui.reler ? ['', ''] : materialDe(t), nvs = questoesDe(t.id).filter(naoVista()).length, nq = Math.max(5, Math.min(10, nvs)), v = p && avaliar(t.id), ab = !lido || ui.reler;
   const parado = !tm.since && !tm.desc;
   return `<div class="pg estudo m-${t.m}"><header class="est-cab">${mat(t.m)}<h1>${e(t.a)}</h1></header><div class="est-corpo">
 <section class="relogio"><div class="agua" style="height:0"></div><div class="t" id="rel" role="timer">00:00</div><p>${tm.desc ? (fimD ? 'Descanso terminado.' : 'Descanso. Levante, beba água e olhe para longe.') : tm.since ? `Bloco ${tm.n + 1}, ${tm.foco} minutos` : 'Pausado'}</p><div class="lb" style="justify-content:center">${tm.desc ? '<button class="b p" data-a="voltarfoco">Começar o próximo bloco</button>' : `<button class="b p" data-a="pausar">${tm.since ? 'Pausar' : 'Continuar'}</button>`}<button class="b" data-a="encerrar">Encerrar</button></div></section>
 <ol class="etapas"><li class="${lido ? 'ok' : 'at'}">${marcaEt(1, lido ? 'ok' : 'at')}<section id="et1"><div class="topo"><h2>Leitura</h2>${lido ? `<button class="b t" data-a="reler">${ui.reler ? 'Recolher' : 'Reler'}</button>` : ''}</div>
 ${lido ? `<p>Feita em ${hm(Math.max(1, gasto(x) / 60))}.</p>` : ''}${ab ? `<p>${ks.length ? 'Pode abrir outro material ou seguir para o simulado.' : `Toque em uma capa para ler aqui mesmo. Reserve pelo menos ${MINLER / 60} minutos${RESUMOS[t.id] ? ': comece pelo resumo e siga para outro material' : ''}. O tempo é contado.`}</p>${doAss}${videosDo(t.id).length ? `<h3>Videoaulas</h3><div class="aulas">${videosDo(t.id).map(cartaoV).join('')}</div>` : ''}${geral.includes('class="cp') ? (doAss ? `<details class="fontes"><summary>Livros da matéria inteira</summary>${geral}</details>` : geral) : ''}${lido ? '' : `<div class="lb"><button class="b ${ks.length ? 'p' : ''}" data-a="fimleitura" ${ks.length ? '' : 'disabled'}>Terminei a leitura</button>${ks.length ? '' : '<span class="mut peq">Libera quando você abrir um material.</span>'}</div>`}` : ''}</section></li>
 <li class="${p ? 'ok' : lido ? 'at' : 'nao'}">${marcaEt(2, p ? 'ok' : lido ? 'at' : 'nao')}<section id="et2"><h2>Simulado do assunto</h2>
-${!lido ? '<p class="mut">Abre quando você terminar a leitura.</p>' : sim ? (parado ? '<p><strong>Simulado pausado.</strong> As questões voltam quando você continuar o cronômetro.</p><div><button class="b p" data-a="pausar">Continuar</button></div>' : vSim(sim)) : p ? vSimFeito(v, t) : `<p>${nq} questões, sem gabarito até o fim, como na prova.${questoesDe(t.id).length < 5 ? ' Este assunto tem poucas questões próprias; o resto vem da mesma matéria.' : ''}</p><div><button class="b p" data-a="comecarsim">Fazer o simulado</button></div>`}</section></li>
+${!lido ? '<p class="mut">Abre quando você terminar a leitura.</p>' : sim ? (parado ? '<p><strong>Simulado pausado.</strong> As questões voltam quando você continuar o cronômetro.</p><div><button class="b p" data-a="pausar">Continuar</button></div>' : vSim(sim)) : p ? vSimFeito(v, t) : `<p>${nq} questões, sem gabarito até o fim, como na prova.${nvs < 5 ? ` ${nvs ? `Só ${n1(nvs, 'é nova', 'são novas')} neste assunto` : 'Você já viu todas deste assunto'}; o resto vem da mesma matéria.` : ' Todas são novas para você.'}</p><div><button class="b p" data-a="comecarsim">Fazer o simulado</button></div>`}</section></li>
 <li class="${pronto ? 'at' : 'nao'}">${marcaEt(3, pronto ? 'at' : 'nao')}<section id="et3"><h2>Conclusão</h2><p class="${pronto ? '' : 'mut'}">${pronto ? 'Tudo pronto. Conclua para receber a avaliação deste estudo.' : `Falta ${[lido ? '' : 'terminar a leitura', p ? '' : 'entregar o simulado'].filter(Boolean).join(' e ')}.`}</p><div><button class="b ${pronto ? 'p' : ''} grande" data-a="concluir" data-v="${e(t.id)}" ${pronto ? '' : 'disabled'}>Concluir estudo</button></div></section></li></ol></div></div>`;
 }
 function vSim(x) {
@@ -107,14 +109,14 @@ function vSimFeito(v, t) {
   return `<div class="simfim"><div class="placar"><b>${Math.round(v.pc * 100)}%</b><span>${v.ok} de ${v.n} certas${v.br ? `, ${v.br} em branco` : ''}<br><span class="mut">${hm(Math.max(1, v.p.used / 60))}, ${Math.round(v.p.used / v.n)} segundos por questão</span></span></div>
 <div class="bar alvo"><i style="width:${Math.round(v.pc * 100)}%"></i><s style="left:${BOM * 100}%"></s></div><p class="mut peq">A marca mostra os ${BOM * 100}% que deixam o assunto seguro.${ant ? ` Na vez anterior, você fez ${pct(ant.qs.filter(i => ant.r[i] === 0).length, ant.qs.length)}%.` : ''}</p>
 ${v.p.e1 ? `<p>Já entrou em Minhas chances: nota estimada de <strong>${Math.round(v.p.e1)} pontos em 60</strong>${d ? `, ${d > 0 ? 'subiu' : 'caiu'} ${n1(Math.abs(d), 'ponto', 'pontos')}` : ''}. <a href="#chances">Ver minhas chances</a></p>` : ''}
-${err.length ? `<details class="fontes" id="errosest"><summary>Ver ${n1(err.length, 'questão que você errou ou pulou', 'questões que você errou ou pulou')}</summary>${err.map(q => `<article class="quest">${blocoQ(q, v.p.r[q.id], true)}${coment(q)}</article>`).join('')}</details>` : ''}<div class="lb"><button class="b" data-a="comecarsim">Fazer outro simulado</button></div></div>`;
+${err.length ? `<details class="fontes" id="errosest"><summary>Ver ${n1(err.length, 'questão que você errou ou pulou', 'questões que você errou ou pulou')}</summary>${err.map(q => `<article class="quest">${blocoQ(q, v.p.r[q.id], true)}${coment(q, false, v.p.r[q.id])}</article>`).join('')}</details>` : ''}<div class="lb"><button class="b" data-a="comecarsim">Fazer outro simulado</button></div></div>`;
 }
 const vaiPara = s => requestAnimationFrame(() => $(s)?.scrollIntoView({ block: 'start', behavior: CALMO.matches ? 'auto' : 'smooth' }));
 // Abriu um material durante o estudo: a leitura começa a contar.
 function abriuMaterial(k) { const t = emEstudo(); if (!t) return; const x = est(t.id); if (x.lido && !ui.reler) return; setEst(t.id, { ks: [...new Set([...(x.ks || []), k])], ...(x.tk === T().k ? {} : contar(x)) }); registrarLog('leitura_abriu', { tid: t.id, k }); }
 document.addEventListener('click', ev => { const a = ev.target.closest('.estudo a.cp[data-k]'); if (a) { abriuMaterial(a.dataset.k); setTimeout(desenhar, 300); } }, true);
 const peLeitura = () => emEstudo() ? `<div class="pel"><b id="rel2" class="num"></b><span>de estudo neste bloco</span><button type="button" class="b p" data-a="fimleitura">Terminei a leitura</button></div>` : '';
-const setSim = o => { salvar('run', 'sim', { ...S.run.sim, ...o }); desenhar(); };
+const setSim = o => { const x = { ...S.run.sim, ...o }; salvar('run', 'sim', { ...x, vi: { ...x.vi, [x.pos]: 1 } }); desenhar(); };
 function entregarSim() {
   const x = S.run.sim, t = topico(x?.tid); if (!x || !t) return; const e0 = esperado(domTudo()), used = Math.max(1, Math.round(gasto(x)));
   salvar('exams', x.id, { ts: Date.now(), dt: hoje(), tit: 'Simulado: ' + (t.a.length > 60 ? t.a.slice(0, 57) + '…' : t.a), qs: x.qs, r: x.r, used, lim: 0, estudo: true, tid: t.id });
@@ -124,12 +126,12 @@ function entregarSim() {
 const A_ESTUDO = {
   estudar, reler() { ui.reler = !ui.reler; desenhar(); }, concluir: dConcluir,
   fimleitura() { const t = emEstudo(); if (!t) return; const x = est(t.id); if (!x.ks?.length) return aviso('Abra um material antes.'); const novo = !x.lido; setEst(t.id, { ...parar(x), lido: x.lido || Date.now() }); if (novo) registrarLog('leitura_terminou', { tid: t.id, seg: Math.round(gasto(x)) }); ui.reler = false; if ($('#leitor').open) $('#leitor').close(); desenhar(); aviso(novo ? 'Leitura registrada. Agora, o simulado do assunto.' : 'Releitura registrada.'); vaiPara('#et2'); },
-  comecarsim() { const t = emEstudo(); if (!t) return; const qs = sortearEstudo(t.id); if (!qs.length) return aviso('Não há questões para este assunto.'); conferirSimulado(t.a, qs, 5); salvar('run', 'sim', { id: uid('x'), tid: t.id, qs: qs.map(q => q.id), r: {}, cut: {}, pos: 0, ...contar({}) }); registrarLog('simulado_comecou', { tid: t.id, n: qs.length }); desenhar(); vaiPara('#et2'); },
+  comecarsim() { const t = emEstudo(); if (!t) return; const qs = sortearEstudo(t.id); if (!qs.length) return aviso('Não há questões para este assunto.'); conferirSimulado(t.a, qs, 5); salvar('run', 'sim', { id: uid('x'), tid: t.id, qs: qs.map(q => q.id), r: {}, cut: {}, pos: 0, vi: { 0: 1 }, ...contar({}) }); registrarLog('simulado_comecou', { tid: t.id, n: qs.length }); desenhar(); vaiPara('#et2'); },
   sresp(k) { const x = S.run.sim; if (!x) return; const id = x.qs[x.pos], r = { ...x.r }; k = Number(k); if (r[id] === k) delete r[id]; else r[id] = k; setSim({ r }); },
   scortar(k) { const x = S.run.sim, id = x.qs[x.pos], c = { ...x.cut[id] }; c[k] ? delete c[k] : c[k] = 1; setSim({ cut: { ...x.cut, [id]: c } }); },
   sir(i) { setSim({ pos: Number(i) }); }, spasso(n) { const p = S.run.sim.pos + Number(n); if (p >= 0 && p < S.run.sim.qs.length) { setSim({ pos: p }); vaiPara('#et2'); } },
   sentregar() { const x = S.run.sim, f = x.qs.length - Object.keys(x.r).length; perguntar('Entregar o simulado?', f ? `${n1(f, 'questão está', 'questões estão')} em branco e ${f === 1 ? 'conta' : 'contam'} como erro. Volte e responda, mesmo com dúvida.` : 'Todas as questões foram respondidas.', 'Entregar simulado', entregarSim); },
-  repetir(id) { fechar(); const x = est(id); mudarTopico(id, { st: null, est: { rep: (x.rep || 0) + 1 } }); salvar('run', 'sim', null); if (!T()) return estudar(id); ir('foco'); desenhar(); scrollTo(0, 0); aviso('Recomeçando. O próximo simulado traz primeiro o que você errou.'); },
+  repetir(id) { fechar(); const x = est(id); mudarTopico(id, { st: null, est: { rep: (x.rep || 0) + 1 } }); guardarVistas(S.run.sim); salvar('run', 'sim', null); if (!T()) return estudar(id); ir('foco'); desenhar(); scrollTo(0, 0); aviso('Recomeçando. O próximo simulado traz questões novas; as que você errou estão no caderno de erros.'); },
   vererros(id) { fechar(); if (T()?.tid === id && vista === 'foco') { const d = $('#errosest'); if (d) { d.open = true; vaiPara('#errosest'); return; } } ui.res = est(id).sim; vista = ''; ir('simulados'); ui.res = est(id).sim; ui.resFiltro = 'erradas'; desenhar(); },
   concluirassim(id) { const v = avaliar(id); if (!v) return; fecharEstudo(id, v); fechar(); ir('hoje'); aviso('Concluído com pendência. Ele volta amanhã para revisão.'); },
 };

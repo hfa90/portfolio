@@ -18,7 +18,8 @@ window.testar = async () => {
       const t = qs.filter(q => q.t); forma &&= qs.length === 40 && t.length === 4 && new Set(t.map(q => q.t)).size === 1;
       S.exams['s' + i] = { ts: i, dt: hoje(), tit: 'x', qs: qs.map(q => q.id), r: Object.fromEntries(qs.map((q, k) => [q.id, k % 3 ? 0 : 1])), used: 9, lim: 9 }; }
     ok('20 provas completas sem repetir questão: ' + vistas.size, rep === 0 && vistas.size === 800); ok('cada prova traz um texto com 4 perguntas', forma);
-    ok('na 21ª prova voltam as erradas antes das certas', Object.keys(MAT).flatMap(m => sortear(todas().filter(q => q.m === m && !q.t), 3)).every(q => !dominio()[q.id] || dominio()[q.id].erro)); S.exams = {}; }
+    for (let i = 21; i < 60 && todas().some(naoVista()); i++) { const qs = Object.keys(MAT).flatMap(m => sortear(todas().filter(q => q.m === m).filter(naoVista()), 40)); S.exams['s' + i] = { ts: i, dt: hoje(), tit: 'x', qs: qs.map(q => q.id), r: Object.fromEntries(qs.map((q, k) => [q.id, k % 3 ? 0 : 1])), used: 9, lim: 9 }; }
+    ok('esgotadas as novas, voltam as erradas antes das certas', !todas().some(naoVista()) && Object.keys(MAT).flatMap(m => sortear(todas().filter(q => q.m === m && !q.t), 3)).every(q => dominio()[q.id].erro)); S.exams = {}; }
   A.completa(); let x = S.run.exam;
   ok('prova 40 sem repetição', x.qs.length === 40 && new Set(x.qs).size === 40 && x.lim === 12600);
   ok('data da prova', cfg().prova === '2027-03-21');
@@ -27,6 +28,7 @@ window.testar = async () => {
   A.entregar(); ok('confirma entrega', $('#dlg').open && $('#dlg').textContent.includes('38')); A.sim();
   let p = provas()[0]; ok('nota 1/40', p.qs.filter(i => p.r[i] === 0).length === 1 && !S.run.exam && ui.res === p.id);
   ok('39 no caderno', caderno().length === 39);
+  { const antes = new Set(provas().flatMap(p => p.qs)); A.completa(); ok('a segunda prova não repete nenhuma', S.run.exam.qs.length === 40 && !S.run.exam.qs.some(i => antes.has(i))); guardarVistas({ qs: [], r: {} }); salvar('run', 'exam', null); ui.res = p.id; }
   const nt = f => notaEdital({ qs: p.qs, r: Object.fromEntries(p.qs.map(i => [i, f(questao(i).m) ? 0 : 1])) });
   ok('nota máxima 60', nt(() => true).feitos === 60 && nt(() => true).passou); ok('só específicos: 40 pontos, mas zera gerais', nt(m => m === 'ce').feitos === 40 && !nt(m => m === 'ce').passou); ok('só gerais: 20 pontos, não passa', nt(m => m !== 'ce').feitos === 20 && !nt(m => m !== 'ce').passou);
   A.verchances(p.id); ok('chances usa a nota da prova', vista === 'chances' && $('#chtopo').textContent.includes(pontos60(p) + ' ponto') && !!$('#curva .fr')); ok('chances aponta 8 assuntos e 6 matérias', $('#chresto').querySelectorAll('.linha').length === 8 && $('#chresto').querySelectorAll('.med:not(:has(.dois))').length === 6 && $('#chresto').querySelectorAll('.bar.dois').length === 6); ui.chTeste = 60; chSaida(); ok('nota de teste', $('#chtopo').textContent.includes('60 pontos')); ui.chTeste = null; setCfg({ mun: 'Parintins', insc: 500 }); desenhar(); ok('município e inscritos', $('#chresto').textContent.includes('Parintins') && $('#chinsc').value === '500'); delete S.cfg.main; ir('simulados'); ui.res = p.id; desenhar();

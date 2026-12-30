@@ -67,12 +67,13 @@ const REV = [1, 7, 30];
 const proxRev = t => { const n = (t.rev || []).length; return t.st && n < 3 ? mais(t.st, REV[n]) : null; };
 
 // Questões: id → {id, r, m, q, a[5] (a[0] é a correta), x, t, ia}
-const fixas = Object.fromEntries(QUESTOES.map(q => [q[0], { id: q[0], r: q[1], m: q[0].replace(/\d+$/, ''), q: q[2], a: q[3], x: q[4], t: q[5] }]));
+const fixas = Object.fromEntries(QUESTOES.map(q => [q[0], { id: q[0], r: q[1], m: q[0].replace(/\d+$/, ''), q: q[2], a: q[3], x: q[4], t: q[5] }]).concat(OFICIAIS.map(q => [q.id, q])));
 const questao = id => fixas[id] || (S.ia[id] && { ...S.ia[id], id, ia: true });
 const todas = () => [...Object.values(fixas).filter(q => !oculto.has('q:' + q.id)), ...Object.keys(S.ia).filter(i => !S.ia[i].fora).map(questao)];
 const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 // Ordem das alternativas: números em ordem crescente (como na prova); o resto, embaralhado de forma fixa por questão.
 function ordem(q) {
+  if (q.certa >= 0) { const o = [1, 2, 3, 4]; o.splice(q.certa, 0, 0); return o; }      // prova real: a ordem do caderno
   const v = q.a.map(s => /^(R\$ )?−?[\d.]+(,\d+)?( ?%| (dias|meses|anos))?$/.test(s) ? parseFloat(s.replace('−', '-').replace(/[^\d,-]/g, '').replace(',', '.')) : NaN);
   const o = [0, 1, 2, 3, 4];
   if (v.every(n => !isNaN(n))) return o.sort((a, b) => v[a] - v[b]);
@@ -92,20 +93,29 @@ function dominio() {
   return s;
 }
 const caderno = () => { const s = dominio(); return Object.keys(s).filter(i => s[i].erro && questao(i) && !S.ia[i]?.fora); };
-const notas = () => { const s = dominio(); return q => !s[q.id] ? 0 : s[q.id].erro ? 1 : 2 + s[q.id].ts / 1e14; };
+// Questões que apareceram na tela. O que foi visto sem resposta fica em cfg/vistasq, para não voltar como novidade.
+const apareceram = x => !x ? [] : [...new Set([...Object.keys(x.vi || { [x.pos]: 1 }).map(i => x.qs[i]), ...Object.keys(x.r)])].filter(Boolean);
+function guardarVistas(x) { const l = apareceram(x), m = Math.round(Date.now() / 6e4); if (l.length) salvar('cfg', 'vistasq', { ...S.cfg.vistasq, ...Object.fromEntries(l.map(i => [i, m])) }); }
+// 0: nunca vista. Depois, na ordem em que podem voltar: vista sem resposta, errada, certa; em cada grupo, a mais antiga primeiro.
+function notas() {
+  const s = dominio(), v = S.cfg.vistasq || {}, ja = new Set([...apareceram(S.run.exam), ...apareceram(S.run.sim)]);
+  return q => s[q.id] ? (s[q.id].erro ? 2 : 3) + s[q.id].ts / 1e14 : v[q.id] ? 1 + v[q.id] / 1e10 : ja.has(q.id) ? 1.9 : 0;
+}
+const naoVista = () => { const n = notas(); return q => n(q) === 0; };
 // Na prova, cada 8 questões da matéria trazem um texto de apoio com até 4 perguntas; o resto é avulso, como faz a banca.
 function sortearProva(m, n) {
-  const l = todas().filter(q => q.m === m), nota = notas(), g = {}, r = [];
+  let l = todas().filter(q => q.m === m); const nota = notas(), g = {}, r = [], novas = l.filter(q => nota(q) === 0), basta = novas.length >= n; if (basta) l = novas;      // enquanto houver novas, só elas entram
   for (const q of l) if (q.t) (g[q.t] ||= []).push(q);
-  const ts = Object.values(g).map(a => [soma(a, nota) / a.length, Math.random(), a]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const ts = Object.values(g).map(a => [basta ? -Math.min(4, a.length) : soma(a, nota) / a.length, Math.random(), a]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   for (const [, , a] of ts.slice(0, Math.round(n / 8))) r.push(...sortear(a, Math.min(4, n - r.length)));
   r.push(...sortear(l.filter(q => !q.t), n - r.length));
   if (r.length < n) r.push(...sortear(l.filter(q => !r.includes(q)), n - r.length));
   return r;
 }
+// As de prova real têm três vezes mais chance de sair do que as inéditas.
 function sortear(cands, n) {
   const nota = notas();
-  return cands.map(q => [nota(q), Math.random(), q]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, n).map(x => x[2]);
+  return cands.map(q => [nota(q), -(Math.random() ** (q.of ? 1 / 3 : 1)), q]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, n).map(x => x[2]);
 }
 const agrupar = qs => [...qs].sort((a, b) => Object.keys(MAT).indexOf(a.m) - Object.keys(MAT).indexOf(b.m) || (a.t || 'zz').localeCompare(b.t || 'zz'));
 
@@ -158,7 +168,7 @@ const SINC = { local: 'Salvo só neste aparelho', ligando: 'Conectando…', ok: 
 const NUVEM = !window.claude?.use;   // no claude.ai a sincronização é da própria página, sem login
 function nav() {
   $('#itens').innerHTML = Object.entries(VIS).filter(([k]) => k === 'admin' ? Acesso.admin : !['salas', 'forum'].includes(k) || NUVEM).map(([k, v]) => `<a href="#${k}" class="n-${k} ${k === 'mais' && ['videos', 'foco', 'mapa', 'forum', 'salas', 'chances', 'desempenho', 'admin'].includes(vista) ? 'par' : ''}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${v}</span></a>`).join('') +
-    `<div class="pes">${NUVEM && concurso() ? `<button data-a="trocarconc" title="Trocar concurso">${ic('trocar')}Concurso</button>` : ''}<button data-a="ajustes">${ic('ajustes')}Ajustes</button>${sessao() ? `<button class="vai" data-a="sair">${ic('sair')}Sair</button>` : ''}</div>`;
+    `<div class="pes">${NUVEM && concurso() ? `<button data-a="trocarconc" title="Trocar concurso ou cargo">${ic('trocar')}Trocar cargo</button>` : ''}<button data-a="ajustes">${ic('ajustes')}Ajustes</button>${sessao() ? `<button class="vai" data-a="sair">${ic('sair')}Sair</button>` : ''}</div>`;
   $('#faixa .sinc').textContent = SINC[sinc];
 }
 function rota() {
@@ -194,7 +204,7 @@ function desenhar() {
   if (vista === 'mapa') pintarMapa(false);
   if (vista === 'chances') chSaida();
   if (vista === 'salas') pintarSala();
-  pulso(); barraCor();
+  pintarRecs(); pulso(); barraCor();
 }
 let tSinc;
 function aoSincronizar(mudou) {
@@ -222,15 +232,16 @@ function vHoje() {
   const seg = segunda(h), dias = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = mais(seg, i); return [d, minDe(l => l.dt === d)]; });
   const tot = soma(dias, d => d[1]), mx = Math.max(120, ...dias.map(d => d[1]));
   const fim = ts.length ? ts.at(-1).d : null, fp = c.prova && entre(h, c.prova);
+  const nova = naoVista();
   const cartoes = (doDia.length ? doDia : prox.slice(0, 1)).map(t => {
-    const nq = todas().filter(q => q.r.includes(t.id)).length, min = minDe(l => l.tid === t.id);
+    const doT = questoesDe(t.id), nq = doT.length, nn = doT.filter(nova).length, min = minDe(l => l.tid === t.id);
     return `<article class="hoje m-${t.m} ${t.st ? 'ok' : ''}"><div class="lb" style="justify-content:space-between">${mat(t.m)}<span class="mut">${t.d === h ? '' : cap(fmt(t.d, { weekday: 'long' })) + ', ' + longa(t.d) + '. '}${min ? hm(min) + ' de ' : ''}${hm(t.h * 60)}</span></div>
 <p class="as">${e(t.a)}</p><div class="lb">${t.st ? '<strong>Concluído.</strong>' : `<button class="b p" data-a="estudar" data-v="${e(t.id)}">Começar a estudar</button>`}
-<button class="b" data-a="praticar" data-v="${e(t.id)}">${nq ? 'Praticar ' + n1(nq, 'questão', 'questões') : 'Criar questões'}</button>
+<button class="b" data-a="praticar" data-v="${e(t.id)}">${nn ? 'Praticar ' + n1(nn, 'questão nova', 'questões novas') : nq ? 'Praticar de novo' : 'Criar questões'}</button>
 <button class="b" data-a="apostila" data-v="${e(t.id)}">Abrir apostila</button>
 <button class="b t" data-a="abrir" data-v="${e(t.id)}">Ver detalhes</button></div></article>`;
   }).join('');
-  return `<header class="rio"><div class="tx"><div class="lg" data-marca>${marcaSvg()}<b>Meus estudos</b></div><h1>${cap(fmt(h, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1>
+  return `<header class="rio"><div class="tx"><div class="lg" data-marca>${marcaSvg()}<b>Meus estudos</b></div>${NUVEM && concurso() ? `<button class="meucargo" data-a="trocarconc"><span>${e(concurso().orgao)}</span><b>${e(cargoAtual()?.n || '')}</b><u>Trocar</u></button>` : ''}<h1>${cap(fmt(h, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1>
 <p>${feitos} de ${ts.length} assuntos concluídos.${fim ? ` O cronograma vai até ${longa(fim)}.` : ''}${c.prova && fp >= 0 ? ` ${fp ? (fp === 1 ? 'Falta 1 dia' : `Faltam ${fp} dias`) + ' para a prova.' : 'A prova é hoje.'}` : ''}</p></div><svg id="rio" role="img" aria-label="Progresso: ${pct(feitos, ts.length)}% do cronograma"></svg><p class="leg">Cada fruta é um assunto. Ela se abre quando você conclui.</p></header>
 <div class="pg"><div class="duas"><div class="col">
 ${avisosAdm()}${atr.length ? `<div class="alerta"><span><strong>${n1(atr.length, 'assunto ficou', 'assuntos ficaram')} para trás.</strong> Dá para reorganizar as datas sem refazer tudo.</span><button class="b" data-a="replanejar">Reorganizar</button></div>` : ''}
@@ -333,7 +344,7 @@ const SELO = '<svg class="pdf" viewBox="0 0 30 36" aria-hidden="true"><path d="M
 function capa(k, m) {
   const [t, de, tipo, u] = MATERIAIS[k], p = PDFS[k], l = lidos()[k], aqui = abreAqui(k);
   const tp = /lei|norma/i.test(tipo) ? 'lei' : /Report|Artigo/.test(tipo) ? 'jornal' : /Livro|Curso|livros/.test(tipo) ? 'livro' : 'pagina';
-  const dentro = `<span class="ca">${p ? `<img src="apostilas/capas/${k}.webp" alt="" loading="lazy" decoding="async">${SELO}${l ? `<span class="li"><i style="width:${Math.max(3, pct(l.p, l.n))}%"></i></span>` : ''}` : `<span class="arte"><svg viewBox="0 0 24 24" aria-hidden="true">${TIPO[tp]}</svg><b>${silabas(e(t))}</b></span>`}</span>${p ? `<span class="tt">${e(t)}</span>` : ''}<span class="mut">${l ? `Página ${l.p} de ${l.n}` : p ? n1(p[0], 'página', 'páginas') + (aqui ? '' : ', abre no site') : e(de)}</span>`;
+  const dentro = `<span class="ca">${p ? `<img src="apostilas/capas/${k}.webp" alt="" loading="lazy" decoding="async">${SELO}${l ? `<span class="li"><i style="width:${Math.max(3, pct(l.p, l.n))}%"></i></span>` : ''}` : `<span class="arte"><svg viewBox="0 0 24 24" aria-hidden="true">${TIPO[tp]}</svg><b>${silabas(e(t))}</b></span>`}</span>${p ? `<span class="tt">${e(t)}</span>` : ''}<span class="mut">${l ? `Página ${l.p} de ${l.n}` : p ? n1(p[0], 'página', 'páginas') + (aqui ? '' : ', abre no site') : e(de)}</span>${OFICIAL.has(k) ? seloEdital() : ''}`;
   return aqui ? `<button class="cp m-${m}" data-a="ler" data-v="${k}">${dentro}</button>` : `<a class="cp m-${m}" data-k="${k}" href="${e(u)}" target="_blank" rel="noopener noreferrer">${dentro}<span class="so"> (abre em outra aba)</span></a>`;
 }
 const estante = (ks, m, antes = '') => `<div class="prat">${antes}${[...ks].sort((a, b) => !!PDFS[b] - !!PDFS[a]).map(k => capa(k, m)).join('')}</div>`;
@@ -345,11 +356,11 @@ function vApostila() {
   const secoes = Object.keys(MAT).filter(m => !ui.amat || m === ui.amat).map(m => {
     const l = ts.filter(t => t.m === m).map(t => [t, codigos(AP_ASSUNTO[t.id]), meus.filter(x => x.tid === t.id)]).filter(([t, ks, mx]) => !b || simples(t.a).includes(b) || acha(ks) || mx.some(achaMeu));
     const ga = apostilasAdm(m).filter(x => !b || achaMeu(x.dados)), g = codigos(AP_MAT[m]).filter(k => !b || acha([k])), mg = meus.filter(x => x.m === m && !topico(x.tid) && (!b || achaMeu(x)));
-    return !l.length && !g.length && !mg.length && !ga.length ? '' : `<section class="sec m-${m}">${g.length || mg.length || ga.length ? `<div class="geral"><h2>${NOME(m)}</h2><p>Para a matéria inteira</p>${estante(g, m, mg.map(capaMinha).join('') + ga.map(capaAdm).join(''))}</div>` : `<h2>${NOME(m)}</h2>`}<div>${l.map(([t, ks, mx]) => `<article class="assunto" id="ap-${e(t.id)}" tabindex="-1"><div><h3>${e(t.a)}</h3><p class="mut peq">${t.st ? 'Concluído em ' + curta(t.st) : t.d === h ? 'Estudo de hoje' : 'Marcado para ' + curta(t.d)}</p></div>${ks.length || mx.length || RESUMOS[t.id] ? estante(ks, m, capaResumo(t) + mx.map(capaMinha).join('')) : '<p class="mut">Sem material próprio. Use os da matéria inteira.</p>'}<div class="lb"><button class="b" data-a="estudar" data-v="${e(t.id)}">Estudar com cronômetro</button><button class="b t" data-a="abrir" data-v="${e(t.id)}">Anotações</button></div></article>`).join('')}</div></section>`;
+    return !l.length && !g.length && !mg.length && !ga.length ? '' : `<section class="sec m-${m}">${g.length || mg.length || ga.length ? `<div class="geral"><h2>${NOME(m)}</h2><p>Para a matéria inteira</p>${estante(g, m, mg.map(capaMinha).join('') + ga.map(capaAdm).join(''))}${b ? '' : vBiblio(m)}</div>` : `<h2>${NOME(m)}</h2>`}<div>${l.map(([t, ks, mx]) => `<article class="assunto" id="ap-${e(t.id)}" tabindex="-1"><div><h3>${e(t.a)}</h3><p class="mut peq">${t.st ? 'Concluído em ' + curta(t.st) : t.d === h ? 'Estudo de hoje' : 'Marcado para ' + curta(t.d)}</p></div>${ks.length || mx.length || RESUMOS[t.id] ? estante(ks, m, capaResumo(t) + mx.map(capaMinha).join('')) : '<p class="mut">Sem material próprio. Use os da matéria inteira.</p>'}<div class="lb"><button class="b" data-a="estudar" data-v="${e(t.id)}">Estudar com cronômetro</button><button class="b t" data-a="abrir" data-v="${e(t.id)}">Anotações</button></div></article>`).join('')}</div></section>`;
   }).join('');
   const meio = b ? [] : Object.entries(lidos()).filter(([k]) => !k.startsWith('sala:') && ficha(k)).sort((x, y) => y[1].ts - x[1].ts).slice(0, 8).map(x => x[0]);
   return `<div class="pg"><div class="topo"><h1>Apostila</h1>${podeAnexar() ? '<button class="b p" data-a="anexar">Anexar apostila</button>' : ''}</div><div class="sec"><input type="search" id="abusca" data-c="abusca" value="${e(ui.abusca)}" placeholder="Buscar assunto, livro ou lei" aria-label="Buscar na apostila">
-<div class="chips" role="group" aria-label="Matéria">${[['', 'Todas'], ...Object.entries(MAT)].map(([k, n]) => `<button class="${k ? 'm-' + k : ''}" data-a="amat" data-v="${k}" aria-pressed="${ui.amat === k}">${n}</button>`).join('')}</div></div>
+<p class="legselo">${seloEdital()} <span class="mut">marca as obras que o próprio edital manda estudar.</span></p><div class="chips" role="group" aria-label="Matéria">${[['', 'Todas'], ...Object.entries(MAT)].map(([k, n]) => `<button class="${k ? 'm-' + k : ''}" data-a="amat" data-v="${k}" aria-pressed="${ui.amat === k}">${n}</button>`).join('')}</div></div>
 ${meio.length ? `<section class="sec"><h2>Continuar lendo</h2><div class="prat">${meio.map(k => k.startsWith('meu:') ? capaMinha({ ...S.pdfs[k.slice(4)], id: k.slice(4) }) : capa(k, 'sim')).join('')}</div></section>` : ''}
 ${secoes || '<p>Nenhum material com essa busca. Tente outra palavra ou escolha “Todas”.</p>'}</div>`;
 }
@@ -409,14 +420,29 @@ function dTempo(min, tid, m, fim) {
 // ───────── Simulados ─────────
 function comecar(tit, qs, o = {}) {
   if (!qs.length) return aviso('Não há questões para essa escolha.'); conferirSimulado(tit, qs, o.n);
-  const vai = () => { ui.res = null; salvar('run', 'exam', { id: uid('x'), tit, qs: qs.map(q => q.id), r: {}, mk: {}, cut: {}, pos: 0, lim: o.lim || 0, treino: !!o.treino, edital: !!o.edital, acc: 0, since: Date.now(), ini: Date.now() }); registrarLog('simulado_comecou', { tit: tit.slice(0, 80), n: qs.length }); fechar(); ir('simulados'); desenhar(); scrollTo(0, 0); };
-  if (S.run.exam) perguntar('Há um simulado em andamento', `“${S.run.exam.tit}” será descartado, sem contar no seu desempenho.`, 'Descartar e começar', vai); else vai();
+  const nota = notas(), ja = o.erros ? [] : qs.filter(q => nota(q) > 0).map(q => q.id);
+  const vai = () => { ui.res = null; guardarVistas(S.run.exam); salvar('run', 'exam', { id: uid('x'), tit, qs: qs.map(q => q.id), r: {}, mk: {}, cut: {}, pos: 0, vi: { 0: 1 }, ja, lim: o.lim || 0, treino: !!o.treino, edital: !!o.edital, acc: 0, since: Date.now(), ini: Date.now() }); registrarLog('simulado_comecou', { tit: tit.slice(0, 80), n: qs.length }); fechar(); ir('simulados'); desenhar(); scrollTo(0, 0); const av = o.aviso || (ja.length && !o.refazer ? `Você já viu quase tudo daqui: ${n1(ja.length, 'questão é repetida', 'questões são repetidas')}.` : ''); if (av) aviso(av); };
+  if (S.run.exam) perguntar('Há um simulado em andamento', `“${S.run.exam.tit}” será descartado, sem contar no seu desempenho. O próximo traz outras questões.`, 'Descartar e começar', vai); else vai();
 }
-const setEx = o => { salvar('run', 'exam', { ...S.run.exam, ...o }); desenhar(); };
+// Treino só com questões que a pessoa ainda não viu. Com menos de 5, completa com novas da mesma matéria; sem nenhuma, pergunta o que fazer.
+function treinar(tit, cands, n, o = {}) {
+  const nova = naoVista(), novas = cands.filter(nova), ms = new Set(cands.map(q => q.m)), l = sortear(novas, n), min = Math.min(5, n);
+  const outras = todas().filter(q => ms.has(q.m) && !q.t && nova(q) && !cands.includes(q));
+  if (!cands.length) return aviso('Não há questões para essa escolha.');
+  if (!l.length) return dEsgotou(tit, cands, n, outras, ms, o);
+  const mais5 = l.length < min ? sortear(outras, min - l.length) : [];
+  comecar(tit, agrupar([...l, ...mais5]), { ...o, aviso: mais5.length ? `Só ${n1(l.length, 'questão nova', 'questões novas')} deste assunto. ${n1(mais5.length, 'outra vem', 'outras vêm')} da mesma matéria.` : l.length < n && o.pediu ? `Restam ${n1(l.length, 'questão nova', 'questões novas')} para essa escolha.` : '' });
+}
+let esgotou = null;
+function dEsgotou(tit, cands, n, outras, ms, o) {
+  const nova = naoVista(), resto = outras.length ? outras : todas().filter(q => !q.t && nova(q)), nome = outras.length && ms.size === 1 ? NOME([...ms][0]) : 'outras matérias'; esgotou = { tit, cands, n, resto, nome, o };
+  abrir(`<div class="f"><h2 id="dlg-t">Você já viu todas as questões daqui</h2><p class="as">${e(tit)}</p><p>${cands.length === 1 ? 'Era 1 questão, e você já passou por ela.' : `Eram ${cands.length} questões, e você já passou por todas.`} O que você quer fazer agora?</p><div class="lb">${resto.length ? `<button class="b p" data-a="esgnovas">Questões novas de ${e(nome)}</button>` : ''}<button class="b" data-a="esgrefazer">Refazer estas</button><button class="b" data-a="fechar">Voltar</button></div></div>`);
+}
+const setEx = o => { const x = { ...S.run.exam, ...o }; salvar('run', 'exam', { ...x, vi: { ...x.vi, [x.pos]: 1 } }); desenhar(); };
 function entregar() {
   const x = S.run.exam; if (!x) return;
   const qs = x.treino ? x.qs.filter(i => i in x.r) : x.qs, used = Math.round(x.acc + (x.since ? (Date.now() - x.since) / 1000 : 0));
-  salvar('run', 'exam', null); fechar();
+  if (x.treino) guardarVistas({ ...x, r: {} }); salvar('run', 'exam', null); fechar();
   if (!qs.length) { ui.res = null; return desenhar(); }
   salvar('exams', x.id, { ts: Date.now(), dt: hoje(), tit: x.tit, qs, r: x.r, used: x.lim ? Math.min(used, x.lim) : used, lim: x.lim, treino: x.treino, edital: !!x.edital });
   { const ok = qs.filter(i => x.r[i] === 0).length; registrarLog('simulado_entregou', { tit: x.tit.slice(0, 80), n: qs.length, ok, br: qs.filter(i => !(i in x.r)).length, seg: used }); }
@@ -424,19 +450,18 @@ function entregar() {
   ui.res = x.id; ui.resFiltro = 'erradas'; desenhar(); scrollTo(0, 0);
 }
 function blocoQ(q, r, aberto, cut = {}, pre = '') {      // aberto: mostra gabarito; pre: de quem são os botões
-  const o = ordem(q);
-  return `${q.t ? `<div class="apoio ler" tabindex="0" aria-label="Texto de apoio">${e(TEXTOS[q.t])}</div>` : ''}<p class="ler">${e(q.q)}</p><div class="alts">${o.map((k, i) => {
+  const o = ordem(q), gab = q.rec && !aberto;
+  return `${seloQ(q)}${!q.t ? '' : RECORTES[q.t] ? `<details class="fontes apoiorec" open><summary>Texto de apoio</summary><p class="mut peq">${e(TEXTOS[q.t])}</p>${recorte(q.t)}</details>` : `<div class="apoio ler" tabindex="0" aria-label="Texto de apoio">${e(TEXTOS[q.t])}</div>`}${q.rec ? recorte(q.rec) : `<p class="ler">${e(q.q)}</p>`}<div class="alts ${q.rec ? 'letras' : ''}">${o.map((k, i) => {
     const L = 'ABCDE'[i], c = aberto ? (k === 0 ? 'certa' : k === r ? 'errada' : '') : k === r ? 'sel' : '', cc = !aberto && cut[k];
-    return `<div class="alt ${c} ${cc ? 'cut' : ''} ${pre === 'fo' ? 'semr' : ''}"><button data-a="${pre}resp" data-v="${k}" ${aberto ? 'disabled' : ''} aria-pressed="${k === r}"><u>${L}</u><span>${e(q.a[k])}${aberto && k === 0 ? ' <strong class="peq">(gabarito)</strong>' : aberto && k === r ? ' <strong class="peq">(sua resposta)</strong>' : ''}</span></button>${aberto || pre === 'fo' ? '' : `<button class="risco" data-a="${pre}cortar" data-v="${k}" aria-pressed="${!!cc}" aria-label="Eliminar alternativa ${L}" title="Eliminar alternativa">${cc ? '↺' : '✕'}</button>`}</div>`;
+    return `<div class="alt ${c} ${cc ? 'cut' : ''} ${pre === 'fo' ? 'semr' : ''}"><button data-a="${pre}resp" data-v="${k}" ${aberto ? 'disabled' : ''} aria-pressed="${k === r}" ${gab ? `aria-label="Alternativa ${L}"` : ''}><u>${L}</u><span>${q.rec ? '' : e(q.a[k])}${aberto && k === 0 ? ' <strong class="peq">(gabarito)</strong>' : aberto && k === r ? ' <strong class="peq">(sua resposta)</strong>' : ''}</span></button>${aberto || pre === 'fo' ? '' : `<button class="risco" data-a="${pre}cortar" data-v="${k}" aria-pressed="${!!cc}" aria-label="Eliminar alternativa ${L}" title="Eliminar alternativa">${cc ? '↺' : '✕'}</button>`}</div>`;
   }).join('')}</div>`;
 }
-const coment = (q, noForum) => `<div class="coment"><strong>Comentário</strong><p class="ler">${e(q.x)}</p>${q.ia ? '<p class="mut peq">Questão criada pelo Claude. Confira na lei ou na apostila antes de decorar.</p>' : ''}<div class="lb">${ias ? `<button class="b" data-a="explicar" data-v="${e(q.id)}">Explicar de outro jeito</button>` : ''}${!noForum && !q.ia && NUVEM && sessao() ? `<button class="b" data-a="duvida" data-v="${e(q.id)}">Tirar dúvida no fórum</button>` : ''}${q.ia ? `<button class="b t x" data-a="foraia" data-v="${e(q.id)}">Descartar questão</button>` : ''}</div><div class="ler" id="xp-${e(q.id)}"></div></div>`;
 function vProva() {
   const x = S.run.exam, qs = x.qs.map(questao), q = qs[x.pos], n = qs.length, resp = Object.keys(x.r).length;
   if (!q) return `<div class="pg"><h1>Questão indisponível</h1><div><button class="b p" data-a="passo" data-v="1">Próxima questão</button> <button class="b" data-a="entregar">Encerrar</button></div></div>`;
   const ab = x.treino && q.id in x.r;
   return `<div class="ex-topo"><div><strong>${e(x.tit)}</strong><div class="mut peq">${resp} de ${n} respondidas</div></div><div class="lb"><span class="t" id="exrel" role="timer"></span><button class="b" data-a="pausaex">${x.since ? 'Pausar' : 'Continuar'}</button><button class="b p" data-a="entregar">${x.treino ? 'Encerrar treino' : 'Entregar prova'}</button></div></div>
-<div class="pg">${!x.since ? '<div class="sec"><h1>Prova pausada</h1><p>As questões ficam escondidas até você continuar. O tempo está parado.</p><div><button class="b p" data-a="pausaex">Continuar</button></div></div>' : `<div class="ex"><article class="folha"><div class="topo"><h2>Questão ${x.pos + 1} de ${n}</h2>${mat(q.m)}</div>${blocoQ(q, x.r[q.id], ab, x.cut[q.id])}${ab ? coment(q) : ''}
+<div class="pg">${!x.since ? '<div class="sec"><h1>Prova pausada</h1><p>As questões ficam escondidas até você continuar. O tempo está parado.</p><div><button class="b p" data-a="pausaex">Continuar</button></div></div>' : `<div class="ex"><article class="folha"><div class="topo"><h2>Questão ${x.pos + 1} de ${n}</h2>${mat(q.m)}</div>${x.ja?.includes(q.id) ? '<p class="mut peq">Você já viu esta questão.</p>' : ''}${blocoQ(q, x.r[q.id], ab, x.cut[q.id])}${ab ? coment(q, false, x.r[q.id]) : ''}
 <div class="lb passo"><button class="b" data-a="passo" data-v="-1" ${x.pos ? '' : 'disabled'}>Anterior</button><button class="b" data-a="marcar" aria-pressed="${!!x.mk[q.id]}">${x.mk[q.id] ? 'Desmarcar' : 'Rever depois'}</button><button class="b p" data-a="${x.pos < n - 1 ? 'passo' : 'entregar'}" data-v="1">${x.pos < n - 1 ? 'Próxima' : x.treino ? 'Encerrar' : 'Entregar'}</button></div></article>
 <aside class="mapa"><h3>Cartão de respostas</h3><div>${qs.map((k, i) => { const id = x.qs[i], r = x.r[id]; return `<button class="${id in x.r ? (x.treino ? (r === 0 ? 'c' : 'e') : 'r') : ''} ${x.mk[id] ? 'k' : ''} ${i === x.pos ? 'a' : ''}" data-a="irq" data-v="${i}" aria-label="Questão ${i + 1}${id in x.r ? ', respondida' : ''}${x.mk[id] ? ', marcada para rever' : ''}">${i + 1}</button>`; }).join('')}</div><p class="mut peq">Borda tracejada: rever depois. No teclado, use A a E para responder e as setas para mudar de questão.</p></aside></div>`}</div>`;
 }
@@ -454,16 +479,18 @@ function vResultado(id) {
   return `<div class="pg"><div class="topo"><h1>${e(p.tit)}</h1><button class="b" data-a="lista">Voltar aos simulados</button></div><div class="res"><div><div class="nota">${pct(ok, p.qs.length)}%</div><p>${ok} de ${p.qs.length} certas${br ? `, ${br} em branco` : ''}. Tempo: ${hm(Math.max(1, p.used / 60))}, cerca de ${Math.round(p.used / p.qs.length)} segundos por questão.</p>${ne ? `<p><strong>${n1(ne.feitos, 'ponto', 'pontos')} de ${ne.total}. ${ne.passou ? 'Atingiu o mínimo do edital.' : 'Ainda não atingiu o mínimo do edital.'}</strong></p><p class="mut peq">O mínimo é ${String(ne.min).replace('.', ',')} pontos, sem zerar nenhum bloco.${ne.zerou.length ? ` Você zerou ${ne.zerou.join(' e ')}.` : ''} Conhecimentos Específicos tem peso 2.</p><div><button class="b p" data-a="verchances" data-v="${e(id)}">Ver minhas chances com esta nota</button> <button class="b" data-a="usarguia">Montar meu estudo guiado</button></div>` : ''}</div>
 <div class="sec">${Object.keys(MAT).map(m => { const a = qs.filter(q => q.m === m), c = a.filter(q => p.r[q.id] === 0).length; return a.length ? `<div class="med m-${m}"><div><span>${NOME(m)}</span><strong class="num">${c} de ${a.length}</strong></div><div class="bar"><i style="width:${pct(c, a.length)}%"></i></div></div>` : ''; }).join('')}</div></div>
 <section><div class="topo"><h2>Correção</h2><div class="seg">${[['erradas', 'Para corrigir'], ['todas', 'Todas']].map(([k, n]) => `<button data-a="rfil" data-v="${k}" aria-pressed="${ui.resFiltro === k}">${n}</button>`).join('')}</div></div>
-${lista.map(q => `<article class="quest"><div class="lb" style="justify-content:space-between"><h3>Questão ${p.qs.indexOf(q.id) + 1}${q.id in p.r ? '' : ' (em branco)'}</h3>${mat(q.m)}</div>${blocoQ(q, p.r[q.id], true)}${coment(q)}</article>`).join('') || '<p style="padding:1.5rem 0">Você acertou todas. Abra “Todas” para ler os comentários.</p>'}</section></div>`;
+${lista.map(q => `<article class="quest"><div class="lb" style="justify-content:space-between"><h3>Questão ${p.qs.indexOf(q.id) + 1}${q.id in p.r ? '' : ' (em branco)'}</h3>${mat(q.m)}</div>${blocoQ(q, p.r[q.id], true)}${coment(q, false, p.r[q.id])}</article>`).join('') || '<p style="padding:1.5rem 0">Você acertou todas. Abra “Todas” para ler os comentários.</p>'}</section></div>`;
 }
 function vSimulados() {
   if (ui.res) return vResultado(ui.res);
   if (S.run.exam) return vProva();
   const c = cfg(), n = soma(Object.values(c.fmt), Number), err = caderno().length, ps = provas().reverse(), est = new Set(topicos().filter(t => t.st).map(t => t.id)), ne = todas().filter(q => q.r.some(r => est.has(r))).length;
-  return `<div class="pg"><div class="topo"><h1>Simulados</h1><span class="mut">${todas().length} questões no estilo CESGRANRIO</span></div><div class="modos"><section class="prova"><div class="sec"><h2>Prova completa</h2><p>${n} questões, 5 alternativas, ${hm(c.tempo)}. O gabarito só aparece depois da entrega.</p><dl>${Object.keys(MAT).map(m => `<div><dt>${NOME(m)}</dt><dd>${Number(c.fmt[m]) || 0}</dd></div>`).join('')}</dl><p class="peq">Formato de Assistente Técnico nos editais da SEDUC/AM de 2026. Conhecimentos Específicos tem peso 2. Para passar, faça pelo menos metade dos pontos, sem zerar nenhum bloco.</p></div><div class="lb"><button class="b p" data-a="completa">Começar a prova</button><button class="b t" data-a="ajustes">Ajustar formato</button></div></section>
-<div class="opc"><button data-a="rapido"><h3>Treino rápido</h3><span class="mut">10 questões misturadas, com comentário na hora.</span></button><button data-a="montar"><h3>Montar por matéria</h3><span class="mut">Escolha a matéria, a quantidade e o tempo.</span></button>
+  const nova = naoVista(), tds = todas(), reais = tds.filter(q => q.of), novas = tds.filter(nova), cabem = Math.min(...Object.keys(MAT).filter(m => Number(c.fmt[m])).map(m => Math.floor(novas.filter(q => q.m === m).length / c.fmt[m])));
+  return `<div class="pg"><div class="topo"><h1>Simulados</h1><span class="mut">${tds.length} questões: ${reais.length} de provas reais e ${tds.length - reais.length} inéditas</span></div><div class="modos"><section class="prova"><div class="sec"><h2>Prova completa</h2><p>${n} questões, 5 alternativas, ${hm(c.tempo)}. O gabarito só aparece depois da entrega.</p><p>${cabem > 0 ? `As questões são sempre novas para você: ainda cabem ${n1(cabem, 'prova', 'provas')} sem repetir.` : 'Você já viu quase todas. A prova traz primeiro as novas que restam e, depois, as que você errou.'}</p><dl>${Object.keys(MAT).map(m => `<div><dt>${NOME(m)}</dt><dd>${Number(c.fmt[m]) || 0}</dd></div>`).join('')}</dl><p class="peq">Formato de Assistente Técnico nos editais da SEDUC/AM de 2026. Conhecimentos Específicos tem peso 2. Para passar, faça pelo menos metade dos pontos, sem zerar nenhum bloco.</p></div><div class="lb"><button class="b p" data-a="completa">Começar a prova</button><button class="b t" data-a="ajustes">Ajustar formato</button></div></section>
+<div class="opc"><button data-a="rapido"><h3>Treino rápido</h3><span class="mut">10 questões que você ainda não viu, com comentário na hora.</span></button><button data-a="reais" class="oreal"><h3>${SELO_OF}Só provas reais</h3><span class="mut">Questões da Cesgranrio e da Seduc/AM. ${n1(reais.filter(nova).length, 'nova', 'novas')} para você.</span></button><button data-a="montar"><h3>Montar por matéria</h3><span class="mut">Escolha a matéria, a quantidade e o tempo.</span></button>
 <button data-a="estudados" ${ne ? '' : 'disabled'}><h3>Só o que já estudei</h3><span class="mut">${ne ? `Até 20 questões de ${n1(est.size, "assunto concluído", "assuntos concluídos")}.` : 'Libera quando você concluir um assunto.'}</span></button><button data-a="erros" ${err ? '' : 'disabled'}><h3>Caderno de erros</h3><span class="mut">${err ? n1(err, 'questão para refazer.', 'questões para refazer.') : 'Vazio por enquanto.'}</span></button>
 <button data-a="criar"><h3>Criar questões novas</h3><span class="mut">O Claude escreve questões inéditas sobre o assunto que você escolher.</span></button></div></div>
+<section class="sec"><h2>Cadernos completos da Cesgranrio</h2><p class="mut">Provas e gabaritos oficiais do Concurso Nacional de 2024, para ler inteiros.</p>${estante(codigos(CADERNOS), 'sim')}</section>
 <section class="sec"><h2>Provas feitas</h2><div>${ps.slice(0, 30).map(p => { const ok = p.qs.filter(i => p.r[i] === 0).length; return `<div class="linha" style="grid-template-columns:4rem minmax(0,1fr) auto"><strong class="num" style="font-size:1.25rem">${pct(ok, p.qs.length)}%</strong><div>${e(p.tit)}<div class="mut peq">${curta(p.dt)}. ${ok} de ${p.qs.length} certas em ${hm(Math.max(1, p.used / 60))}</div></div><button class="b" data-a="verprova" data-v="${e(p.id)}">Ver correção</button></div>`; }).join('') || '<p class="mut">Comece por um treino rápido para medir seu ponto de partida.</p>'}</div></section></div>`;
 }
 function dMontar() {
@@ -473,7 +500,7 @@ function dMontar() {
 function praticar(id) {
   const t = topico(id), c = todas().filter(q => q.r.includes(id));
   if (!t) return; if (!c.length) return dCriar(id);
-  comecar(cap(t.a.length > 60 ? t.a.slice(0, 57) + '…' : t.a), agrupar(sortear(c, 20)), { treino: true });
+  treinar(cap(t.a.length > 60 ? t.a.slice(0, 57) + '…' : t.a), c, 10, { treino: true });
 }
 
 // ───────── questões criadas pelo Claude ─────────
@@ -571,7 +598,7 @@ function vMais() {
   const it = (a, v, k, cor, t, sub = '', no = '') => `<${a === 'href' ? `a href="#${v}"` : `button data-a="${a}"`} class="item ${no}"><span class="q" style="--q:${cor}">${ic(k)}</span><span>${t}${sub ? `<span class="mut peq" style="display:block">${sub}</span>` : ''}</span></${a === 'href' ? 'a' : 'button'}>`, s = sessao();
   return `<div class="pg"><h1>Mais</h1>${s ? `<div class="cartaom eu" data-marca>${marcaSvg()}<div><strong>${e(s.email)}</strong><span class="mut peq sinc2">${SINC[sinc]}</span></div></div>` : ''}
 ${Acesso.admin ? `<div class="cartaom">${it('href', 'admin', 'admin', '#1c1447', 'Administração', 'Contas, conteúdo e registros')}</div>` : ''}<div class="cartaom">${it('href', 'mapa', 'mapa', '#0e7c86', 'Mapa da prova', 'O que fazer agora, do seu jeito')}${it('href', 'videos', 'videos', '#dc2b2b', 'Videoaulas', 'Aulas em vídeo por matéria')}${NUVEM ? it('href', 'forum', 'forum', '#d9591c', 'Fórum', 'Dúvidas sobre as questões') : ''}${NUVEM ? it('href', 'salas', 'salas', '#b81d72', 'Salas de estudo', 'Conversa, materiais e vídeo com amigos') : ''}${it('href', 'foco', 'foco', '#c2410c', 'Foco', 'Cronômetro e tempo estudado')}${it('href', 'chances', 'chances', '#4432d3', 'Chances', 'Sua nota contra o corte')}${it('href', 'desempenho', 'desempenho', '#0f7a4c', 'Desempenho', 'Horas e acertos')}</div>
-<div class="cartaom">${NUVEM && concurso() ? it('trocarconc', '', 'trocar', '#0f7a4c', 'Trocar concurso', e(concurso().orgao)) : ''}${it('ajustes', '', 'ajustes', '#52525b', 'Ajustes', 'Prova, metas e cópia de segurança')}${NUVEM ? it('conta', '', 'nuvem', '#1f62c9', 'Conta', 'Sincronizar agora') : ''}</div>
+<div class="cartaom">${NUVEM && concurso() ? it('trocarconc', '', 'trocar', '#0f7a4c', 'Trocar concurso ou cargo', e(concurso().orgao + (cargoAtual() ? ', ' + cargoAtual().n : ''))) : ''}${it('ajustes', '', 'ajustes', '#52525b', 'Ajustes', 'Prova, metas e cópia de segurança')}${NUVEM ? it('conta', '', 'nuvem', '#1f62c9', 'Conta', 'Sincronizar agora') : ''}</div>
 <div class="cartaom">${s ? it('sair', '', 'sair', '#1c1447', 'Sair') : ''}${it('zerar', '', 'zerar', '#b91d4b', 'Zerar meus estudos', '', 'no')}</div></div>`;
 }
 // ───────── Conta ─────────
@@ -585,7 +612,7 @@ function dConta(modo = 'entrar', msg = '', email = '') {
 function porta() {
   const el = $('#porta'), [m0, msg, email] = ui.porta, modo = tokenNovaSenha ? 'nova' : m0; if (el.firstChild) return;      // não redesenha enquanto a pessoa digita
   const [t, bt] = MODO[modo], link = (m, r) => `<button type="button" class="b t" data-a="conta" data-v="${m}">${r}</button>`, falta = entre(hoje(), EDITAL.prova); scrollTo(0, 0);
-  el.innerHTML = `<div class="palco">${cacho()}<div class="chamada"><h1>Estude o que cai. Veja sua chance crescer.</h1><p>Para Assistente Técnico da Seduc Amazonas: cronograma dia a dia, ${QUESTOES.length} questões comentadas, apostilas e provas no formato do edital.${falta > 0 ? ` ${falta === 1 ? 'Falta 1 dia' : `Faltam ${falta} dias`} para a prova.` : ''}</p></div></div>
+  el.innerHTML = `<div class="palco">${cacho()}<div class="chamada"><h1>Estude o que cai. Veja sua chance crescer.</h1><p>Para Assistente Técnico da Seduc Amazonas: cronograma dia a dia, ${QUESTOES.length + OFICIAIS.length} questões comentadas, com ${OFICIAIS.length} de provas reais, apostilas e provas no formato do edital.${falta > 0 ? ` ${falta === 1 ? 'Falta 1 dia' : `Faltam ${falta} dias`} para a prova.` : ''}</p></div></div>
 <div class="entrada"><div class="cartao"><div class="lgp" data-marca>${marcaSvg()}<b>Meus estudos</b></div><form data-f="conta" data-v="${modo}"><div><h2>${t}</h2><p class="mut">${{ entrar: dono ? 'Sua sessão terminou. Entre de novo para continuar de onde parou.' : 'Entre para abrir seu cronograma, as questões e as apostilas.', criar: 'É grátis, e você já entra direto. Quem administra a plataforma vê seu e-mail, seus acessos e seu desempenho, para dar suporte. Suas anotações não aparecem para ninguém.', esqueci: 'Enviamos um link para você escolher outra senha.', nova: 'Depois é só entrar com ela.' }[modo]}</p></div>
 ${modo === 'nova' ? '' : `<label>E-mail<input type="email" name="email" id="ce" autocomplete="username" value="${e(email)}" required></label>`}
 ${modo === 'esqueci' ? '' : `<label for="cs">Senha</label><div class="senha"><input type="password" name="senha" id="cs" autocomplete="${modo === 'entrar' ? 'current-password' : 'new-password'}" ${modo === 'entrar' ? '' : 'minlength="8" placeholder="Pelo menos 8 caracteres"'} required><button type="button" data-a="versenha" aria-pressed="false">Mostrar</button></div>`}
@@ -672,9 +699,13 @@ const A = {
   manual: () => dTempo(60, topicos().find(t => t.d === hoje())?.id, 'pt'),
   apagalog(id) { const l = S.logs[id]; salvar('logs', id, null); desenhar(); aviso('Registro apagado.', () => salvar('logs', id, l)); },
   completa() { const c = cfg(), qs = [], falta = []; for (const m of Object.keys(MAT)) { const q = sortearProva(m, Number(c.fmt[m]) || 0); if (q.length < c.fmt[m]) falta.push(NOME(m)); qs.push(...q); } comecar('Prova completa', agrupar(qs), { lim: c.tempo * 60, edital: true, n: soma(Object.values(c.fmt), Number) }); if (falta.length) aviso('Faltaram questões em ' + falta.join(', ') + '. A prova ficou menor.'); },
-  rapido: () => comecar('Treino rápido', agrupar(sortear(todas(), 10)), { treino: true }),
-  estudados() { const s = new Set(topicos().filter(t => t.st).map(t => t.id)); comecar('Assuntos estudados', agrupar(sortear(todas().filter(q => q.r.some(r => s.has(r))), 20)), { treino: true }); },
-  erros: () => comecar('Caderno de erros', agrupar(caderno().map(questao)).slice(0, 30), { treino: true }),
+  rapido: () => treinar('Treino rápido', todas(), 10, { treino: true }),
+  reais: () => treinar('Provas reais', todas().filter(q => q.of), 10, { treino: true }),
+  esgnovas() { const x = esgotou; fechar(); if (x) comecar(cap(x.nome), agrupar(sortear(x.resto, x.n)), x.o); },
+  esgrefazer() { const x = esgotou; fechar(); if (x) comecar(x.tit, agrupar(sortear(x.cands, x.n)), { ...x.o, refazer: true }); },
+  denovorec(id) { recs.delete(id); desenhar(); },
+  estudados() { const s = new Set(topicos().filter(t => t.st).map(t => t.id)); treinar('Assuntos estudados', todas().filter(q => q.r.some(r => s.has(r))), 20, { treino: true }); },
+  erros: () => comecar('Caderno de erros', agrupar(caderno().map(questao)).slice(0, 30), { treino: true, erros: true }),
   resp(k) { const x = S.run.exam; if (!x || !x.since) return; const id = x.qs[x.pos], r = { ...x.r }; k = Number(k); if (x.treino && id in r) return; if (r[id] === k) delete r[id]; else r[id] = k; setEx({ r }); },
   cortar(k) { const x = S.run.exam, id = x.qs[x.pos], c = { ...x.cut[id] }; c[k] ? delete c[k] : c[k] = 1; setEx({ cut: { ...x.cut, [id]: c } }); },
   marcar() { const x = S.run.exam, id = x.qs[x.pos], mk = { ...x.mk }; mk[id] ? delete mk[id] : mk[id] = 1; setEx({ mk }); },
@@ -694,7 +725,7 @@ document.addEventListener('submit', ev => {
     topico() { const id = v || uid('n'); if (!o.a.trim()) return; mudarTopico(id, { a: o.a.trim(), m: o.m, d: o.d, h: Number(o.h), nota: o.nota }); fechar(); desenhar(); aviso('Assunto salvo.'); },
     foco() { const [a, b] = o.r.split('-').map(Number), x = alvoTempo(o.tid); if (x.tid) { estudar(x.tid); salvar('run', 'timer', { ...T(), foco: a, pausa: b }); desenhar(); } else iniciarFoco('', x.m, a, b); },
     tempo() { const x = alvoTempo(o.tid), min = Number(o.min); if (min > 0) salvar('logs', uid('l'), { dt: o.dt, min, ...x, ts: Date.now() }); if (v === 'fim') { guardarEtapas(); salvar('run', 'timer', null); } fechar(); desenhar(); aviso('Tempo salvo.'); },
-    montar() { const l = todas().filter(q => !o.m || q.m === o.m); comecar(o.m ? NOME(o.m) : 'Simulado misto', agrupar(sortear(l, Number(o.n))), { treino: !!o.tr, lim: Number(o.min) * 60 }); },
+    montar() { const l = todas().filter(q => !o.m || q.m === o.m); treinar(o.m ? NOME(o.m) : 'Simulado misto', l, Number(o.n), { pediu: true, treino: !!o.tr, lim: Number(o.min) * 60 }); },
     criar() { criar(o.tid, Number(o.n), o.dif); }, anexar() { anexar(f, v, o); },
     ...Object.fromEntries(Object.entries({ ...F_SALAS, ...F_CHAMADA, ...F_AGENDA, ...F_REG, ...F_MAPA, ...F_FORUM, ...F_ADMIN, ...F_VIDEOS }).map(([k, fn]) => [k, () => fn(f, o, v)])),
     conta() { conta(f, v, o); },
