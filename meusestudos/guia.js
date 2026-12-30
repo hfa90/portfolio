@@ -8,7 +8,7 @@ function dDica() {
 }
 // Aparece uma vez por conta, para quem ainda não fez nenhuma prova completa.
 function dicaEntrada() {
-  if (trancado() || S.cfg.dica || S.run.exam || !semProva() || $('#dlg').open) return;
+  if (trancado() || escolhendo() || !temConteudo() || S.cfg.dica || S.run.exam || !semProva() || $('#dlg').open) return;
   salvar('cfg', 'dica', { ts: Date.now() }); dDica();
 }
 

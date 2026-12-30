@@ -1,4 +1,4 @@
--- Meus estudos: sincronização, apostilas próprias e salas de estudo. Cole tudo no SQL Editor do Supabase e clique em Run.
+-- Meus estudos: sincronização, apostilas próprias, salas, fórum e painel administrativo. Cole tudo no SQL Editor do Supabase e clique em Run.
 -- Pode rodar de novo sem perder dados. Cada pessoa só lê e grava as próprias linhas.
 create table if not exists public.estudos_docs (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
@@ -210,4 +210,432 @@ revoke execute on function public.estudos_sou(text), public.estudos_dono(text), 
   public.estudos_sala_entrar(text, text), public.estudos_sala_sair(uuid), public.estudos_sala_tirar(uuid, uuid) from public, anon;
 grant execute on function public.estudos_sou(text), public.estudos_dono(text), public.estudos_canal(text), public.estudos_cabe(), public.estudos_sala_criar(text, text, text),
   public.estudos_sala_entrar(text, text), public.estudos_sala_sair(uuid), public.estudos_sala_tirar(uuid, uuid) to authenticated;
+
+-- ═════════ Administração, registros, conteúdo e fórum ═════════
+-- As tabelas de administração não têm regra de leitura: só as funções abaixo as alcançam, e cada uma confere quem está pedindo.
+create table if not exists public.estudos_admins (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  desde timestamptz not null default now()
+);
+create table if not exists public.estudos_perfis (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  visto timestamptz,
+  aparelho text not null default '',
+  bloqueado boolean not null default false,
+  motivo text not null default '',
+  trocar_senha boolean not null default false
+);
+create table if not exists public.estudos_log (
+  id bigint generated always as identity primary key,
+  user_id uuid references auth.users (id) on delete cascade,
+  autor uuid references auth.users (id) on delete set null,      -- administrador, quando a ação foi dele
+  quando timestamptz not null default clock_timestamp(),
+  tipo text not null check (tipo ~ '^[a-z_]{2,30}$'),
+  nivel text not null default 'info' check (nivel in ('info', 'aviso', 'erro')),
+  dados jsonb not null default '{}' check (octet_length(dados::text) < 4000)
+);
+create index if not exists estudos_log_user on public.estudos_log (user_id, id desc);
+create index if not exists estudos_log_nivel on public.estudos_log (nivel, id desc);
+create index if not exists estudos_log_quando on public.estudos_log (quando);
+create table if not exists public.estudos_conteudo (
+  id uuid primary key default gen_random_uuid(),
+  tipo text not null check (tipo in ('aviso', 'apostila', 'questao', 'assunto', 'concurso', 'ocultar')),
+  dados jsonb not null check (jsonb_typeof(dados) = 'object' and octet_length(dados::text) < 60000),
+  publicado boolean not null default true,
+  autor uuid references auth.users (id) on delete set null,
+  criado timestamptz not null default now(),
+  up timestamptz not null default now()
+);
+create table if not exists public.estudos_forum (
+  id uuid primary key default gen_random_uuid(),
+  pai uuid references public.estudos_forum (id) on delete cascade,      -- nulo = dúvida; preenchido = resposta
+  q text check (q ~ '^[A-Za-z0-9_-]{1,64}$'),                            -- questão comentada
+  tid text check (tid ~ '^[A-Za-z0-9_-]{1,64}$'),
+  m text not null check (m in ('pt', 'rl', 'geo', 'inf', 'leg', 'ce')),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  nome text not null check (char_length(btrim(nome)) between 1 and 30),
+  equipe boolean not null default false,
+  titulo text not null default '' check (char_length(titulo) <= 140),
+  texto text not null check (char_length(texto) <= 3000),
+  certa uuid references public.estudos_forum (id) on delete set null,   -- resposta que resolveu
+  apagado boolean not null default false,
+  criado timestamptz not null default clock_timestamp(),
+  up timestamptz not null default clock_timestamp()
+);
+create index if not exists estudos_forum_pai on public.estudos_forum (pai, criado);
+create index if not exists estudos_forum_q on public.estudos_forum (q) where pai is null;
+create index if not exists estudos_forum_user on public.estudos_forum (user_id, criado);
+create table if not exists public.estudos_forum_votos (
+  post uuid not null references public.estudos_forum (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  primary key (post, user_id)
+);
+create table if not exists public.estudos_forum_denuncias (
+  post uuid not null references public.estudos_forum (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  motivo text not null default '' check (char_length(motivo) <= 300),
+  criado timestamptz not null default now(),
+  primary key (post, user_id)
+);
+alter table public.estudos_admins enable row level security;
+alter table public.estudos_perfis enable row level security;
+alter table public.estudos_log enable row level security;
+alter table public.estudos_conteudo enable row level security;
+alter table public.estudos_forum enable row level security;
+alter table public.estudos_forum_votos enable row level security;
+alter table public.estudos_forum_denuncias enable row level security;
+revoke all on public.estudos_admins, public.estudos_perfis, public.estudos_log, public.estudos_conteudo, public.estudos_forum, public.estudos_forum_votos, public.estudos_forum_denuncias from anon, authenticated;
+
+create or replace function public.estudos_bloqueado() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.estudos_perfis where user_id = (select auth.uid()) and bloqueado)
+$$;
+create or replace function public.estudos_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.estudos_admins where user_id = (select auth.uid())) and not public.estudos_bloqueado()
+$$;
+create or replace function public.estudos_so_admin() returns void
+language plpgsql stable security definer set search_path = '' as $$
+begin if not public.estudos_admin() then raise exception 'so_admin'; end if; end $$;
+create or replace function public.estudos_so_ativo() returns uuid
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'sem_conta'; end if;
+  if public.estudos_bloqueado() then raise exception 'bloqueado'; end if;
+  return auth.uid();
+end $$;
+-- Converte sem quebrar a consulta quando o valor guardado não é número.
+create or replace function public.estudos_num(t text) returns numeric
+language sql immutable set search_path = '' as $$ select case when t ~ '^[0-9]{1,15}([.][0-9]{1,15})?$' then t::numeric else 0 end $$;
+create or replace function public.estudos_anota(p_user uuid, p_tipo text, p_dados jsonb) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.estudos_log (user_id, autor, tipo, dados) values (p_user, auth.uid(), p_tipo, coalesce(p_dados, '{}'))
+$$;
+
+-- Conta bloqueada não lê nem grava nada, mesmo com a página já aberta.
+drop policy if exists estudos_ativo on public.estudos_docs;
+drop policy if exists salas_ativo on public.estudos_salas;
+drop policy if exists membros_ativo on public.estudos_membros;
+drop policy if exists itens_ativo on public.estudos_itens;
+drop policy if exists estudos_arq_ativo on storage.objects;
+create policy estudos_ativo on public.estudos_docs as restrictive for all to authenticated using (not (select public.estudos_bloqueado())) with check (not (select public.estudos_bloqueado()));
+create policy salas_ativo on public.estudos_salas as restrictive for all to authenticated using (not (select public.estudos_bloqueado())) with check (not (select public.estudos_bloqueado()));
+create policy membros_ativo on public.estudos_membros as restrictive for all to authenticated using (not (select public.estudos_bloqueado())) with check (not (select public.estudos_bloqueado()));
+create policy itens_ativo on public.estudos_itens as restrictive for all to authenticated using (not (select public.estudos_bloqueado())) with check (not (select public.estudos_bloqueado()));
+create policy estudos_arq_ativo on storage.objects as restrictive for all to authenticated
+  using (bucket_id <> 'estudos' or not (select public.estudos_bloqueado())) with check (bucket_id <> 'estudos' or not (select public.estudos_bloqueado()));
+
+-- ───────── Conteúdo criado pela administração: todos leem o que está publicado ─────────
+drop policy if exists conteudo_ler on public.estudos_conteudo;
+create policy conteudo_ler on public.estudos_conteudo for select to authenticated
+  using (not (select public.estudos_bloqueado()) and (publicado or (select public.estudos_admin())));
+grant select on public.estudos_conteudo to authenticated;
+-- c/arquivo: apostilas da administração, abertas a quem tem conta.
+drop policy if exists estudos_arq_c_ler on storage.objects;
+drop policy if exists estudos_arq_c_criar on storage.objects;
+drop policy if exists estudos_arq_c_apagar on storage.objects;
+create policy estudos_arq_c_ler on storage.objects for select to authenticated using (bucket_id = 'estudos' and (storage.foldername(name))[1] = 'c');
+create policy estudos_arq_c_criar on storage.objects for insert to authenticated with check (bucket_id = 'estudos' and (storage.foldername(name))[1] = 'c' and (select public.estudos_admin()));
+create policy estudos_arq_c_apagar on storage.objects for delete to authenticated using (bucket_id = 'estudos' and (storage.foldername(name))[1] = 'c' and (select public.estudos_admin()));
+
+create or replace function public.estudos_adm_conteudo_salvar(p_id uuid, p_tipo text, p_dados jsonb, p_publicado boolean) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare r uuid;
+begin
+  perform public.estudos_so_admin();
+  if p_id is null then
+    insert into public.estudos_conteudo (tipo, dados, publicado, autor) values (p_tipo, p_dados, coalesce(p_publicado, true), auth.uid()) returning id into r;
+  else
+    update public.estudos_conteudo set dados = p_dados, publicado = coalesce(p_publicado, true), up = now() where id = p_id and tipo = p_tipo returning id into r;
+    if r is null then raise exception 'nao_achei'; end if;
+  end if;
+  perform public.estudos_anota(null, 'adm_conteudo', jsonb_build_object('id', r, 'tipo', p_tipo, 'publicado', coalesce(p_publicado, true), 'nome', left(coalesce(p_dados ->> 't', p_dados ->> 'a', p_dados ->> 'q', p_dados ->> 'orgao', p_dados ->> 'k', ''), 120), 'novo', p_id is null));
+  return r;
+end $$;
+create or replace function public.estudos_adm_conteudo_apagar(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare c public.estudos_conteudo;
+begin
+  perform public.estudos_so_admin();
+  delete from public.estudos_conteudo where id = p_id returning * into c;
+  if c.id is null then raise exception 'nao_achei'; end if;
+  perform public.estudos_anota(null, 'adm_conteudo_apagou', jsonb_build_object('tipo', c.tipo, 'nome', left(coalesce(c.dados ->> 't', c.dados ->> 'a', c.dados ->> 'q', c.dados ->> 'orgao', c.dados ->> 'k', ''), 120)));
+end $$;
+
+-- ───────── Presença e registros de cada conta ─────────
+create or replace function public.estudos_presenca(p_aparelho text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare u uuid := auth.uid(); p public.estudos_perfis;
+begin
+  if u is null then raise exception 'sem_conta'; end if;
+  insert into public.estudos_perfis as x (user_id, visto, aparelho) values (u, now(), left(coalesce(p_aparelho, ''), 80))
+    on conflict (user_id) do update set visto = now(), aparelho = excluded.aparelho returning * into p;
+  return jsonb_build_object('admin', public.estudos_admin(), 'bloqueado', p.bloqueado, 'motivo', p.motivo, 'trocar', p.trocar_senha);
+end $$;
+create or replace function public.estudos_senha_trocada() returns void
+language sql security definer set search_path = '' as $$
+  update public.estudos_perfis set trocar_senha = false where user_id = auth.uid()
+$$;
+create or replace function public.estudos_registrar(p jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u uuid := public.estudos_so_ativo(); x jsonb;
+begin
+  if jsonb_typeof(p) is distinct from 'array' or jsonb_array_length(p) > 50 then raise exception 'formato'; end if;
+  if (select count(*) from public.estudos_log where user_id = u and quando > now() - interval '1 day') > 3000 then return; end if;
+  for x in select * from jsonb_array_elements(p) loop
+    continue when coalesce(x ->> 't', '') !~ '^[a-z_]{2,30}$' or x ->> 't' like 'adm%' or octet_length(coalesce(x -> 'd', '{}')::text) >= 3000;
+    insert into public.estudos_log (user_id, quando, tipo, nivel, dados) values (u,
+      least(clock_timestamp(), greatest(now() - interval '7 days', case when public.estudos_num(x ->> 'q') = 0 then clock_timestamp() else to_timestamp(least(public.estudos_num(x ->> 'q'), 99999999999999) / 1000) end)),
+      x ->> 't', case when x ->> 'n' in ('aviso', 'erro') then x ->> 'n' else 'info' end, coalesce(x -> 'd', '{}'));
+  end loop;
+  if random() < .01 then delete from public.estudos_log where quando < now() - interval '180 days'; end if;
+end $$;
+
+-- ───────── Painel: visão geral, contas e registros ─────────
+create or replace function public.estudos_adm_resumo() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform public.estudos_so_admin();
+  return jsonb_build_object(
+    'contas', (select count(*) from auth.users),
+    'novas', (select count(*) from auth.users where created_at > now() - interval '7 days'),
+    'hoje', (select count(*) from public.estudos_perfis where visto > now() - interval '1 day'),
+    'semana', (select count(*) from public.estudos_perfis where visto > now() - interval '7 days'),
+    'agora', (select count(*) from public.estudos_perfis where visto > now() - interval '6 minutes'),
+    'bloqueadas', (select count(*) from public.estudos_perfis where bloqueado),
+    'erros', (select count(*) from public.estudos_log where nivel = 'erro' and quando > now() - interval '7 days'),
+    'erros_simulado', (select count(*) from public.estudos_log where tipo = 'erro_simulado' and quando > now() - interval '7 days'),
+    'denuncias', (select count(distinct d.post) from public.estudos_forum_denuncias d join public.estudos_forum f on f.id = d.post where not f.apagado),
+    'sem_resposta', (select count(*) from public.estudos_forum f where pai is null and not apagado and not exists (select 1 from public.estudos_forum r where r.pai = f.id and not r.apagado)),
+    'provas', (select count(*) from public.estudos_docs where col = 'exams' and v is not null and up > now() - interval '7 days'),
+    'dias', (select jsonb_agg(jsonb_build_object('d', to_char(g, 'YYYY-MM-DD'), 'n', (select count(distinct l.user_id) from public.estudos_log l where l.quando >= g at time zone 'America/Manaus' and l.quando < (g + interval '1 day') at time zone 'America/Manaus')) order by g)
+      from generate_series(date_trunc('day', now() at time zone 'America/Manaus') - interval '13 days', date_trunc('day', now() at time zone 'America/Manaus'), interval '1 day') g));
+end $$;
+create or replace function public.estudos_adm_usuarios(p_busca text, p_sit text, p_pulo int) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform public.estudos_so_admin();
+  return (with base as (
+    select u.id, u.email, u.created_at as criado, greatest(p.visto, u.last_sign_in_at) as ultimo, coalesce(p.bloqueado, false) as bloqueado, coalesce(p.aparelho, '') as aparelho,
+      exists (select 1 from public.estudos_admins a where a.user_id = u.id) as admin,
+      (select d.v ->> 'v' from public.estudos_docs d where d.user_id = u.id and d.col = 'cfg' and d.id = 'nome') as nome,
+      (select d.v ->> 'id' from public.estudos_docs d where d.user_id = u.id and d.col = 'cfg' and d.id = 'concurso') as concurso
+    from auth.users u left join public.estudos_perfis p on p.user_id = u.id),
+  filtro as (select * from base where (coalesce(btrim(p_busca), '') = '' or position(lower(btrim(p_busca)) in lower(coalesce(email, '') || ' ' || coalesce(nome, ''))) > 0)
+    and case p_sit when 'bloqueadas' then bloqueado when 'admins' then admin when 'ativas' then ultimo > now() - interval '7 days' when 'paradas' then coalesce(ultimo, criado) < now() - interval '14 days'
+      when 'erros' then exists (select 1 from public.estudos_log l where l.user_id = base.id and l.nivel = 'erro' and l.quando > now() - interval '7 days') else true end),
+  pagina as (select * from filtro order by ultimo desc nulls last, id limit 40 offset greatest(0, coalesce(p_pulo, 0)))
+  select jsonb_build_object('total', (select count(*) from filtro), 'l', coalesce((select jsonb_agg(to_jsonb(g) || jsonb_build_object(
+    'minutos', (select coalesce(sum(public.estudos_num(d.v ->> 'min')), 0) from public.estudos_docs d where d.user_id = g.id and d.col = 'logs' and d.v is not null),
+    'concluidos', (select count(*) from public.estudos_docs d where d.user_id = g.id and d.col = 'topics' and coalesce(d.v ->> 'st', '') <> ''),
+    'provas', (select count(*) from public.estudos_docs d where d.user_id = g.id and d.col = 'exams' and d.v is not null),
+    'questoes', (select coalesce(sum(case when jsonb_typeof(d.v -> 'qs') = 'array' then jsonb_array_length(d.v -> 'qs') end), 0) from public.estudos_docs d where d.user_id = g.id and d.col = 'exams' and d.v is not null),
+    'certas', (select count(*) from public.estudos_docs d cross join lateral jsonb_each_text(case when jsonb_typeof(d.v -> 'r') = 'object' then d.v -> 'r' else '{}' end) r where d.user_id = g.id and d.col = 'exams' and r.value = '0'),
+    'erros', (select count(*) from public.estudos_log l where l.user_id = g.id and l.nivel = 'erro' and l.quando > now() - interval '7 days')
+  ) order by g.ultimo desc nulls last, g.id) from pagina g), '[]')));
+end $$;
+-- Detalhe de uma conta. As anotações e ideias pessoais não vão para o painel.
+create or replace function public.estudos_adm_usuario(p_user uuid) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare r jsonb;
+begin
+  perform public.estudos_so_admin();
+  select jsonb_build_object('id', u.id, 'email', u.email, 'criado', u.created_at, 'entrou', u.last_sign_in_at, 'visto', p.visto, 'aparelho', coalesce(p.aparelho, ''),
+    'bloqueado', coalesce(p.bloqueado, false), 'motivo', coalesce(p.motivo, ''), 'trocar', coalesce(p.trocar_senha, false),
+    'admin', exists (select 1 from public.estudos_admins a where a.user_id = u.id),
+    'sessoes', (select count(*) from auth.sessions s where s.user_id = u.id),
+    'salas', (select count(*) from public.estudos_membros m where m.user_id = u.id),
+    'forum', (select count(*) from public.estudos_forum f where f.user_id = u.id and not f.apagado),
+    'docs', coalesce((select jsonb_agg(jsonb_build_object('col', d.col, 'id', d.id, 'v', d.v - 'nota' - 'ideias' - 'c' - 'p')) from public.estudos_docs d
+      where d.user_id = u.id and jsonb_typeof(d.v) = 'object' and (d.col in ('topics', 'logs', 'exams') or (d.col = 'cfg' and d.id in ('main', 'nome', 'concurso')))), '[]'))
+    into r from auth.users u left join public.estudos_perfis p on p.user_id = u.id where u.id = p_user;
+  if r is null then raise exception 'nao_achei'; end if;
+  perform public.estudos_anota(p_user, 'adm_viu_conta', '{}');
+  return r;
+end $$;
+create or replace function public.estudos_adm_log(p_user uuid, p_nivel text, p_tipo text, p_busca text, p_antes bigint) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform public.estudos_so_admin();
+  return coalesce((select jsonb_agg(to_jsonb(x) order by x.id desc) from (
+    select l.id, l.quando, l.tipo, l.nivel, l.dados, l.user_id, u.email, a.email as autor from public.estudos_log l left join auth.users u on u.id = l.user_id left join auth.users a on a.id = l.autor
+    where (p_user is null or l.user_id = p_user) and (coalesce(p_nivel, '') = '' or l.nivel = p_nivel) and (coalesce(p_tipo, '') = '' or l.tipo like p_tipo || '%')
+      and (coalesce(btrim(p_busca), '') = '' or position(lower(btrim(p_busca)) in lower(coalesce(u.email, '') || ' ' || l.tipo || ' ' || l.dados::text)) > 0) and (p_antes is null or l.id < p_antes)
+    order by l.id desc limit 100) x), '[]');
+end $$;
+create or replace function public.estudos_adm_bloquear(p_user uuid, p_sim boolean, p_motivo text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.estudos_so_admin();
+  if p_user = auth.uid() then raise exception 'voce_mesmo'; end if;
+  insert into public.estudos_perfis (user_id, bloqueado, motivo) values (p_user, p_sim, left(coalesce(p_motivo, ''), 200))
+    on conflict (user_id) do update set bloqueado = excluded.bloqueado, motivo = excluded.motivo;
+  update auth.users set banned_until = case when p_sim then now() + interval '100 years' end where id = p_user;
+  if p_sim then delete from auth.sessions where user_id = p_user; end if;
+  perform public.estudos_anota(p_user, case when p_sim then 'adm_bloqueou' else 'adm_liberou' end, jsonb_build_object('motivo', left(coalesce(p_motivo, ''), 200)));
+end $$;
+create or replace function public.estudos_adm_encerrar(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.estudos_so_admin();
+  delete from auth.sessions where user_id = p_user;
+  perform public.estudos_anota(p_user, 'adm_encerrou_acessos', '{}');
+end $$;
+-- Senha provisória: vale até a pessoa entrar e escolher a dela. O texto da senha nunca vai para o registro.
+create or replace function public.estudos_adm_senha(p_user uuid, p_senha text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.estudos_so_admin();
+  if p_user = auth.uid() then raise exception 'voce_mesmo'; end if;
+  if char_length(coalesce(p_senha, '')) < 8 or octet_length(p_senha) > 72 then raise exception 'senha_curta'; end if;
+  update auth.users set encrypted_password = extensions.crypt(p_senha, extensions.gen_salt('bf', 10)), updated_at = now() where id = p_user;
+  if not found then raise exception 'nao_achei'; end if;
+  delete from auth.sessions where user_id = p_user;
+  insert into public.estudos_perfis (user_id, trocar_senha) values (p_user, true) on conflict (user_id) do update set trocar_senha = true;
+  perform public.estudos_anota(p_user, 'adm_senha_provisoria', '{}');
+end $$;
+create or replace function public.estudos_adm_criada(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.estudos_so_admin();
+  insert into public.estudos_perfis (user_id, trocar_senha) values (p_user, true) on conflict (user_id) do update set trocar_senha = true;
+  perform public.estudos_anota(p_user, 'adm_criou_conta', '{}');
+end $$;
+create or replace function public.estudos_adm_anotar(p_user uuid, p_tipo text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.estudos_so_admin();
+  if p_tipo not in ('adm_link_senha') then raise exception 'formato'; end if;
+  perform public.estudos_anota(p_user, p_tipo, '{}');
+end $$;
+create or replace function public.estudos_adm_tornar(p_user uuid, p_sim boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.estudos_so_admin();
+  if p_user = auth.uid() then raise exception 'voce_mesmo'; end if;
+  if p_sim then insert into public.estudos_admins (user_id) values (p_user) on conflict do nothing; else delete from public.estudos_admins where user_id = p_user; end if;
+  perform public.estudos_anota(p_user, case when p_sim then 'adm_virou_admin' else 'adm_deixou_admin' end, '{}');
+end $$;
+create or replace function public.estudos_adm_excluir(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare m text;
+begin
+  perform public.estudos_so_admin();
+  if p_user = auth.uid() then raise exception 'voce_mesmo'; end if;
+  delete from auth.users where id = p_user returning email into m;
+  if m is null then raise exception 'nao_achei'; end if;
+  perform public.estudos_anota(null, 'adm_excluiu_conta', jsonb_build_object('email', m));
+end $$;
+
+-- ───────── Fórum ─────────
+create or replace function public.estudos_forum_escrever(p_pai uuid, p_q text, p_tid text, p_m text, p_titulo text, p_texto text, p_nome text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare u uuid := public.estudos_so_ativo(); d public.estudos_forum; r uuid;
+begin
+  if char_length(btrim(coalesce(p_texto, ''))) < 2 then raise exception 'vazio'; end if;
+  if (select count(*) from public.estudos_forum where user_id = u and criado > now() - interval '1 day') >= 60 then raise exception 'muitas'; end if;
+  if p_pai is not null then
+    select * into d from public.estudos_forum where id = p_pai and pai is null and not apagado;
+    if d.id is null then raise exception 'nao_achei'; end if;
+  end if;
+  insert into public.estudos_forum (pai, q, tid, m, user_id, nome, equipe, titulo, texto)
+    values (p_pai, case when p_pai is null then nullif(p_q, '') end, case when p_pai is null then nullif(p_tid, '') end, coalesce(d.m, p_m), u, btrim(p_nome), public.estudos_admin(), case when p_pai is null then btrim(coalesce(p_titulo, '')) else '' end, btrim(p_texto)) returning id into r;
+  if p_pai is not null then update public.estudos_forum set up = clock_timestamp() where id = p_pai; end if;
+  return r;
+end $$;
+create or replace function public.estudos_forum_ficha(f public.estudos_forum, u uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', f.id, 'pai', f.pai, 'q', f.q, 'tid', f.tid, 'm', f.m, 'nome', f.nome, 'equipe', f.equipe, 'titulo', f.titulo, 'texto', f.texto, 'certa', f.certa, 'apagado', f.apagado, 'criado', f.criado, 'up', f.up, 'meu', f.user_id = u,
+    'uteis', (select count(*) from public.estudos_forum_votos v where v.post = f.id), 'votei', exists (select 1 from public.estudos_forum_votos v where v.post = f.id and v.user_id = u),
+    'respostas', (select count(*) from public.estudos_forum r where r.pai = f.id and not r.apagado))
+$$;
+create or replace function public.estudos_forum_lista(p_m text, p_sit text, p_busca text, p_q text, p_pulo int) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare u uuid := public.estudos_so_ativo();
+begin
+  return coalesce((select jsonb_agg(public.estudos_forum_ficha(f, u) || jsonb_build_object('texto', left(f.texto, 220)) order by f.up desc) from (
+    select * from public.estudos_forum f where pai is null and not apagado and (coalesce(p_m, '') = '' or m = p_m) and (coalesce(p_q, '') = '' or q = p_q)
+      and (coalesce(btrim(p_busca), '') = '' or position(lower(btrim(p_busca)) in lower(titulo || ' ' || texto)) > 0)
+      and case p_sit when 'abertas' then certa is null when 'resolvidas' then certa is not null when 'minhas' then user_id = u or exists (select 1 from public.estudos_forum r where r.pai = f.id and r.user_id = u and not r.apagado) else true end
+    order by up desc limit 30 offset greatest(0, coalesce(p_pulo, 0))) f), '[]');
+end $$;
+create or replace function public.estudos_forum_ver(p_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare u uuid := public.estudos_so_ativo(); d public.estudos_forum;
+begin
+  select * into d from public.estudos_forum where id = p_id and pai is null and not apagado;
+  if d.id is null then raise exception 'nao_achei'; end if;
+  return jsonb_build_object('d', public.estudos_forum_ficha(d, u), 'l', coalesce((select jsonb_agg(public.estudos_forum_ficha(r, u) order by (r.id = d.certa) desc nulls last, r.criado) from public.estudos_forum r where r.pai = d.id and not r.apagado), '[]'));
+end $$;
+create or replace function public.estudos_forum_editar(p_id uuid, p_titulo text, p_texto text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u uuid := public.estudos_so_ativo();
+begin
+  if char_length(btrim(coalesce(p_texto, ''))) < 2 then raise exception 'vazio'; end if;
+  update public.estudos_forum set texto = btrim(p_texto), titulo = case when pai is null then btrim(coalesce(p_titulo, titulo)) else '' end where id = p_id and user_id = u and not apagado;
+  if not found then raise exception 'nao_achei'; end if;
+end $$;
+create or replace function public.estudos_forum_apagar(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u uuid := public.estudos_so_ativo(); f public.estudos_forum;
+begin
+  select * into f from public.estudos_forum where id = p_id and not apagado;
+  if f.id is null or (f.user_id <> u and not public.estudos_admin()) then raise exception 'nao_achei'; end if;
+  update public.estudos_forum set apagado = true, texto = '', titulo = '' where id = p_id;
+  update public.estudos_forum set certa = null where certa = p_id;
+  if f.user_id <> u then perform public.estudos_anota(f.user_id, 'adm_apagou_forum', jsonb_build_object('texto', left(f.titulo || ' ' || f.texto, 200))); end if;
+end $$;
+create or replace function public.estudos_forum_util(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u uuid := public.estudos_so_ativo();
+begin
+  if not exists (select 1 from public.estudos_forum where id = p_id and not apagado and user_id <> u) then raise exception 'nao_achei'; end if;
+  delete from public.estudos_forum_votos where post = p_id and user_id = u;
+  if not found then insert into public.estudos_forum_votos (post, user_id) values (p_id, u); end if;
+end $$;
+create or replace function public.estudos_forum_certa(p_id uuid, p_resposta uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u uuid := public.estudos_so_ativo();
+begin
+  if p_resposta is not null and not exists (select 1 from public.estudos_forum where id = p_resposta and pai = p_id and not apagado) then raise exception 'nao_achei'; end if;
+  update public.estudos_forum set certa = p_resposta where id = p_id and pai is null and (user_id = u or public.estudos_admin());
+  if not found then raise exception 'nao_achei'; end if;
+end $$;
+create or replace function public.estudos_forum_denunciar(p_id uuid, p_motivo text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u uuid := public.estudos_so_ativo();
+begin
+  if not exists (select 1 from public.estudos_forum where id = p_id and not apagado) then raise exception 'nao_achei'; end if;
+  insert into public.estudos_forum_denuncias (post, user_id, motivo) values (p_id, u, left(coalesce(p_motivo, ''), 300)) on conflict do nothing;
+end $$;
+create or replace function public.estudos_adm_denuncias() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform public.estudos_so_admin();
+  return coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'pai', f.pai, 'nome', f.nome, 'email', u.email, 'titulo', f.titulo, 'texto', f.texto, 'criado', f.criado, 'n', x.n, 'motivos', x.motivos) order by x.n desc, f.criado desc)
+    from (select post, count(*) n, jsonb_agg(motivo) filter (where motivo <> '') motivos from public.estudos_forum_denuncias group by post) x join public.estudos_forum f on f.id = x.post join auth.users u on u.id = f.user_id where not f.apagado), '[]');
+end $$;
+create or replace function public.estudos_adm_manter(p_id uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.estudos_so_admin();
+  delete from public.estudos_forum_denuncias where post = p_id;
+  perform public.estudos_anota((select user_id from public.estudos_forum where id = p_id), 'adm_manteve_forum', '{}');
+end $$;
+
+-- Quem pode chamar o quê: ninguém sem conta; as funções internas, só o próprio banco.
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure as nome, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and (p.proname like 'estudos\_adm\_%' or p.proname like 'estudos\_forum\_%' or p.proname in ('estudos_bloqueado', 'estudos_admin', 'estudos_so_admin', 'estudos_so_ativo', 'estudos_num', 'estudos_anota', 'estudos_presenca', 'estudos_senha_trocada', 'estudos_registrar'))
+  loop
+    execute format('revoke execute on function %s from public, anon, authenticated', f.nome);
+    if f.proname not in ('estudos_so_admin', 'estudos_so_ativo', 'estudos_num', 'estudos_anota', 'estudos_forum_ficha') then execute format('grant execute on function %s to authenticated', f.nome); end if;
+  end loop;
+end $$;
 notify pgrst, 'reload schema';
+
+-- ───────── Primeiro administrador ─────────
+-- Rode esta linha uma vez, à parte, com o e-mail da sua conta no lugar do exemplo. Não deixe o seu e-mail neste arquivo: ele fica público no site.
+-- insert into public.estudos_admins (user_id) select id from auth.users where lower(email) = lower('voce@exemplo.com') on conflict do nothing;

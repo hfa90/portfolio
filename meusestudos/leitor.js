@@ -7,6 +7,8 @@ const abreAqui = k => { const p = PDFS[k]; return !!p && (p[1] === 'aqui' || p[1
 function ficha(k) {
   if (k.startsWith('meu:')) { const x = S.pdfs[k.slice(4)]; return x && { t: x.t, de: 'Sua apostila de ' + NOME(x.m), modo: 'nuvem', cam: x.p }; }
   if (k.startsWith('sala:')) { const x = Sala?.itens.get(k.slice(5)); return x?.dados.p && { t: x.texto, de: 'Enviado por ' + nomeDe(x.user_id), modo: 'nuvem', cam: x.dados.p }; }
+  if (k.startsWith('res:')) { const id = k.slice(4), t = topico(id) || base[id]; return RESUMOS[id] && t && { t: t.a, de: 'Resumo para a prova', modo: 'texto', id }; }
+  if (k.startsWith('adm:')) { const x = Cont.find(y => y.id === k.slice(4)); return x?.dados.p && { t: x.dados.t, de: NOME(x.dados.m), modo: 'nuvem', cam: x.dados.p }; }
   const m = MATERIAIS[k], p = PDFS[k]; return m && p && { t: m[0], de: m[1], u: m[3], modo: p[1], lic: p[2] };
 }
 const lidos = () => S.cfg.leitura || {};
@@ -19,13 +21,13 @@ const IB = { menos: '<path d="M5 12h14"/>', mais: '<path d="M5 12h14M12 5v14"/>'
 const ib = (a, k, r, cls = 'ib') => `<button type="button" class="${cls}" data-a="${a}" aria-label="${r}"><svg viewBox="0 0 24 24" aria-hidden="true">${IB[k]}</svg></button>`;
 async function ler(k) {
   const f = ficha(k), d = $('#leitor'); if (!f) return aviso('Este PDF não está mais disponível.');
-  if (f.modo !== 'nuvem' && !abreAqui(k)) return void open(f.u, '_blank', 'noopener');
+  abriuMaterial(k); if (!['nuvem', 'texto'].includes(f.modo) && !abreAqui(k)) return void open(f.u, '_blank', 'noopener');
   fecharLivro();
   const eu = L = { k, p: 1, n: 0, z: 1, doc: null };
   d.innerHTML = `<header><div><h2 id="lt" tabindex="-1">${e(f.t)}</h2><p class="mut peq">${e(f.de)}${f.lic ? '. ' + e(f.lic[0].toUpperCase() + f.lic.slice(1)) : ''}${f.u ? `. <a href="${e(f.u)}" target="_blank" rel="noopener noreferrer">Ver original</a>` : ''}</p></div>${ib('fecharlivro', 'x', 'Fechar', 'fx')}</header>` +
-    (f.modo === 'moldura' ? `<iframe src="${e(f.u)}" title="${e(f.t)}"></iframe>` : `<div class="folhas" tabindex="0" aria-label="Páginas"><div class="espera" role="status">${marcaSvg()}<p>Abrindo o livro…</p></div></div><footer hidden>${ib('zoom', 'menos', 'Diminuir')}${ib('zoom', 'mais', 'Aumentar')}<label>Página <input type="number" id="lp" min="1" inputmode="numeric"><span class="num" id="ln"></span></label></footer>`);
+    (f.modo === 'texto' ? `<div class="folhas" tabindex="0" aria-label="Resumo"><article class="resumo">${resumoHtml(f.id)}<p class="mut peq fimres">Fim do resumo. Escrito para esta plataforma; para leis, confira também o texto oficial.</p></article></div>` : f.modo === 'moldura' ? `<iframe src="${e(f.u)}" title="${e(f.t)}"></iframe>` : `<div class="folhas" tabindex="0" aria-label="Páginas"><div class="espera" role="status">${marcaSvg()}<p>Abrindo o livro…</p></div></div><footer hidden>${ib('zoom', 'menos', 'Diminuir')}${ib('zoom', 'mais', 'Aumentar')}<label>Página <input type="number" id="lp" min="1" inputmode="numeric"><span class="num" id="ln"></span></label></footer>`) + peLeitura(); pulso();
   if (!d.open) d.showModal(); $('#lt').focus();
-  if (f.modo === 'moldura') return;
+  if (f.modo === 'moldura' || f.modo === 'texto') return;
   try {
     await abrirPdfjs(); const url = f.modo === 'nuvem' ? await assinar(f.cam) : f.modo === 'aqui' ? `apostilas/pdf/${k}.pdf` : f.u; if (L !== eu) return;
     const tarefa = pdfjs.getDocument({ url, disableAutoFetch: true, disableStream: true, rangeChunkSize: 524288, isEvalSupported: false, cMapUrl: PJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PJS + 'standard_fonts/' });
@@ -79,6 +81,6 @@ async function pintar(l, n) {
   } catch (x) { if (L === l) { f.dataset.w = ''; console.warn('página', n, x?.name); } }
 }
 function fecharLivro() { if (!L) return; marcarLido(true); L.obs?.disconnect(); L.tarefa?.destroy(); L = null; }
-document.querySelector('#leitor').addEventListener('close', () => { if ($('#leitor').open) return; fecharLivro(); $('#leitor').innerHTML = ''; if (vista === 'apostila') desenhar(); });
+document.querySelector('#leitor').addEventListener('close', () => { if ($('#leitor').open) return; fecharLivro(); $('#leitor').innerHTML = ''; if (vista === 'apostila' || vista === 'foco') desenhar(); });
 document.querySelector('#leitor').addEventListener('change', ev => { if (ev.target.id === 'lp' && L?.dentro) { const n = Math.min(L.n, Math.max(1, Math.round(Number(ev.target.value)) || L.p)); ev.target.value = n; irPagina(L, n); } });
 addEventListener('resize', () => { const l = L; if (l?.dentro) { const n = l.p; largura(l); irPagina(l, n); repintar(l); } });

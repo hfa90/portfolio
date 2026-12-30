@@ -22,6 +22,14 @@ A tela de entrada organiza o acesso e protege os dados de cada conta no Supabase
 - `emails/`: modelos dos e-mails de confirmação e de troca de senha, para colar no Supabase (Authentication, Emails). As imagens são carregadas do site.
 - `celular.css`: letra, medidas e janelas no padrão do iPhone. `leitor.js` e `lib/`: leitor de PDF (pdf.js, licença Apache 2.0).
 - `apostilas/pdf/`: cópias só de obras com licença aberta, reprodução permitida ou textos de lei; a licença de cada uma está em `PDFS`, no fim de `apostilas.js`. `apostilas/capas/`: miniaturas.
+- `concursos.js`, `mapabr.js`, `editais/`: tela de escolha do concurso, com dados conferidos nos editais em 30/12/2026, contorno dos estados (IBGE) e os PDFs. Só o concurso com `conteudo: true` abre cronograma, questões e simulados; os outros têm uma tela própria com edital, datas e inscrição.
+- `agenda.js`: criar, editar, mover e excluir assuntos, pela lista ou pelo dia no calendário.
+- `estudo.js`, `resumos.js`: estudo em etapas na tela Foco (leitura, simulado do assunto e conclusão) e resumos próprios. O assunto só conclui com leitura e simulado feitos; os limites (5 minutos de leitura, 15 segundos por questão, 70% de acerto) ficam no alto de `estudo.js`.
+- `mapa.js`: mapa mental da prova, em mapa, trilha ou lista, conforme a preferência e o fôlego do dia.
+- `forum.js`: fórum de questões comentadas.
+- `registro.js`: presença, registros de uso e erros, e o conteúdo publicado pela administração. Anotações nunca são enviadas nos registros.
+- `admin.js`: painel (`#admin`) com contas, conteúdo, denúncias e registros. Quem protege são as funções do `supabase.sql`; a tela só esconde. O primeiro administrador é definido pela linha no fim do `supabase.sql`.
+- `novo.css`: visual dessas telas. `testes/novo.js`: `await testarNovo()` confere todas elas, com servidor de mentira.
 - `testes/telas.js`: `await medir()` procura conteúdo cortado ou vazando em 13 tamanhos de tela.
 - `guia.js`: dica de entrada e estudo guiado. O plano do dia usa as provas (as recentes pesam mais), o peso de cada matéria no edital, o tempo estudado e as revisões. O cronograma não muda, e a pessoa escolhe o modo na tela Hoje.
 - `minhas.js`: apostilas próprias em PDF, guardadas por matéria no Storage do Supabase, só para a conta que enviou.

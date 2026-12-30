@@ -167,9 +167,10 @@ function sair() {
   const s = sessao(); if (s) api('/auth/v1/logout?scope=local', { token: s.at }).catch(() => {});
   guardarSessao(null); clearTimeout(tEnvio);
   for (const c of COLS) S[c] = {}; pend = {}; dono = cursor = ''; maxTs = 0; sinc = 'local'; guardarLocal();
+  Acesso = {}; aplicarConteudo([]); fo.l = fo.d = null; fo.id = ''; Object.assign(ad, { r: null, us: null, d: null, u: '', log: null, den: null }); ui.escolher = false; ui.cid = null; try { localStorage.removeItem(LSC); } catch { /* sem armazenamento */ }
 }
 // Recomeçar: apaga o progresso (aqui e na conta) e devolve uma função que desfaz. Só ficam a aparência, o nome nas salas e as apostilas anexadas.
-const fica = (c, id) => c === 'pdfs' || (c === 'cfg' && id === 'nome');
+const fica = (c, id) => c === 'pdfs' || (c === 'cfg' && ['nome', 'concurso', 'avisos'].includes(id));
 function zerar() {
   const antes = JSON.parse(JSON.stringify(S)), t = Math.max(Date.now(), maxTs + 1);
   for (const c of COLS) for (const id of Object.keys(S[c])) if (!fica(c, id)) { delete S[c][id]; pend[c + '/' + id] = t + Math.random(); }
