@@ -50,13 +50,23 @@ Limites: PDF de até 50 MB, 200 MB por conta, 20 pessoas por sala. O plano gratu
 - Aparência: a padrão é Papel. A escolha fica na conta e também no aparelho (`me-tema`), para a página já abrir com ela.
 - Leis dos resumos conferidas nos textos do Planalto e da Imprensa Oficial do Amazonas em 30/12/2026. Lei nº 1.762/1986 e Constituição do Amazonas relidas em 31/12/2026 para os resumos novos.
 
+## App Android
+
+- O app (`baixar/meusestudos.apk`) abre este site em tela cheia pelo Chrome do aparelho (Trusted Web Activity). Mudança publicada no site já aparece nele, sem APK novo.
+- `aplicativo.js`: o espaço "Colha o app" do login, o código QR do computador (`?app`), o passo a passo do iPhone e o alarme no relógio. `dentroDoApp` vem de `?origem=android`.
+- `android/projeto`: o código do app. `AlarmeActivity` recebe `meusestudos://alarme?hora=19:00&dias=1,2` e abre o relógio com o alarme pronto.
+- APK novo só é preciso para mudar nome, ícone, cores ou o alarme. Aumente `versionCode` e `versionName` em `android/projeto/app/build.gradle` e `VERSAO_APP` em `aplicativo.js`, depois rode `bash android/montar.sh`.
+- As ferramentas ficam em `C:/Users/User/ferramentas-android`. A chave fica em `Documentos/meusestudos-chave-android`: guarde uma cópia fora do computador e nunca envie para o GitHub.
+- O vínculo com o domínio está em `.well-known/assetlinks.json`, na raiz do repositório `portfolio`, junto com o de outro app. Sem ele, aparece uma barra de endereço no topo.
+- O Google deve passar a exigir registro do desenvolvedor também para APK baixado de site a partir de 2027: https://developer.android.com/developer-verification
+
 ## Horário de estudo e avisos
 
 - `horario.js`: tela, links de calendário e inscrição do aparelho. `sw.js`: recebe o aviso com o site fechado; os textos estão em `FALAS` e os desenhos em `avisos/`. `funcoes/avisos.ts`: função `avisos` do Supabase, que cifra e entrega, e também gera o arquivo de calendário.
 - Quem decide é o banco (`supabase.sql`, seção Horário de estudo e avisos): a tarefa `estudos-avisos` roda a cada minuto, manda no máximo 5 avisos, um a cada 3 minutos, e para quando a pessoa entra. "Daqui a 30 min" não aumenta o total.
 - As chaves de envio são criadas pela função no primeiro uso e ficam em `estudos_avisos_chaves`. Não apague essa linha: todos os aparelhos teriam que ligar os avisos de novo.
 - Para instalar: publique a função `avisos` com Verify JWT desligado (ela confere um segredo do banco) e depois rode a seção no SQL Editor. Se algo não chegar, veja `select * from net._http_response order by created desc` e os registros da função.
-- iPhone só recebe avisos com o site na tela de início. Nenhum site consegue criar alarme no aplicativo Relógio.
+- iPhone só recebe avisos com o site na tela de início. Nenhum site consegue criar alarme no aplicativo Relógio; o app Android consegue.
 
 ## Login com Google
 

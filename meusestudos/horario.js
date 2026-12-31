@@ -3,7 +3,7 @@ const DSL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sába
 let avAqui = null, renovou = '';      // avisos ligados neste aparelho: null enquanto não se sabe
 const meuHorario = () => { const h = S.cfg.horario; return h?.dias?.length && h.hora ? h : null; };
 const temAviso = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-const eIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let eIphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const fraseDias = ds => { const l = ORDEM.filter(d => ds.includes(d)); return l.length === 7 ? 'Todos os dias' : l.join() === '1,2,3,4,5' ? 'De segunda a sexta' : cap(l.length === 1 ? DSL[l[0]] : l.slice(0, -1).map(d => DS[d]).join(', ') + ' e ' + DS[l.at(-1)]); };
 const relogioDe = h => `Pelo horário de ${h.fuso === 'America/Sao_Paulo' ? 'Brasília' : h.fuso.split('/').pop().replaceAll('_', ' ')}, o mesmo do aparelho em que você salvou.`;
 const fraseHorario = h => `${fraseDias(h.dias)}, às ${h.hora}`;
@@ -28,13 +28,13 @@ function dHorario() {
 function vAvisosAqui() {
   if (avAqui) return `<p>Ligados neste aparelho. Um a cada 3 minutos, no máximo 5 por horário. Eles param quando você abre a plataforma.</p><div class="lb"><button class="b" data-a="avisoteste">Mandar um teste</button><button class="b t" data-a="desligaravisos">Desligar aqui</button></div>`;
   if (!temAviso()) return eIphone() ? '<p>No iPhone, os avisos só chegam com o site na tela de início:</p><ol><li>Abra este site no Safari.</li><li>Toque em Compartilhar e em <strong>Adicionar à Tela de Início</strong>.</li><li>Abra pelo ícone novo e volte a esta tela.</li></ol>' : '<p>Este navegador não recebe avisos. Abra o site direto no Chrome, no Edge ou no Firefox.</p>';
-  if (Notification.permission === 'denied') return '<p>Os avisos deste site estão bloqueados no aparelho. Libere as notificações nas configurações do navegador, ou do aplicativo Estudos no iPhone, e volte aqui.</p>';
+  if (Notification.permission === 'denied') return '<p>Os avisos deste site estão bloqueados no aparelho. ' + (dentroDoApp ? 'Libere em Configurações do Android, Apps, Meus estudos, Notificações,' : 'Libere as notificações nas configurações do navegador, ou do aplicativo Estudos no iPhone,') + ' e volte aqui.</p>';
   return '<p>Um aviso na hora marcada e outro a cada 3 minutos, no máximo 5. Eles param quando você abre a plataforma. Faça isto em cada aparelho que você usa.</p><div class="lb"><button class="b p" data-a="ligaravisos">Ligar avisos neste aparelho</button></div>';
 }
 function dLembretes() {
   const h = meuHorario(); if (!h) return dHorario();
   abrir(`<div class="f lembra"><h2 id="dlg-t">${fraseHorario(h)}</h2><p class="mut">${e(relogioDe(h))}</p><section><h3>Avisos</h3><div id="avaqui">${vAvisosAqui()}</div><p id="hmsg" role="alert" hidden></p></section>
-<section><h3>Calendário</h3><p>O evento se repete toda semana e toca na hora. Se você mudar o horário depois, apague o evento antigo.</p><div class="lb"><a class="b" href="${e(linkGoogle(h))}" target="_blank" rel="noopener">Google Agenda</a><a class="b" href="${e(linkCalendario(h))}" target="_blank" rel="noopener">iPhone, Outlook e outros</a></div></section><div class="lb"><button class="b" data-a="fechar">Pronto</button><button class="b t" data-a="horario">Mudar horário</button></div></div>`);
+<section><h3>Calendário</h3><p>O evento se repete toda semana e toca na hora. Se você mudar o horário depois, apague o evento antigo.</p><div class="lb"><a class="b" href="${e(linkGoogle(h))}" target="_blank" rel="noopener">Google Agenda</a><a class="b" href="${e(linkCalendario(h))}" target="_blank" rel="noopener">iPhone, Outlook e outros</a></div></section>${vRelogio(h)}<div class="lb"><button class="b" data-a="fechar">Pronto</button><button class="b t" data-a="horario">Mudar horário</button></div></div>`);
 }
 const hErro = t => { const m = $('#hmsg'); if (m) { m.textContent = t; m.hidden = false; } else aviso(t); };
 const ERROH = x => x?.code === 'rede' ? 'Sem conexão. Tente de novo.' : 'Não deu certo agora. Tente de novo em alguns minutos.';
