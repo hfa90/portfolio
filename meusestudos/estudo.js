@@ -58,7 +58,7 @@ function dConcluir(id) {
   if (v.bom) {
     fecharEstudo(id, v); const prox = topicos().find(y => !y.st && y.d >= hoje()) || topicos().find(y => !y.st), frase = v.pc >= .9 ? 'Excelente!' : v.pc >= .8 ? 'Muito bem!' : 'Bom trabalho!'; ir('hoje');
     abrir(`<div class="f fimok"><div class="festa" aria-hidden="true">${cachoFesta()}</div><h2 id="dlg-t">${frase} Assunto concluído com êxito.</h2><p class="as">${e(t.a)}</p><p>Você leu, fez o simulado inteiro e acertou <strong>${v.ok} de ${v.n}</strong>.${pa !== undefined && v.pc > pa ? ` Na vez anterior, tinham sido ${Math.round(pa * 100)}%.` : ''} ${v.ok < v.n ? 'O que você errou já está no caderno de erros.' : 'Nenhum erro.'}</p>
-<p>Com todas as suas respostas até agora, a nota estimada é de <strong>${pts} pontos em 60</strong>, e ${temCorte() ? `a nota de corte estimada em ${e(x.mun)} é ${Math.ceil(x.c1)}` : 'o mínimo para passar é 30, sem zerar nenhuma matéria'}.</p><p class="mut">Amanhã este assunto volta para uma revisão curta. É ela que faz a memória durar.</p>
+<p>Com todas as suas respostas até agora, a nota estimada é de <strong>${pts} pontos em 60</strong>, e ${temCorte() ? `a nota de corte estimada em ${e(x.mun)} é ${Math.ceil(x.c1)}` : 'o mínimo para passar é 30, sem zerar os Gerais nem os Específicos'}.</p><p class="mut">Amanhã este assunto volta para uma revisão curta. É ela que faz a memória durar.</p>
 <div class="lb">${prox ? `<button class="b p" data-a="abrir" data-v="${e(prox.id)}">Ver o próximo assunto</button>` : ''}<button class="b" data-a="verchances" data-v="tudo">${temCorte() ? 'Ver minhas chances' : 'Ver minha nota'}</button><button class="b" data-a="fechar">Descansar</button></div></div>`);
     return;
   }
@@ -75,7 +75,7 @@ const cachoFesta = () => `<svg viewBox="0 0 300 120"><path d="M-10 26C60-6 110 5
 
 // ───────── tela ─────────
 const minRes = id => Math.max(1, Math.round((RESUMOS[id] || '').split(/\s+/).length / 130));
-const capaResumo = t => RESUMOS[t.id] ? `<button class="cp m-${t.m}" data-a="ler" data-v="res:${t.id}"><span class="ca"><span class="arte rsm"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.apostila}</svg><b>Resumo para a prova</b></span></span><span class="tt">${e(t.a)}</span><span class="mut">${minRes(t.id)} min de leitura</span></button>` : '';
+const capaResumo = t => RESUMOS[t.id] ? `<button class="cp m-${t.m}" data-a="ler" data-v="res:${t.id}"><span class="ca"><span class="arte rsm"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.apostila}</svg><b>Resumo para a prova</b></span></span><span class="tt">${e(t.a)}</span><span class="mut">${resLidos()[t.id] ? 'Lido em ' + curta(resLidos()[t.id]) : minRes(t.id) + ' min de leitura'}</span></button>` : '';
 function resumoHtml(id) {
   let h = '', ul = false; const f = () => { if (ul) { h += '</ul>'; ul = false; } }, b = s => e(s).replace(/^([^:]{2,60}):/, '<b>$1:</b>');
   for (const l of (RESUMOS[id] || '').split('\n')) { if (l.startsWith('- ')) { if (!ul) { h += '<ul>'; ul = true; } h += `<li>${b(l.slice(2))}</li>`; } else { f(); h += l.startsWith('# ') ? `<h3>${e(l.slice(2))}</h3>` : l.startsWith('> ') ? `<p class="macete">${e(l.slice(2))}</p>` : `<p>${e(l)}</p>`; } } f(); return h;

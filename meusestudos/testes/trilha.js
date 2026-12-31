@@ -1,0 +1,46 @@
+// Teste dos botões do leitor, da evolução, das datas que se reorganizam e dos robôs. No console, sem conta: await testarTrilha()
+window.testarTrilha = async () => {
+  if (sessao()) return ['FALHA saia da conta antes: o teste mexe nos dados'];
+  const bk = localStorage.getItem(LS), R = [], ok = (n, c, x = '') => R.push((c ? 'ok   ' : 'FALHA ') + n + (c ? '' : ' ' + x)), w = ms => new Promise(r => setTimeout(r, ms)), tx = s => $(s)?.textContent || '', livre0 = livre;
+  const limpa = c => { for (const k of COLS) B[k] = {}; aplicarCargo(); pend = {}; ui.res = null; salvar('cfg', 'concurso', { id: 'seduc-am', cargo: c, ts: 1 }); vista = 'hoje'; if ($('#dlg').open) fechar(); if ($('#leitor').open) $('#leitor').close(); }, resta = () => topicos().filter(t => !t.st);
+  livre = true;
+  for (const c of ['at', 'me']) {
+    limpa(c); const h = hoje(), prova = cfg().prova, N = topicos().length;
+    // ── botões do leitor: seguindo o botão, passa por todo o material sem se perder nem repetir ──
+    const tudo = Object.keys(MAT).flatMap(m => trilhaDe(m).map(x => x.join('|'))); ok(c + ': todo assunto está na trilha', topicos().every(t => tudo.some(v => v.endsWith('|' + t.id))), topicos().filter(t => !tudo.some(v => v.endsWith('|' + t.id))).map(t => t.id).join());
+    const visto = []; let k = tudo[0]; while (k && !visto.includes(k) && visto.length < 999) { visto.push(k); const [a, t] = k.split('|'), m = Object.keys(MAT).find(y => trilhaDe(y).some(z => z.join('|') === k)), d = vizinhos(a, { m, tid: t }).dep; k = d?.join('|'); }
+    ok(c + ': o botão percorre tudo até o fim', !k && tudo.every(v => visto.some(z => z.split('|')[0] === v.split('|')[0])), `${visto.length} de ${tudo.length}`);
+    const cont0 = Cont, t0 = topicos().find(t => RESUMOS[t.id]); Cont = [{ id: 'v-1', tipo: 'video', publicado: true, dados: { m: t0.m, y: 'dQw4w9WgXcQ', t: 'Aula de teste', tid: t0.id, cargo: c } }]; await ler('res:' + t0.id); await w(20);
+    ok(c + ': resumo mostra próxima, vídeo e questões', !!$('#leitor header [data-a=lerseg].sdep') && tx('#leitor header [data-a=segvideo]').includes('Vídeo do assunto') && tx('#leitor header [data-a=segquest]').includes('do assunto') && !!$('#leitor .segue.fim'));
+    { const de = tx('#lt'); $('#leitor header .sdep').click(); await w(30); ok(c + ': próxima abre outro material', $('#leitor').open && tx('#lt') !== de && !!$('#leitor header .sant')); } $('#leitor').close();
+    { const x = trilhaDe('ce').find(y => !y[0].startsWith('res:')); await ler(x[0], x[1]); await w(30); ok(c + ': apostila também tem os botões', !!$('#leitor header .segue [data-a=lerseg]')); $('#leitor').close(); } Cont = cont0;
+    // ── leitura conta ──
+    { L = { k: 'x', onde: { m: 'pt', tid: topicos()[0].id } }; $('#leitor').showModal(); for (let i = 0; i < 8; i++) { mexida = Date.now(); medirUso(15); } if (document.hidden) R.push('ok   ' + c + ': página escondida não conta leitura'); else ok(c + ': dois minutos de leitura viram tempo de estudo', registros().length === 1 && registros()[0].min === 2, JSON.stringify(registros())); mexida = Date.now() - 6e5; const a = registros()[0]?.seg; medirUso(60); ok(c + ': parado não conta', registros()[0]?.seg === a); L = null; $('#leitor').close(); for (const r of registros()) salvar('logs', r.id, null); }
+    // ── dias perdidos ──
+    for (const at of [0, 1, 10, 40]) {
+      limpa(c); const seq = topicos().map(t => t.id); seq.forEach((id, i) => mudarTopico(id, { d: mais(h, i - at) })); salvar('logs', 'l1', { dt: mais(h, -at - 1), min: 30, m: 'pt', tid: '', ts: 1 });
+      const feito = seq.slice(0, 1); mudarTopico(feito[0], { st: mais(h, -at - 1), rev: [] }); rotina(1); const l = resta(), ordem = l.map(t => t.id).join() === seq.slice(1).join();
+      ok(`${c}: ${at} dias parados, tudo volta`, topicos().length === N && l.every(t => t.d >= h && t.d < prova) && ordem && (at < 2 || l.every(t => dt(t.d).getDay())), JSON.stringify([l[0]?.d, l.at(-1)?.d, ordem]));
+      desenhar(); if (at > 1) ok(`${c}: ${at} dias, avisa`, tx('.rotina').includes(`${at} dias sem estudar`) && tx('.rotina').includes('Nada foi pulado') && evolucao().parado === at, tx('.rotina')); else ok(`${c}: ${at}, sem alarme falso`, at || !$('.rotina'), tx('.rotina'));
+      if (at === 10) { const d1 = topico(seq[2]).d; rotina(1); ok(c + ': só uma vez por dia', topico(seq[2]).d === d1); $('[data-a=rotvolta]').click(); ok(c + ': dá para voltar às datas', topico(seq[2]).d === mais(h, 2 - at) && !$('.rotina')); }
+    }
+    limpa(c); setCfg({ prova: mais(h, 12) }); topicos().forEach((t, i) => mudarTopico(t.id, { d: mais(h, i - 60) })); rotina(1); ok(c + ': pouco tempo junta assuntos e não pula nenhum', resta().length === N && resta().every(t => t.d >= h && t.d < mais(h, 12)) && new Set(resta().map(t => t.d)).size >= 9);
+    limpa(c); setCfg({ auto: false }); mudarTopico(topicos()[0].id, { d: mais(h, -3) }); rotina(1); ok(c + ': desligado não mexe', resta()[0].d === mais(h, -3));
+    // ── evolução na tela ──
+    limpa(c); salvar('logs', 'a', { dt: mais(h, -4), min: 30, m: 'pt', tid: '', ts: 1 }); salvar('logs', 'b', { dt: mais(h, -2), min: 30, m: 'pt', tid: '', ts: 2 }); ir('desempenho'); desenhar(); const ev = evolucao(); ok(c + ': conta dias', ev.dias === 5 && ev.bons === 2 && ev.parado === 1 && ev.perd.length === 2 - [mais(h, -3), mais(h, -1)].filter(d => !dt(d).getDay()).length, JSON.stringify([ev.dias, ev.bons, ev.parado, ev.perd])); ok(c + ': painel na tela', tx('#evol').includes('2 de 5 dias') && tx('#evol').includes('há 1 dia sem estudar') && !/NaN|undefined/.test(tx('#evol')), tx('#evol').slice(0, 200));
+    // ── robôs ──
+    limpa(c); let sm = 0, q = 0, mn = 99, mx = 0, cedo = 0; const pos = {};
+    for (let i = 0; i < 60; i++) { const qs = Object.keys(MAT).flatMap(m => sortear(todas().filter(y => y.m === m), cfg().fmt[m]).map(y => y.id)), x = { id: 'teste' + i, qs, lim: 12600, riv: FIXOS }; for (const v of resumoRivais(x)) { const a = soma(Object.values(v.m), z => z); sm += a; q++; mn = Math.min(mn, a); mx = Math.max(mx, a); if (v.s < 12600 * .8) cedo++; (pos[v.k] ||= []).push(v.p); if ((v.k === 'marcos' && a < 21) || (v.k === 'taina' && a < 24)) pos.baixo = 1; if (v.s > 12600 || v.s < 4000) pos.ruim = 1; } }
+    const md = o => soma(o, z => z) / o.length; ok(c + ': média dos robôs um pouco acima de 19 em 40', sm / q > 19.5 && sm / q < 23, sm / q); ok(c + ': notas de gente, sem extremos', mn >= 5 && mx <= 37 && !pos.ruim, [mn, mx]); ok(c + ': Marcos e Tainá sempre acima da média', !pos.baixo); delete pos.baixo; ok(c + ': alguns terminam cedo', cedo > q * .3 && cedo < q * .9, cedo / q); ok(c + ': cada um com seu nível', md(pos.taina) > md(pos.jessica) + 3 && md(pos.jessica) > md(pos.raimundo) + 3); R.push(`     ${c}: média ${(sm / q).toFixed(1)}, de ${mn} a ${mx}; pontos ${Object.entries(pos).map(([k, v]) => k + ' ' + md(v).toFixed(0)).join(', ')}`);
+    A.completa(); if ($('#dlg').open) $('#dlg .b.p')?.click(); await w(20); let x = S.run.exam; ok(c + ': sala com 5 robôs', x.riv.length === 5 && document.querySelectorAll('[data-rv]').length === 5 && tx('#rvmsg').includes('5 robôs'));
+    ok(c + ': mesma prova, mesmo resultado', (() => { const a = JSON.stringify(provaDe('taina', x)); delete jaFeitas['taina' + x.id]; return a === JSON.stringify(provaDe('taina', x)); })());
+    salvar('run', 'exam', { ...x, acc: x.lim * .75 }); pulso(); ok(c + ': quem termina antes entrega', document.querySelectorAll('.rv.fim').length >= 1 && tx('#rvmsg').includes('entregou'), tx('#rvmsg'));
+    x = S.run.exam; salvar('run', 'exam', { ...x, r: Object.fromEntries(x.qs.map(i => [i, 0])) }); entregar(); await w(20); ok(c + ': vence a sala', tx('.podio h2') === 'Você venceu a sala' && document.querySelectorAll('.placarv li').length === 6 && tx('.podio').includes('Iracema entra') && !/NaN|undefined/.test(tx('.podio')), tx('.podio'));
+    A.completa(); if ($('#dlg').open) $('#dlg .b.p')?.click(); await w(20); x = S.run.exam; ok(c + ': vencer libera o desafio', x.riv.length === 6); salvar('run', 'exam', { ...x, r: { [x.qs[0]]: 0 } }); entregar(); await w(20); ok(c + ': perder mostra quanto falta', tx('.podio h2') === 'Você ficou em 7º lugar de 7' && tx('.podio').includes('para alcançar') && tx('.podio').includes('1º, 7º'), tx('.podio'));
+    A.rvquem(); ok(c + ': explica quem são', tx('#dlg').includes('inventados') && tx('#dlg').includes('IBGE') && tx('#dlg').includes('Merendeiro') === (c === 'me')); fechar(); A.rvliga(); A.completa(); if ($('#dlg').open) $('#dlg .b.p')?.click(); ok(c + ': dá para fazer sozinho', !S.run.exam.riv && !$('.salarv')); salvar('run', 'exam', null);
+    // ── edital: todo assunto ensina, cobra e tem material ──
+    ok(c + ': todo assunto tem questão, fonte e material que abre aqui', topicos().every(t => questoesDe(t.id).length && refsDe([t.id], t.m).length && trilhaDe(t.m).some(x => x[1] === t.id)), topicos().filter(t => !questoesDe(t.id).length).map(t => t.id).join());
+  }
+  pend = {}; for (const c of COLS) B[c] = {}; bk === null ? localStorage.removeItem(LS) : localStorage.setItem(LS, bk); const j = JSON.parse(bk || '{}'); for (const c of COLS) if (j[c]) B[c] = j[c]; aplicarCargo(); ui.res = null; vista = 'hoje'; livre = livre0; desenhar();
+  return R;
+};
