@@ -1,8 +1,11 @@
 // Fórum de questões comentadas. Cada dúvida pode vir presa a uma questão do banco. Tudo passa por funções do supabase.sql, que conferem quem pode o quê.
 const fo = { m: '', sit: '', busca: '', l: null, id: '', d: null, erro: '', mais: false, vez: 0, resp: {}, esc: false, eb: '', em: 'pt' };
 const ERROFORUM = { so_admin: 'Só a administração pode fazer isso.', bloqueado: 'Sua conta está suspensa.', muitas: 'Você chegou ao limite de mensagens de hoje. Volte amanhã.', vazio: 'Escreva um pouco mais.', nao_achei: 'Isso não existe mais.', voce_mesmo: 'Isso não pode ser feito na sua própria conta.', senha_curta: 'A senha precisa ter pelo menos 8 caracteres.' };
+// O banco conhece seis matérias. Conhecimentos Pedagógicos, que só existe no cargo de Professor, entra junto com os Específicos.
+const semPed = c => c?.p_m === 'ped' ? { ...c, p_m: 'ce' } : c;
 // O Supabase devolve só o código P0001; a mensagem vem no texto da resposta.
 async function pedir(f, corpo = {}) {
+  corpo = semPed(corpo);
   let r; const t = await token(); try { r = await fetch(SUPA + '/rest/v1/rpc/' + f, { method: 'POST', signal: AbortSignal.timeout(20000), headers: { apikey: SUPA_KEY, 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(corpo) }); } catch { throw Object.assign(falha('rede', 0), { diz: ERROSALA.rede }); }
   const j = await r.json().catch(() => null); if (r.ok) return j;
   const x = falha(j?.code || 'http', r.status); x.diz = ERROSALA[x.code] === 'tabela' ? FALTASQL2 : ERROFORUM[j?.message] || (r.status === 401 ? ERROSALA.sessao : 'Não deu certo agora. Tente de novo em instantes.'); throw x;

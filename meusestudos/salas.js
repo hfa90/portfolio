@@ -5,7 +5,7 @@ const meuUid = () => sessao()?.uid;
 const meuNome = () => S.cfg.nome?.v || '';
 const guardarNome = v => { if (v !== meuNome()) salvar('cfg', 'nome', { v }); };
 const rest = async (rota, o = {}) => api('/rest/v1/' + rota, { metodo: 'GET', ...o, token: await token() });
-const rpc = (f, corpo) => rest('rpc/' + f, { metodo: 'POST', corpo });
+const rpc = (f, corpo) => rest('rpc/' + f, { metodo: 'POST', corpo: semPed(corpo) });
 const ERROSALA = { rede: 'Sem conexão. Tente de novo.', sessao: 'Entre de novo na sua conta.', PGRST205: 'tabela', PGRST202: 'tabela', '42P01': 'tabela' };
 const FALTASQL = 'As salas ainda não foram ativadas. Falta rodar o supabase.sql no Supabase.';
 async function apiMsg(p) { try { return await p; } catch (x) { const m = ERROSALA[x.code]; throw Object.assign(x, { diz: m === 'tabela' ? FALTASQL : m || (x.code === 'P0001' ? 'Convite inválido ou sala cheia. Confira o código com quem convidou.' : 'Não deu certo agora. Tente de novo em instantes.') }); } }
@@ -149,7 +149,7 @@ const F_SALAS = {
     const s = Sala, minha = o.de && S.pdfs[o.de], id = idArq(), cam = `s/${s.id}/${meuUid()}/${id}.pdf`;
     await comAndamento(f, async p => {
       const x = minha ? { n: minha.n, c: minha.c } : await fichaPdf(o.arq); if (minha) await copiarArq(minha.p, cam); else await subir(cam, o.arq, 'application/pdf', p);
-      if (Sala !== s) throw falha('http', 0); enviarItem('pdf', (minha?.t || o.t.trim() || o.arq.name.replace(/\.pdf$/i, '')).slice(0, 120), { p: cam, n: x.n, c: x.c, m: minha?.m || o.m, tam: minha?.tam || o.arq.size }, id);
+      if (Sala !== s) throw falha('http', 0); enviarItem('pdf', (minha?.t || o.t.trim() || o.arq.name.replace(/\.pdf$/i, '')).slice(0, 120), { p: cam, n: x.n, c: x.c, m: semPed({ p_m: minha?.m || o.m }).p_m, tam: minha?.tam || o.arq.size }, id);
     });
   },
 };

@@ -1,33 +1,59 @@
 // Cargos: o que muda quando a pessoa troca de cargo. O de Assistente Técnico (at) é o conteúdo original dos outros arquivos; o de Merendeiro (me) está em merendeiro.js e merendeiro2.js.
-// O progresso de cada cargo fica separado em dados.js: os registros do Merendeiro levam o prefixo "me_".
+// Os de nível superior, Pedagogo (pe) e Professor dos anos iniciais (pi), estão em superior.js, pedagogico.js, pedagogo.js e anosiniciais.js. A redação deles está em redacao.js.
+// O progresso de cada cargo fica separado em dados.js: os registros levam o prefixo do cargo ("me_", "pe_", "pi_"). O Assistente Técnico não tem prefixo.
 const PACOTES = {}, UNIAO = {}, BASES = {};
+let REFBASE = {};                                             // cada edital indica obras próprias: a bibliografia de um assunto muda com o cargo
 let CARGO = 'at';
 const DOCARGO = ['fmt', 'tempo', 'h', 'meta'];                 // ajustes próprios de cada cargo
 const pac = () => PACOTES[CARGO] || {};
 const temCorte = () => pac().corte !== false;                  // só há notas de 2018 para comparar no Assistente Técnico
+const temRedacao = () => !!pac().redacao;                     // só os cargos de nível superior fazem redação
+const totProva = () => soma(Object.keys(MAT), somaPeso), minProva = () => totProva() / 2;      // 60 e 30 no nível médio e fundamental; 80 e 40 no superior
+const semZerar = () => MAT.ped ? 'nenhum dos três blocos: Gerais, Pedagógicos e Específicos' : 'os Conhecimentos Gerais nem os Específicos', pesoDois = () => MAT.ped ? 'Conhecimentos Pedagógicos e Específicos têm peso 2.' : 'Conhecimentos Específicos tem peso 2.';
 const nomeCargo = () => pac().nome || 'Assistente Técnico';
 const cadernos = () => pac().cadernos || '';
 const porNoLugar = (o, novo) => { for (const k of Object.keys(o)) delete o[k]; return Object.assign(o, novo); };
 const emLista = l => Object.fromEntries(l.map(q => [q.id, q]));
+// Monta um cargo de nível superior: os assuntos gerais iguais aos do Assistente Técnico, os gerais novos e os específicos do cargo.
+const GERAIS_SUP = { pt: 'r8 r15 r22 r29 spt1 spt2 r36 r43 r50 r57 r64 r71 r78', rl: 'r9 r16 r23 r30 r37 r44 r51 r58 srl1 r65 r72 r79 srl2', geo: 'r5 r10 r17 r24 r31 r38 r45 r52 r59 r66 r73 r80', inf: 'r11 r18 sinf1 r25 r32 r39 r46 r53 r60 r67 r74 r81', leg: 'r12 sleg1 r61 sleg6 r68 sleg2 sleg3 sleg4 r19 sleg5 r26 r33 r40 r47 sleg7' };
+function cargoSuperior(nome, espec, extra) {
+  const daqui = PACOTES.at, velho = Object.fromEntries(PLANO.map(t => [t.id, t])), dias = [];
+  for (let d = '2027-01-04'; d <= '2027-03-20'; d = mais(d, 1)) if (dt(d).getDay() && d !== '2027-02-09') dias.push(d);      // folga aos domingos e na terça de Carnaval
+  // As matérias gerais se alternam, uma por dia, na proporção do que cada uma tem. Os específicos entram junto e acabam antes, para sobrar tempo de revisar.
+  const ger = Object.entries(GERAIS_SUP).flatMap(([m, l]) => l.split(' ').map((id, i, a) => [id, m, (i + .5) / a.length])).sort((a, b) => a[2] - b[2]), fimE = dias.filter(d => d <= '2027-03-10').length;
+  const plano = [...ger.map(([id, m], i) => ({ id, d: dias[i], m, a: (velho[id] || SUP.t[id]).a })), ...espec.map(([id, m], i) => ({ id, d: dias[Math.floor(i * fimE / espec.length)], m, a: SUP.t[id].a }))].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  const tem = new Set(plano.map(t => t.id)), antigas = Object.values(daqui.fixas).filter(q => q.m !== 'ce').map(q => ({ ...q, r: q.r.filter(r => tem.has(r)) })).filter(q => q.r.length);
+  const novas = plano.flatMap(t => (SUP.q[t.id] || []).map(q => ({ ...q, m: t.m }))), biblio = {}, refs = {};
+  for (const t of plano) { const l = biblio[t.m] ||= [], c = REFGERAL[t.id]?.split(' ') || SUP.ref[t.id] || []; refs[t.id] = c.map(k => { let i = l.findIndex(o => o.k === k); if (i < 0) i = l.push(Object.assign([...OBRAS[k]], { k })) - 1; return i; }); }
+  return { nome, corte: false, redacao: true, plano, fixas: emLista([...antigas, ...novas]), biblio, refs, oficial: [...new Set([...Object.values(biblio).flat().map(o => o[1]).filter(Boolean), 'cf', 'eca24'])], cadernos: CADERNOS, h: 1, meta: 12, letra: 'n', tempo: 180,
+    mat: { ...daqui.mat }, sigla: { ...daqui.sigla }, curto: { ...daqui.curto }, ...extra };
+}
 function montarPacotes() {
-  PACOTES.at = { nome: 'Assistente Técnico', mat: { ...MAT }, sigla: { ...SIGLA }, curto: { ...CURTO }, plano: PLANO, fixas: { ...fixas }, biblio: { ...BIBLIO }, oficial: [...OFICIAL], apMat: { ...AP_MAT }, cadernos: CADERNOS, fmt: EDITAL.fmt, h: PADRAO.h, meta: PADRAO.meta, letra: PADRAO.letra };
+  PACOTES.at = { nome: 'Assistente Técnico', mat: { ...MAT }, sigla: { ...SIGLA }, curto: { ...CURTO }, plano: PLANO, fixas: { ...fixas }, biblio: { ...BIBLIO }, oficial: [...OFICIAL], apMat: { ...AP_MAT }, cadernos: CADERNOS, fmt: EDITAL.fmt, h: PADRAO.h, meta: PADRAO.meta, letra: PADRAO.letra, tempo: EDITAL.tempo };
   const qs = ME.questoes.map(([id, r, q, a, x, t]) => ({ id, r, m: id.replace(/^k|\d+$/g, ''), q, a, x, t }));
   const reais = ME.reais.map(([n, r, g, q, a, x, t]) => { const c = 'ABCDE'.indexOf(g); return { id: 'sm18_' + n, r, m: ME.plano.find(p => p.id === r[0]).m, q, a: [a[c], ...a.filter((_, i) => i !== c)], x, t, of: 'sm18', n, certa: c }; });
   PACOTES.me = { nome: 'Merendeiro', corte: false, ...ME, mat: { ...MAT, ...ME.mat }, sigla: { ...SIGLA, ...ME.sigla }, curto: { ...CURTO, ...ME.curto }, fixas: emLista([...qs, ...reais]), oficial: Object.values(ME.biblio).flat().map(x => x[1]).filter(Boolean) };
   // Estes têm código único por assunto ou material, então podem ficar juntos.
   Object.assign(RESUMOS, ME.resumos); Object.assign(REFS, ME.refs); Object.assign(AP_ASSUNTO, ME.apAssunto); Object.assign(MATERIAIS, ME.materiais); Object.assign(PDFS, ME.pdfs); Object.assign(TEXTOS, ME.textos);
-  for (const p of [PACOTES.me, PACOTES.at]) { Object.assign(UNIAO, p.fixas); for (const t of p.plano) BASES[t.id] = t; }
+  Object.assign(RESUMOS, SUP.res); Object.assign(AP_ASSUNTO, SUP.ap); Object.assign(MATERIAIS, SUP.materiais); Object.assign(PDFS, SUP.pdfs); Object.assign(TEXTOS, SUP.textos);
+  const id = Object.keys(SUP.t), gerais = { pt: 'ptufv ptgeral manual3', rl: 'rltj matufv matpnap', geo: 'estgeo histam geoam geodiv atlas', inf: 'infmec infufv fastec fasava', leg: 'cf143 ceam l1762 l1778 l4605 l15388' };
+  PACOTES.pe = cargoSuperior('Pedagogo', id.filter(k => /^(fp|pg)/.test(k)).map(k => [k, 'ce']), { fmt: { pt: 8, rl: 3, geo: 3, inf: 2, leg: 4, ce: 30 }, apMat: { ...gerais, ce: 'orgesc prof6 planav didupe socio filos hisudesc histed psi1 psi2 psiapr psides incl multic ejaud efieb' } });
+  { const at = PACOTES.at, com = (o, v) => { const { ce, ...r } = o; return { ...r, ped: v, ce }; };
+    PACOTES.pi = cargoSuperior('Professor dos anos iniciais', id.filter(k => /^(fp|ai)/.test(k)).map(k => [k, k[0] === 'f' ? 'ped' : 'ce']), { fmt: { pt: 8, rl: 3, geo: 3, inf: 2, leg: 4, ped: 10, ce: 20 }, mat: com(at.mat, 'Conhecimentos Pedagógicos'), sigla: com(at.sigla, 'Pedag.'), curto: com(at.curto, 'Pedagógicos'), apMat: { ...gerais, ped: 'didupe filos socio hisudesc histed psi1 psiapr psides orgesc planav incl multic', ce: 'bncc alfud linudesc ling2 mat1 mat2 cien1 cien2 hist1 hist2 meioam' } }); }
+  REFBASE = { ...REFS };
+  for (const p of [PACOTES.me, PACOTES.pe, PACOTES.pi, PACOTES.at]) { Object.assign(UNIAO, p.fixas); for (const t of p.plano) BASES[t.id] = t; }
 }
 // Troca o conteúdo no lugar, para nenhuma tela precisar saber de onde ele veio.
 function aplicarCargo() {
   if (typeof fixas === 'undefined') return false;              // a página ainda está abrindo
   const abrindo = !PACOTES.at; if (abrindo) montarPacotes();
   const id = cargoAtual()?.id, k = PACOTES[id] ? id : 'at'; if (k === CARGO && !abrindo) return false;
+  if (!abrindo && rd) sairRd();                               // a redação aberta é do cargo antigo: grava antes de trocar
   const p = PACOTES[k]; CARGO = k; PREF = k === 'at' ? '' : k + '_';
   porNoLugar(MAT, p.mat); porNoLugar(SIGLA, p.sigla); porNoLugar(CURTO, p.curto); porNoLugar(BIBLIO, p.biblio); porNoLugar(AP_MAT, p.apMat); porNoLugar(fixas, p.fixas); porNoLugar(base, BASES && Object.fromEntries(p.plano.map(t => [t.id, t])));
-  OFICIAL.clear(); p.oficial.forEach(c => OFICIAL.add(c)); EDITAL.fmt = p.fmt; Object.assign(PADRAO, { fmt: p.fmt, h: p.h, meta: p.meta, letra: p.letra });
+  OFICIAL.clear(); p.oficial.forEach(c => OFICIAL.add(c)); porNoLugar(REFS, k === 'at' || k === 'me' ? REFBASE : { ...REFBASE, ...p.refs }); EDITAL.fmt = p.fmt; EDITAL.tempo = p.tempo || PACOTES.at.tempo; Object.assign(PADRAO, { fmt: p.fmt, tempo: EDITAL.tempo, h: p.h, meta: p.meta, letra: p.letra });
   aplicarConteudo(Cont); Object.assign(ui, { res: null, amat: null, abusca: '', mat: '', sit: '', busca: '', chNota: '', chTeste: null, reler: false, mes: null, vmat: '', vid: '' }); sel.clear(); abMapa = undefined; ad.vm = 'pt';
-  $('#barra').innerHTML = ''; if (vista === 'pratica' && k !== 'me') vista = 'hoje';
+  $('#barra').innerHTML = ''; if ((vista === 'pratica' && k !== 'me') || (vista === 'redacao' && !p.redacao)) vista = 'hoje';
   return true;
 }
 // Antes de trocar, para os cronômetros: tempo parado em outro cargo não pode contar como estudo.
@@ -42,20 +68,20 @@ const quantasQ = k => Object.keys(PACOTES[k]?.fixas || {}).length;
 const cozinheiro = () => `<svg class="coz" viewBox="0 0 200 190" aria-hidden="true" data-marca>${fruta(100, 84, 1.75)}<g fill="#fff" stroke="#1c1447" stroke-width="4" stroke-linejoin="round"><path d="M68 46C44 42 46 12 70 16 76-2 124-2 130 16 154 12 156 42 132 46L130 60C112 54 88 54 70 60Z"/></g><g class="vapor" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M34 98C26 88 42 80 34 68"/><path d="M166 98C158 88 174 80 166 68"/></g><rect x="6" y="126" width="188" height="13" rx="6.5" fill="#1c1447"/><path fill="#1c1447" d="M34 118H166V164A22 22 0 0 1 144 186H56A22 22 0 0 1 34 164Z"/><rect x="26" y="108" width="148" height="15" rx="7.5" fill="#ffc63a"/></svg>`;
 const semChances = () => `<section class="rec"><div class="rect"><h2>Cadê a tela Chances?</h2><p>Em outro cargo, ela calcula a chance de ficar com a vaga. Aqui, o guaraná foi preparar essa receita e viu que faltam ingredientes.</p></div>${cozinheiro()}
 <div class="ing"><h3>Já está na panela</h3><ul class="tem"><li>As suas respostas</li><li>As regras do edital</li></ul></div>
-<div class="ing"><h3>Falta no armário</h3><ul class="falta"><li>As notas de quem já fez a prova de ${e(nomeCargo())}</li><li>Como os outros candidatos vão na prova prática</li></ul></div>
+<div class="ing"><h3>Falta no armário</h3><ul class="falta"><li>As notas de quem já fez a prova de ${e(nomeCargo())}</li><li>Como os outros candidatos vão ${temRedacao() ? 'na redação e nos títulos' : 'na prova prática'}</li></ul></div>
 <p class="recf"><b>Sem isso, a porcentagem seria inventada.</b> Você merece um número de verdade, então mostramos o que dá para saber: a sua nota e o quanto falta para passar. Se conseguirmos as notas que faltam, a tela Chances entra aqui.</p></section>`;
 
 // ───────── Minha nota: a tela Chances dos cargos sem notas antigas para comparar ─────────
 function vNota() {
-  const ps = completas(), tem = provas().length, dom = domTudo(), pts = Math.round(esperado(dom)), ult = ps[0], ne = ult && notaEdital(ult), tot = soma(Object.keys(MAT), somaPeso);
+  const ps = completas(), tem = provas().length, dom = domTudo(), pts = Math.round(esperado(dom)), ult = ps[0], ne = ult && notaEdital(ult), tot = totProva(), min = minProva(), red = temRedacao();
   const ms = Object.keys(MAT).map(m => { const v = somaPeso(m), p = media(dom[m]); return { m, v, p, ganho: v * Math.max(0, .85 - p) }; }).sort((a, b) => b.ganho - a.ganho), g = analise().filter(x => !x.t.st).sort((a, b) => b.vale - a.vale).slice(0, 5);
   return `<div class="pg"><div class="topo"><h1>Minha nota</h1>${abas('chances')}</div>
-<section class="notame ${tem && pts >= 30 ? 'passa' : ''}"><div><p>${tem ? 'Com tudo o que você já respondeu, sua nota seria' : 'Sua nota aparece aqui'}</p><strong>${tem ? pts : '?'}<small> de ${tot} pontos</small></strong></div>
-<div class="regua" role="img" aria-label="${tem ? `Nota estimada: ${pts} de ${tot}. ` : ''}Mínimo para passar: 30"><i style="width:${tem ? pts / tot * 100 : 0}%"></i><s><b>Mínimo: 30</b></s></div>
-<p>${!tem ? 'Faça a prova completa. Ela mostra o que você já sabe e por onde começar.' : pts >= 36 ? 'Você está acima do mínimo. Continue, porque só os mais bem colocados fazem a prova prática.' : pts >= 30 ? 'Você está bem perto do mínimo. Mais algumas questões certas dão segurança.' : `Faltam cerca de ${n1(30 - pts, 'ponto', 'pontos')} para o mínimo. Dá para chegar lá.`}</p>
+<section class="notame ${tem && pts >= min ? 'passa' : ''}"><div><p>${tem ? 'Com tudo o que você já respondeu, sua nota seria' : 'Sua nota aparece aqui'}</p><strong>${tem ? pts : '?'}<small> de ${tot} pontos</small></strong></div>
+<div class="regua" role="img" aria-label="${tem ? `Nota estimada: ${pts} de ${tot}. ` : ''}Mínimo para passar: ${min}"><i style="width:${tem ? pts / tot * 100 : 0}%"></i><s><b>Mínimo: ${min}</b></s></div>
+<p>${!tem ? 'Faça a prova completa. Ela mostra o que você já sabe e por onde começar.' : pts >= min * 1.2 ? `Você está acima do mínimo. Continue, porque só os mais bem colocados ${red ? 'têm a redação corrigida' : 'fazem a prova prática'}.` : pts >= min ? 'Você está bem perto do mínimo. Mais algumas questões certas dão segurança.' : `Faltam cerca de ${n1(min - pts, 'ponto', 'pontos')} para o mínimo. Dá para chegar lá.`}</p>
 <div class="lb"><button class="b p" data-a="completa">${ps.length ? 'Fazer outra prova completa' : 'Fazer a prova completa'}</button></div></section>
 ${semChances()}
-<section class="sec"><h2>O que é preciso para passar</h2><ul class="regras"><li><b>Fazer 30 pontos ou mais</b><span>É metade dos 60 pontos da prova.</span></li><li><b>Não zerar nenhum dos dois blocos</b><span>${ne ? (ne.zerou.length ? `Na última prova, você zerou ${ne.zerou.join(' e ')}.` : 'Na última prova, você pontuou nos dois.') : 'Os blocos são Conhecimentos Gerais e Conhecimentos Específicos. Quem erra tudo em um deles está fora.'}</span></li><li><b>Ficar entre os mais bem colocados</b><span>São chamados para a prova prática até 5 candidatos por vaga.</span></li><li><b>Ir bem na cozinha</b><span>A prova prática também elimina quem faz menos de 50 pontos em 100. <a href="#pratica">Ver a prova prática</a></span></li></ul></section>
+<section class="sec"><h2>O que é preciso para passar</h2><ul class="regras"><li><b>Fazer ${min} pontos ou mais</b><span>É metade dos ${tot} pontos da prova.</span></li><li><b>Não zerar nenhum dos ${MAT.ped ? 'três' : 'dois'} blocos</b><span>${ne ? (ne.zerou.length ? `Na última prova, você zerou ${ne.zerou.join(' e ')}.` : `Na última prova, você pontuou ${MAT.ped ? 'nos três' : 'nos dois'}.`) : `Os blocos são Conhecimentos Gerais${MAT.ped ? ', Conhecimentos Pedagógicos' : ''} e Conhecimentos Específicos. Quem erra tudo em um deles está fora.`}</span></li>${red ? '<li><b>Ficar entre os mais bem colocados</b><span>Só são corrigidas as redações de até 6 candidatos por vaga.</span></li><li><b>Passar na redação</b><span>É preciso fazer 50 pontos em 100. Ela elimina, mas não soma na nota final. <a href="#redacao">Treinar a redação</a></span></li><li><b>Juntar os títulos</b><span>Pós-graduação e outros títulos somam até 10 pontos. A nota final é a prova objetiva mais os títulos.</span></li>' : '<li><b>Ficar entre os mais bem colocados</b><span>São chamados para a prova prática até 5 candidatos por vaga.</span></li><li><b>Ir bem na cozinha</b><span>A prova prática também elimina quem faz menos de 50 pontos em 100. <a href="#pratica">Ver a prova prática</a></span></li>'}</ul></section>
 <div class="gd largo"><section class="sec"><h2>Onde você ganha mais pontos</h2>${ms.map(x => `<div class="med m-${x.m}"><div><strong>${NOME(x.m)}</strong><span class="num">${tem ? (x.ganho >= .5 ? `+${n1(Math.round(x.ganho), 'ponto', 'pontos')}` : 'Muito bem') : `vale ${x.v}`}</span></div><div class="bar"><i style="width:${tem ? Math.round(x.p * 100) : 0}%"></i></div></div>`).join('')}<p class="mut peq">Quanto cada matéria ainda pode render se você chegar a 85% de acerto nela.</p></section>
 <section class="sec"><h2>Estude primeiro</h2><div>${g.map(x => linha(x.t, x.v ? `${x.ok} de ${x.v} respostas certas` : 'Você ainda não praticou')).join('')}</div></section></div>
 <p class="mut peq">A nota estimada usa a sua resposta mais recente em cada questão.</p></div>`;

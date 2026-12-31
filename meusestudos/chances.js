@@ -40,8 +40,8 @@ function cena() {
   const c = cfg(), mun = VAGAS[c.mun] ? c.mun : 'Manaus', v = VAGAS[mun], padrao = k => redondo(CENARIOS[k][1] / VAGAS.Manaus * v * (mun === 'Manaus' ? 1 : INTERIOR));
   const cen = CENARIOS[c.cen] ? c.cen : 'meio', insc = c.insc > 0 ? c.insc : padrao(cen), pres = insc * (1 - FALTA);
   const ps = completas(), ult = provas().at(-1), tudo = !!ult && (ui.chNota === 'tudo' || (!ui.chNota && !ult.edital)), usadas = tudo ? [] : ui.chNota === 'todas' ? ps.slice(0, 3) : ps.filter(p => p.id === ui.chNota).concat(ps).slice(0, 1);
-  const feita = tudo ? Math.round(esperado(domTudo())) : usadas.length ? Math.round(soma(usadas, pontos60) / usadas.length) : null, nota = ui.chTeste ?? feita ?? 30;
-  const dom = ui.chTeste == null && tudo ? domTudo() : ui.chTeste == null && usadas.length ? dominioDe(usadas) : plana(nota / 60);
+  const feita = tudo ? Math.round(esperado(domTudo())) : usadas.length ? Math.round(soma(usadas, pontos60) / usadas.length) : null, nota = ui.chTeste ?? feita ?? minProva();
+  const dom = ui.chTeste == null && tudo ? domTudo() : ui.chTeste == null && usadas.length ? dominioDe(usadas) : plana(nota / totProva());
   return { mun, v, cen: c.insc > 0 ? '' : cen, insc, pres, ps, tudo, tem: tudo || !!usadas.length, feita, nota, dom, teste: ui.chTeste != null || feita === null, c1: corte(v, pres), c2: corte(2 * v, pres) };
 }
 const abas = v => `<div class="seg abas">${[['chances', temCorte() ? 'Minhas chances' : 'Minha nota'], ['desempenho', 'Desempenho']].map(([k, n]) => `<button data-a="ir" data-v="${k}" aria-pressed="${v === k}">${n}</button>`).join('')}</div>`;
