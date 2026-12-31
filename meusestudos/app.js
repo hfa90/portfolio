@@ -672,7 +672,7 @@ const A = {
   },
   async sairja() {
     fechar(); if (sessao()) { registrarLog('saiu'); enviarLog(); $('#carga').classList.add('tchau'); await carregar(sincronizar(), 'Guardando seu progresso. Até logo!', 1900); $('#carga').classList.remove('tchau'); }
-    const n = Object.keys(pend).length, fn = () => { fecharSala(); salasL = null; sair(); fechar(); ui.porta = ['entrar', '', '']; tema(); desenhar(); aviso('Você saiu. Este aparelho ficou sem dados.'); };
+    const n = Object.keys(pend).length, fn = () => { fecharSala(); salasL = null; sair(); fechar(); vista = 'hoje'; ui.res = null; history.replaceState(null, '', location.pathname + location.search); ui.porta = ['entrar', '', '']; tema(); desenhar(); aviso('Você saiu. Este aparelho ficou sem dados.'); };
     if (n) perguntar('Sair sem enviar tudo?', `${n1(n, 'alteração ainda não foi enviada e será perdida', 'alterações ainda não foram enviadas e serão perdidas')}. Se quiser guardar, volte e use Salvar cópia em Ajustes.`, 'Sair e perder', fn); else fn();
   },
   tema: dTema, poetema: v => escolher('tema', v, 'poetema'), poeletra: v => escolher('letra', v, 'poeletra'), zerar: dZerar,
