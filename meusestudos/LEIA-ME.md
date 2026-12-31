@@ -60,6 +60,6 @@ O botão oficial do Google fica na tela de entrada (`botaoGoogle`, em `app.js`) 
 4. Coloque o mesmo ID do cliente em `GOOGLE_ID`, em `dados.js`, e publique `app.js`, `dados.js`, `estilo.css` e `privacidade.html`.
 5. Em Público, no Google, publique o app. Em modo de teste, só entra quem estiver na lista.
 
-Antes de ativar, ligue Confirm email no Supabase (Authentication, Sign In / Providers, Email), com um serviço de e-mail próprio. Sem isso, alguém pode criar uma conta com o e-mail de outra pessoa e senha; quando o dono entrar pelo Google, os dois podem cair na mesma conta.
+Confirm email fica ligado no Supabase (Authentication, Sign In / Providers), com envio pelo Gmail em Emails, SMTP Settings. Sem a confirmação, alguém pode criar uma conta com o e-mail de outra pessoa e, quando o dono entrar pelo Google, os dois caem na mesma conta. O envio usa uma senha de app: trocar a senha da conta do Google derruba o envio, e aí é preciso criar outra.
 
 - `privacidade.html`: política de privacidade, ligada à tela de entrada e ao Branding do Google. Mudou o que o site guarda ou quem vê, atualize a página e a data.
