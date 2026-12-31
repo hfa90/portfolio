@@ -3,7 +3,7 @@ const COLS = ['topics', 'logs', 'exams', 'ia', 'cfg', 'run', 'pdfs'];
 const LS = 'meus-estudos-1';
 // B guarda tudo, de todos os cargos. S é a visão do cargo escolhido: S.topics.m1 pode ser B.topics.me_m1. Quem grava, envia e apaga usa B; as telas usam S.
 const B = Object.fromEntries(COLS.map(c => [c, {}]));
-const PREFS = ['me_'], COMUM = new Set(['main', 'nome', 'concurso', 'avisos']);   // os ajustes comuns valem para todos os cargos
+const PREFS = ['me_'], COMUM = new Set(['main', 'nome', 'concurso', 'avisos', 'horario']);   // os ajustes comuns valem para todos os cargos
 let PREF = '';
 const semPref = (c, id) => c === 'pdfs' || (c === 'cfg' && COMUM.has(id));
 const bruto = (c, id) => semPref(c, id) ? id : PREF + id;
@@ -194,8 +194,8 @@ function sair() {
   for (const c of COLS) B[c] = {}; aplicarCargo(); pend = {}; dono = cursor = ''; maxTs = 0; sinc = 'local'; guardarLocal();
   Acesso = {}; aplicarConteudo([]); fo.l = fo.d = null; fo.id = ''; Object.assign(ad, { r: null, us: null, d: null, u: '', log: null, den: null }); ui.escolher = false; ui.cid = null; try { localStorage.removeItem(LSC); } catch { /* sem armazenamento */ }
 }
-// Recomeçar: apaga o progresso (aqui e na conta) e devolve uma função que desfaz. Só ficam a aparência, o nome nas salas e as apostilas anexadas.
-const fica = (c, id) => c === 'pdfs' || (c === 'cfg' && ['nome', 'concurso', 'avisos'].includes(id));
+// Recomeçar: apaga o progresso (aqui e na conta) e devolve uma função que desfaz. Só ficam a aparência, o nome nas salas, o horário de estudo e as apostilas anexadas.
+const fica = (c, id) => c === 'pdfs' || (c === 'cfg' && ['nome', 'concurso', 'avisos', 'horario'].includes(id));
 function zerar() {
   const antes = JSON.parse(JSON.stringify(B)), t = Math.max(Date.now(), maxTs + 1);
   for (const c of COLS) for (const id of Object.keys(B[c])) if (!fica(c, id)) { delete B[c][id]; pend[c + '/' + id] = t + Math.random(); }

@@ -19,13 +19,16 @@ function anotarErro(tipo, msg, onde = '') { const k = tipo + msg; if (vistos.has
 addEventListener('error', ev => { if (ev.message) anotarErro('erro_app', ev.message, (ev.filename || '').split('/').pop() + ':' + ev.lineno); });
 addEventListener('unhandledrejection', ev => { const x = ev.reason; if (x?.code === 'rede' || x?.name === 'AbortError') return; anotarErro('erro_app', x?.message || x, String(x?.stack || '').split('\n')[1] || ''); });
 const aparelho = () => { const u = navigator.userAgent; return `${/iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? (/Mobile/.test(u) ? 'Celular Android' : 'Tablet Android') : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : 'Outro'}, ${/Edg\//.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /Firefox/.test(u) ? 'Firefox' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : 'outro navegador'}`; };
+// Aba aberta e esquecida não conta como presença: senão os avisos de estudo nunca chegariam no celular.
+let mexeuEm = Date.now(); for (const n of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove']) addEventListener(n, () => { mexeuEm = Date.now(); }, { passive: true, capture: true });
+const porAqui = () => Date.now() - mexeuEm < 6e5 || !!S.run.timer || !!P;
 async function presenca(entrou) {
-  const u = sessao()?.uid; if (!u) return; clearTimeout(tPres); tPres = setTimeout(() => presenca(), 3e5); if (document.hidden && !entrou) return;
+  const u = sessao()?.uid; if (!u) return; clearTimeout(tPres); tPres = setTimeout(() => presenca(), 3e5); if ((document.hidden || !porAqui()) && !entrou) return;
   try {
     const a = await rpc('estudos_presenca', { p_aparelho: aparelho() }); if (sessao()?.uid !== u) return;
     const mudou = !!a.admin !== !!Acesso.admin; Acesso = a;
     if (a.bloqueado) { const motivo = a.motivo; sair(); fechar(); $('#leitor').close(); ui.porta = ['entrar', 'O acesso desta conta foi suspenso.' + (motivo ? ' Motivo: ' + motivo : '') + ' Fale com quem administra a plataforma.', '']; $('#porta').innerHTML = ''; return desenhar(); }
-    if (entrou) registrarLog('entrou', { aparelho: aparelho() });
+    if (entrou) { registrarLog('entrou', { aparelho: aparelho() }); renovarAvisos(); }
     if (a.trocar) dSenhaNova(); if (mudou) desenhar();
   } catch (x) { if (ERROSALA[x.code] === 'tabela') { Acesso = { falta: true }; clearTimeout(tPres); } else if (x.code === 'user_banned') sair(); }
 }

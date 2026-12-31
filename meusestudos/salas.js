@@ -40,7 +40,7 @@ function entrarPorConvite(c) {
   if (trancado()) { ui.porta = ['criar', 'Crie sua conta grátis, ou entre na sua, para participar da sala.', '']; $('#porta').innerHTML = ''; }
   desenhar(); if (pronto) aoEntrar();
 }
-function aoEntrar() { pronto = true; if (trancado()) return; const c = convitePend(); if (c) { convitePend(''); ir('salas'); dEntrarSala(c); } else dicaEntrada(); }
+function aoEntrar() { pronto = true; if (trancado()) return; const c = convitePend(), f = avisoPend(); if (f) dAvisoHora(f); else if (c) { convitePend(''); ir('salas'); dEntrarSala(c); } else dicaEntrada(); }
 const campoNome = () => `<label>Seu nome nas salas<input name="eu" maxlength="30" value="${e(meuNome())}" autocomplete="nickname" placeholder="Como seus amigos te chamam" required></label>`;
 function dCriarSala() {
   abrir(`<form data-f="criarsala"><h2 id="dlg-t">Criar sala de estudos</h2><label>Nome da sala<input name="nome" maxlength="60" placeholder="Ex.: Turma da Seduc" required></label><label>Matéria<select name="m">${opMat('', 'Todas as matérias')}</select></label>${campoNome()}<p id="smsg" role="alert" hidden></p><div class="lb"><button class="b p">Criar sala</button><button type="button" class="b" data-a="fechar">Voltar</button></div></form>`);

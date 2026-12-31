@@ -586,6 +586,151 @@ end $$;
 revoke execute on function public.estudos_adm_arquivos(uuid) from public, anon;
 grant execute on function public.estudos_adm_arquivos(uuid) to authenticated;
 
+-- ───────── Horário de estudo e avisos ─────────
+-- A cada minuto o banco vê quem chegou no horário e chama a função "avisos" (funcoes/avisos.ts), que entrega nos aparelhos.
+-- São no máximo 5 avisos por horário, um a cada 3 minutos. Param quando a pessoa abre a plataforma ou toca em "Hoje não".
+create extension if not exists pg_net with schema extensions;
+create extension if not exists pg_cron;
+create table if not exists public.estudos_horarios (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  dias smallint[] not null check (cardinality(dias) between 1 and 7 and dias <@ array[0, 1, 2, 3, 4, 5, 6]::smallint[]),   -- 0 é domingo
+  hora time not null,
+  fuso text not null,
+  dia date,                                    -- último dia em que os avisos começaram
+  inicio timestamptz,                          -- a partir de quando vale "já entrou"
+  proximo timestamptz,                         -- próximo aviso; vazio quando não há mais nenhum hoje
+  n smallint not null default 0,
+  ficha uuid not null default gen_random_uuid(),   -- deixa responder pelo próprio aviso, sem abrir a conta; muda a cada horário
+  teste timestamptz
+);
+create index if not exists estudos_horarios_proximo on public.estudos_horarios (proximo) where proximo is not null;
+create table if not exists public.estudos_aparelhos (
+  endereco text primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  desde timestamptz not null default now()
+);
+create index if not exists estudos_aparelhos_user on public.estudos_aparelhos (user_id);
+-- Uma linha só. O segredo prova que o pedido veio do banco; as chaves são criadas pela própria função no primeiro uso.
+create table if not exists public.estudos_avisos_chaves (
+  um boolean primary key default true check (um),
+  segredo text not null default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+  publica text,
+  privada jsonb
+);
+insert into public.estudos_avisos_chaves (um) values (true) on conflict do nothing;
+alter table public.estudos_horarios enable row level security;
+alter table public.estudos_aparelhos enable row level security;
+alter table public.estudos_avisos_chaves enable row level security;
+revoke all on public.estudos_horarios, public.estudos_aparelhos, public.estudos_avisos_chaves from anon, authenticated;
+
+create or replace function public.estudos_horario_salvar(p_dias int[], p_hora text, p_fuso text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u uuid := public.estudos_so_ativo(); d smallint[]; h time;
+begin
+  select array_agg(distinct x order by x)::smallint[] into d from unnest(p_dias) x;
+  if d is null or not d <@ array[0, 1, 2, 3, 4, 5, 6]::smallint[] or coalesce(p_hora, '') !~ '^([01]\d|2[0-3]):[0-5]\d$'
+    or not exists (select 1 from pg_catalog.pg_timezone_names where name = p_fuso) then raise exception 'formato'; end if;
+  h := p_hora::time;
+  insert into public.estudos_horarios as x (user_id, dias, hora, fuso) values (u, d, h, p_fuso)
+    on conflict (user_id) do update set dias = d, hora = h, fuso = p_fuso, dia = null, proximo = null, n = 0, ficha = gen_random_uuid()
+    where (x.dias, x.hora, x.fuso) is distinct from (d, h, p_fuso);
+end $$;
+create or replace function public.estudos_horario_tirar() returns void
+language sql security definer set search_path = '' as $$ delete from public.estudos_horarios where user_id = auth.uid() $$;
+create or replace function public.estudos_avisos_publica() returns text
+language sql stable security definer set search_path = '' as $$ select publica from public.estudos_avisos_chaves $$;
+-- Só aceita endereços dos serviços de aviso dos navegadores: a função não pode ser usada para chamar outros sites.
+create or replace function public.estudos_aparelho_ligar(p_endereco text, p_p256dh text, p_auth text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare u uuid := public.estudos_so_ativo();
+begin
+  if coalesce(p_endereco, '') !~ '^https://(fcm\.googleapis\.com|[a-z0-9-]+\.google\.com|([a-z0-9-]+\.)+(push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)|updates\.push\.services\.mozilla\.com)/[^\s]+$' or length(p_endereco) > 1000
+    or coalesce(p_p256dh, '') !~ '^[A-Za-z0-9_-]{87}$' or coalesce(p_auth, '') !~ '^[A-Za-z0-9_-]{22}$' then raise exception 'formato'; end if;
+  insert into public.estudos_aparelhos (endereco, user_id, p256dh, auth) values (p_endereco, u, p_p256dh, p_auth)
+    on conflict (endereco) do update set user_id = u, p256dh = excluded.p256dh, auth = excluded.auth, desde = now();
+  delete from public.estudos_aparelhos where user_id = u and endereco not in (select endereco from public.estudos_aparelhos where user_id = u order by desde desc, endereco limit 8);
+end $$;
+create or replace function public.estudos_aparelho_desligar(p_endereco text) returns void
+language sql security definer set search_path = '' as $$ delete from public.estudos_aparelhos where endereco = p_endereco and user_id = auth.uid() $$;
+-- Resposta dada no aviso. "Daqui a 30 min" não aumenta o total de 5.
+create or replace function public.estudos_aviso_responder(p_ficha uuid, p_acao text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_acao = 'nao' then update public.estudos_horarios set proximo = null, n = 5 where ficha = p_ficha;
+  elsif p_acao = 'depois' then
+    update public.estudos_horarios set inicio = now() + interval '30 minutes', proximo = date_trunc('minute', now()) + interval '30 minutes'
+      where ficha = p_ficha and n between 1 and 4 and inicio > now() - interval '3 hours';
+  else raise exception 'formato'; end if;
+  return found;
+end $$;
+
+create or replace function public.estudos_avisos_enviar(p_lista jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare s text := (select segredo from public.estudos_avisos_chaves); i int;
+begin
+  for i in 0 .. greatest(0, (jsonb_array_length(p_lista) - 1) / 100) loop
+    perform net.http_post(url := 'https://prymfwgsbhoniyqvzpqh.supabase.co/functions/v1/avisos', body := jsonb_build_object('lista',
+      coalesce((select jsonb_agg(x) from (select x from jsonb_array_elements(p_lista) with ordinality t(x, k) where k > i * 100 and k <= (i + 1) * 100) y), '[]')),
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-segredo', s), timeout_milliseconds := 25000);
+  end loop;
+end $$;
+create or replace function public.estudos_avisos_disparar() returns int
+language plpgsql security definer set search_path = '' as $$
+declare l jsonb;
+begin
+  -- Enquanto não há chaves, chama a função sem ninguém na lista só para ela criar.
+  if (select publica is null from public.estudos_avisos_chaves) then perform public.estudos_avisos_enviar('[]'); return 0; end if;
+  -- Começa: o horário bateu há menos de 5 minutos. A conta com um dia a menos cobre horários perto da meia-noite.
+  update public.estudos_horarios h set dia = c.d, n = 0, inicio = c.t, proximo = c.t, ficha = gen_random_uuid()
+    from (select x.user_id, g.d, (g.d + x.hora) at time zone x.fuso as t from public.estudos_horarios x,
+      lateral (select (now() at time zone x.fuso)::date - k as d from generate_series(0, 1) k) g) c
+    where c.user_id = h.user_id and c.t <= now() and c.t > now() - interval '5 minutes' and h.dia is distinct from c.d
+      and extract(dow from c.d)::smallint = any (h.dias);
+  -- Para: já entrou (ou estava estudando nos 10 minutos antes), acesso suspenso, ou aviso velho demais para fazer sentido.
+  update public.estudos_horarios h set proximo = null where h.proximo is not null and (h.proximo < now() - interval '15 minutes'
+    or exists (select 1 from public.estudos_perfis p where p.user_id = h.user_id and (p.bloqueado or (p.visto >= h.inicio - interval '10 minutes' and h.proximo <= now()))));
+  with vez as (
+    update public.estudos_horarios set n = n + 1, proximo = case when n + 1 < 5 then date_trunc('minute', now()) + interval '3 minutes' end
+      where proximo <= now() and n < 5 returning user_id, n, ficha
+  ) select jsonb_agg(jsonb_build_object('e', a.endereco, 'p', a.p256dh, 'a', a.auth, 'n', v.n, 'f', v.ficha)) into l
+    from vez v join public.estudos_aparelhos a on a.user_id = v.user_id;
+  if l is not null then perform public.estudos_avisos_enviar(l); end if;
+  return coalesce(jsonb_array_length(l), 0);
+end $$;
+-- Aviso de teste, só para os aparelhos da própria pessoa, um por minuto.
+create or replace function public.estudos_aviso_teste() returns int
+language plpgsql security definer set search_path = '' as $$
+declare u uuid := public.estudos_so_ativo(); l jsonb;
+begin
+  update public.estudos_horarios set teste = now() where user_id = u and (teste is null or teste < now() - interval '1 minute');
+  if not found then raise exception 'espere'; end if;
+  select jsonb_agg(jsonb_build_object('e', endereco, 'p', p256dh, 'a', auth, 'n', 0)) into l from public.estudos_aparelhos where user_id = u;
+  if l is not null then perform public.estudos_avisos_enviar(l); end if;
+  return coalesce(jsonb_array_length(l), 0);
+end $$;
+-- Usadas só pela função "avisos", com a chave de serviço.
+create or replace function public.estudos_avisos_abrir(p_segredo text, p_publica text default null, p_privada jsonb default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.estudos_avisos_chaves where segredo = p_segredo) then return null; end if;
+  if p_publica is not null then update public.estudos_avisos_chaves set publica = p_publica, privada = p_privada where publica is null; end if;
+  return (select jsonb_build_object('publica', publica, 'privada', privada) from public.estudos_avisos_chaves);
+end $$;
+create or replace function public.estudos_avisos_mortos(p_lista text[]) returns void
+language sql security definer set search_path = '' as $$ delete from public.estudos_aparelhos where endereco = any (p_lista) $$;
+
+revoke execute on function public.estudos_horario_salvar(int[], text, text), public.estudos_horario_tirar(), public.estudos_avisos_publica(), public.estudos_aparelho_ligar(text, text, text),
+  public.estudos_aparelho_desligar(text), public.estudos_aviso_responder(uuid, text), public.estudos_avisos_enviar(jsonb), public.estudos_avisos_disparar(), public.estudos_aviso_teste(),
+  public.estudos_avisos_abrir(text, text, jsonb), public.estudos_avisos_mortos(text[]) from public, anon, authenticated;
+grant execute on function public.estudos_horario_salvar(int[], text, text), public.estudos_horario_tirar(), public.estudos_avisos_publica(), public.estudos_aparelho_ligar(text, text, text),
+  public.estudos_aparelho_desligar(text), public.estudos_aviso_teste() to authenticated;
+grant execute on function public.estudos_aviso_responder(uuid, text) to anon, authenticated;
+grant execute on function public.estudos_avisos_abrir(text, text, jsonb), public.estudos_avisos_mortos(text[]) to service_role;
+select cron.schedule('estudos-avisos', '* * * * *', 'select public.estudos_avisos_disparar()');
+select cron.schedule('estudos-avisos-limpeza', '20 6 * * *', $$delete from cron.job_run_details where end_time < now() - interval '3 days'$$);
+
 -- ───────── Fórum ─────────
 create or replace function public.estudos_forum_escrever(p_pai uuid, p_q text, p_tid text, p_m text, p_titulo text, p_texto text, p_nome text) returns uuid
 language plpgsql security definer set search_path = '' as $$

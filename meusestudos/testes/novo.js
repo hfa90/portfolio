@@ -101,5 +101,14 @@ window.testarNovo = async () => {
     A.meuclaude(rec.id + '|0'); for (let i = 0; i < 130 && !pc.base; i++) await w(100); ok('prova real leva o enunciado em texto', v().includes('Eu acertei') && v().length > 500 && !v().includes('Não consegui') && !$('#dlg [data-v=errei]'), v().slice(0, 300)); fechar();
     for (const id of ['r47', 'r32']) { await ler('res:' + id); $('#leitor .fimres + .lb [data-a=meuclaude]').click(); await w(20); ok('resumo vai no pedido: ' + id, v().includes(topico(id).a) && v().includes('Dica: ') && !/^# /m.test(v()) && !!$('#dlg [data-v=perguntas]')); fechar(); $('#leitor').close(); }
     ok('pedido não leva dados da pessoa', !/@/.test(pedidoCl())); window.open = g; pc = null; }
+  { // Horário de estudo
+    const gf = window.fetch, gs = sessao, gt = token, ped = []; let ruim = false; sessao = () => ({ uid: 'u', email: 'a@example.com' }); token = async () => 't';
+    window.fetch = async (u, o) => { if (!String(u).includes('/rest/v1/')) return gf(u, o); ped.push([String(u).split('/').pop(), JSON.parse(o.body || '{}')]); return ruim ? new Response('{"code":"P0001","message":"formato"}', { status: 400 }) : new Response(String(u).endsWith('responder') ? 'true' : 'null', { status: 200 }); };
+    const marca = l => $('#dlg').querySelectorAll('.semana input').forEach(i => { i.checked = l.includes(+i.value); }), env = () => F_HORARIO.horario($('#dlg form'), { hora: '19:30' });
+    salvar('cfg', 'horario', null); A.horario(); marca([]); await env(); ok('horário pede um dia', !$('#hmsg').hidden && !ped.length); marca([1, 3, 5]); ruim = true; await env(); ok('falha não guarda horário', !meuHorario() && !$('#hmsg').hidden); ruim = false; await env();
+    ok('guarda o horário', fraseHorario(meuHorario()) === 'Seg, qua e sex, às 19:30' && ped.at(-1)[1].p_dias.join() === '1,3,5'); const as = [...$('#dlg').querySelectorAll('a')].map(a => decodeURIComponent(a.href)); ok('links de calendário', as[0].includes('BYDAY=MO,WE,FR') && as[1].includes('dias=1,3,5&hora=1930&ini=20'));
+    ok('próximo dia de estudo', proximoEstudo({ dias: [4], hora: '19:30' }, new Date(2000, 0, 1, 19, 30)) >= hoje()); ok('horário vale para todos os cargos', limpo('cfg', 'horario') === 'horario' && fica('cfg', 'horario'));
+    dAvisoHora('00000000-0000-4000-8000-000000000001'); await A.avisonao('00000000-0000-4000-8000-000000000001'); ok('responde o aviso', ped.at(-1)[1].p_acao === 'nao' && !$('#dlg').open); const n = ped.length; mexeuEm = 0; const rt = S.run.timer; S.run.timer = null; await presenca(); ok('aba esquecida não conta como presença', ped.length === n); S.run.timer = rt; mexeuEm = Date.now();
+    A.horario(); await A.tirarhorario(); ok('tira o horário', !meuHorario() && ped.at(-1)[0] === 'estudos_horario_tirar'); clearTimeout(tPres); window.fetch = gf; sessao = gs; token = gt; }
   livre = false; ui.escolher = false; vista = 'hoje'; if (bk) localStorage.setItem(LS, bk); else localStorage.removeItem(LS); return R;
 };

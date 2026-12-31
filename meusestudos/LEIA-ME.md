@@ -50,6 +50,14 @@ Limites: PDF de até 50 MB, 200 MB por conta, 20 pessoas por sala. O plano gratu
 - Aparência: a padrão é Papel. A escolha fica na conta e também no aparelho (`me-tema`), para a página já abrir com ela.
 - Leis dos resumos conferidas nos textos do Planalto e da Imprensa Oficial do Amazonas em 30/12/2026. Lei nº 1.762/1986 e Constituição do Amazonas relidas em 31/12/2026 para os resumos novos.
 
+## Horário de estudo e avisos
+
+- `horario.js`: tela, links de calendário e inscrição do aparelho. `sw.js`: recebe o aviso com o site fechado; os textos estão em `FALAS` e os desenhos em `avisos/`. `funcoes/avisos.ts`: função `avisos` do Supabase, que cifra e entrega, e também gera o arquivo de calendário.
+- Quem decide é o banco (`supabase.sql`, seção Horário de estudo e avisos): a tarefa `estudos-avisos` roda a cada minuto, manda no máximo 5 avisos, um a cada 3 minutos, e para quando a pessoa entra. "Daqui a 30 min" não aumenta o total.
+- As chaves de envio são criadas pela função no primeiro uso e ficam em `estudos_avisos_chaves`. Não apague essa linha: todos os aparelhos teriam que ligar os avisos de novo.
+- Para instalar: publique a função `avisos` com Verify JWT desligado (ela confere um segredo do banco) e depois rode a seção no SQL Editor. Se algo não chegar, veja `select * from net._http_response order by created desc` e os registros da função.
+- iPhone só recebe avisos com o site na tela de início. Nenhum site consegue criar alarme no aplicativo Relógio.
+
 ## Login com Google
 
 O botão oficial do Google fica na tela de entrada (`botaoGoogle`, em `app.js`) e só aparece com `GOOGLE_ID` preenchido em `dados.js`. Sem ele, ou se o arquivo do Google não carregar, e-mail e senha seguem iguais. Não aparece nos navegadores de dentro do Instagram e do Facebook, porque o Google recusa o login ali.
