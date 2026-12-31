@@ -32,6 +32,7 @@ window.medir = async (tamanhos = [[280, 653], [320, 568], [360, 740], [375, 812]
           const cs = g.getComputedStyle(x); if (/button|^a$|label|h1|h2|h3|^b$|strong|dd|dt|^p$|span/i.test(x.tagName) && x.scrollWidth > x.clientWidth + 2 && x.clientWidth && cs.display !== 'inline' && !(cs.textOverflow === 'ellipsis')) ruins.add('corta ' + id);
           if (x.matches('button,a,h1,h2,h3,label') && x.parentElement && cs.position !== 'absolute') { const p = x.parentElement.getBoundingClientRect(); if (r.right > p.right + 2 && g.getComputedStyle(x.parentElement).overflowX === 'visible' && p.width) ruins.add('passa do bloco ' + id); }
         }
+        if (vw > 760) for (const x of raiz.querySelectorAll('.chips')) if (x.scrollWidth > x.clientWidth + 2) ruins.add('filtros cortados');
         if (vw <= 760 && !dl) for (const x of raiz.querySelectorAll('#main button,#main a,#porta button')) { const r = x.getBoundingClientRect(); if (r.width && r.height < 38 && !x.closest('.mes,.fontes,p,.mapa,.mapam')) ruins.add('alvo baixo ' + Math.round(r.height) + ' «' + x.textContent.trim().slice(0, 20) + '»'); }
         if (ruins.size) R.push(`${W}x${H} ${L} ${n}: ` + [...ruins].slice(0, 5).join(' | '));
         if (dl && n !== 'dSair') ev('fechar()');

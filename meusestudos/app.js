@@ -134,6 +134,7 @@ function aviso(t, volta, bt = 'Desfazer') {
   clearTimeout(tAviso); tAviso = setTimeout(() => { $('#aviso').innerHTML = ''; $('#aviso').hidePopover?.(); }, volta ? 8000 : 4500);
 }
 function abrir(html) { const d = $('#dlg'); d.innerHTML = html + `<button type="button" class="fx" data-a="fechar" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`; if (!d.open) d.showModal(); const h = $('#dlg-t'); if (h) { h.tabIndex = -1; h.focus(); } }
+const verFiltro = () => { const b = $('.chips [aria-pressed=true]'), f = b?.parentElement; if (f && f.scrollWidth > f.clientWidth) f.scrollLeft = b.offsetLeft - f.offsetLeft - (f.clientWidth - b.offsetWidth) / 2; };      // deixa o filtro escolhido à vista no celular
 const fechar = () => $('#dlg').open && $('#dlg').close();
 // Clique fora fecha qualquer janela. Só vale se o toque também começou fora, para não fechar ao selecionar texto.
 const foraDe = (d, ev) => { const r = d.getBoundingClientRect(); return ev.target === d && (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom); };
@@ -685,7 +686,7 @@ const A = {
     registrarLog('zerou', {}, 'aviso'); const volta = zerar(); salvar('cfg', 'inicio', { d: hoje() }); recomeco().forEach(([id, d]) => mudarTopico(id, { d })); ui.res = null; ui.chNota = ''; ui.chTeste = null; $('#barra').innerHTML = ''; fechar(); ir('hoje'); tema(); scrollTo(0, 0); aviso(n ? 'Tudo zerado. Desfazer traz os estudos de volta, mas não ' + (n === 1 ? 'a sala.' : 'as salas.') : 'Tudo zerado. Bons estudos!', volta);
   },
   ler: k => ler(k), fecharlivro() { $('#leitor').close(); },
-  amat(v) { ui.amat = v; desenhar(); $('.chips [aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); },
+  amat(v) { ui.amat = v; desenhar(); verFiltro(); },
   fechar, ajustes: dAjustes, exportar, montar: dMontar, criar: () => dCriar(), explicar, praticar, replanejar: dReplanejar,
   desfazer() { const f = desfazer; $('#aviso').innerHTML = ''; desfazer = null; f?.(); desenhar(); },
   sim() { const f = simFn; fechar(); f?.(); },
