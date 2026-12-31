@@ -427,7 +427,7 @@ function dTempo(min, tid, m, fim) {
 function comecar(tit, qs, o = {}) {
   if (!qs.length) return aviso('Não há questões para essa escolha.'); conferirSimulado(tit, qs, o.n);
   const nota = notas(), ja = o.erros ? [] : qs.filter(q => nota(q) > 0).map(q => q.id);
-  const vai = () => { ui.res = null; guardarVistas(S.run.exam); salvar('run', 'exam', { id: uid('x'), tit, qs: qs.map(q => q.id), r: {}, mk: {}, cut: {}, pos: 0, vi: { 0: 1 }, ja, lim: o.lim || 0, treino: !!o.treino, edital: !!o.edital, ...(o.edital && rivaisOn() && { riv: escalar() }), acc: 0, since: Date.now(), ini: Date.now() }); registrarLog('simulado_comecou', { tit: tit.slice(0, 80), n: qs.length }); fechar(); ir('simulados'); desenhar(); scrollTo(0, 0); const av = o.aviso || (ja.length && !o.refazer ? `Você já viu quase tudo daqui: ${n1(ja.length, 'questão é repetida', 'questões são repetidas')}.` : ''); if (av) aviso(av); };
+  const vai = () => { ui.res = null; guardarVistas(S.run.exam); salvar('run', 'exam', { id: uid('x'), tit, qs: qs.map(q => q.id), r: {}, mk: {}, cut: {}, pos: 0, vi: { 0: 1 }, ja, lim: o.lim || 0, treino: !!o.treino, edital: !!o.edital, ...(o.edital && rivaisOn() && { riv: escalar(), rit: { t: 0, u: 0, v: 1 / (qs.length * 90), e: {} } }), acc: 0, since: Date.now(), ini: Date.now() }); registrarLog('simulado_comecou', { tit: tit.slice(0, 80), n: qs.length }); fechar(); ir('simulados'); desenhar(); scrollTo(0, 0); const av = o.aviso || (ja.length && !o.refazer ? `Você já viu quase tudo daqui: ${n1(ja.length, 'questão é repetida', 'questões são repetidas')}.` : ''); if (av) aviso(av); };
   if (S.run.exam) perguntar('Há um simulado em andamento', `“${S.run.exam.tit}” será descartado, sem contar no seu desempenho. O próximo traz outras questões.`, 'Descartar e começar', vai); else vai();
 }
 // Treino só com questões que a pessoa ainda não viu. Com menos de 5, completa com novas da mesma matéria; sem nenhuma, pergunta o que fazer.
@@ -444,7 +444,7 @@ function dEsgotou(tit, cands, n, outras, ms, o) {
   const nova = naoVista(), resto = outras.length ? outras : todas().filter(q => !q.t && nova(q)), nome = outras.length && ms.size === 1 ? NOME([...ms][0]) : 'outras matérias'; esgotou = { tit, cands, n, resto, nome, o };
   abrir(`<div class="f"><h2 id="dlg-t">Você já viu todas as questões daqui</h2><p class="as">${e(tit)}</p><p>${cands.length === 1 ? 'Era 1 questão, e você já passou por ela.' : `Eram ${cands.length} questões, e você já passou por todas.`} O que você quer fazer agora?</p><div class="lb">${resto.length ? `<button class="b p" data-a="esgnovas">Questões novas de ${e(nome)}</button>` : ''}<button class="b" data-a="esgrefazer">Refazer estas</button><button class="b" data-a="fechar">Voltar</button></div></div>`);
 }
-const setEx = o => { const x = { ...S.run.exam, ...o }; salvar('run', 'exam', { ...x, vi: { ...x.vi, [x.pos]: 1 } }); desenhar(); };
+const setEx = o => { const x = marcarRitmo({ ...S.run.exam, ...o }); salvar('run', 'exam', { ...x, vi: { ...x.vi, [x.pos]: 1 } }); desenhar(); };
 function entregar() {
   const x = S.run.exam; if (!x) return;
   const qs = x.treino ? x.qs.filter(i => i in x.r) : x.qs, used = Math.round(x.acc + (x.since ? (Date.now() - x.since) / 1000 : 0));
@@ -721,7 +721,7 @@ const A = {
   irq(i) { setEx({ pos: Number(i) }); if (innerWidth <= 1000) scrollTo(0, 0); },
   passo(n) { const x = S.run.exam, p = x.pos + Number(n); if (p >= 0 && p < x.qs.length) { setEx({ pos: p }); scrollTo(0, 0); } },
   pausaex() { const x = S.run.exam; setEx(x.since ? { acc: x.acc + (Date.now() - x.since) / 1000, since: null } : { since: Date.now() }); },
-  entregar() { const x = S.run.exam, f = x.qs.length - Object.keys(x.r).length; if (x.treino) return entregar(); perguntar('Entregar a prova?', f ? `${n1(f, 'questão está', 'questões estão')} em branco e ${f === 1 ? 'contará' : 'contarão'} como erro.` : 'Todas as questões foram respondidas.', 'Entregar prova', entregar); },
+  entregar() { const x = S.run.exam, f = x.qs.length - Object.keys(x.r).length; if (x.treino) return entregar(); perguntar('Entregar a prova?', (f ? `${n1(f, 'questão está', 'questões estão')} em branco e ${f === 1 ? 'contará' : 'contarão'} como erro.` : 'Todas as questões foram respondidas.') + (x.riv ? ' Os robôs entregam junto com você.' : ''), 'Entregar prova', entregar); },
   lista() { ui.res = null; desenhar(); scrollTo(0, 0); }, verprova(id) { ui.res = id; ui.resFiltro = 'erradas'; desenhar(); scrollTo(0, 0); }, rfil(v) { ui.resFiltro = v; desenhar(); },
   foraia(id) { salvar('ia', id, { ...S.ia[id], fora: true }); aviso('A questão não aparecerá mais.', () => salvar('ia', id, { ...S.ia[id], fora: false })); }
 };

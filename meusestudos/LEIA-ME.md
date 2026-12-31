@@ -23,6 +23,7 @@ Para abrir no computador, dê dois cliques em `index.html`. É preciso entrar co
 
 - `concurso.js`: vagas por município (Edital 01/2026) e dados do concurso de 2018.
 - `claude.js`: botão "Perguntar ao meu Claude", na correção das questões e no fim dos resumos. Copia o pedido e abre o Claude na conta da pessoa, sem chave e sem custo para a plataforma. O endereço preenchido (`?q=`) não é garantido na web; por isso o texto também fica copiado.
+- `rivais.js`: robôs que fazem a prova completa junto com a pessoa. Eles seguem o ritmo dela, mostram a matéria em que estão, revisam e entregam junto. O resultado conta só o que cada um já tinha respondido.
 - `chances.js`: tela Chances, com a curva dos concorrentes, a nota de corte estimada e os assuntos que mais rendem pontos.
 
 A tela de entrada organiza o acesso e protege os dados de cada conta no Supabase. Os arquivos do site, inclusive as questões, são públicos.
