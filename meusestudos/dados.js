@@ -89,6 +89,8 @@ async function ligarBanco() {
 // A chave é a pública (anon). Quem protege os dados são as regras de supabase.sql: cada conta só alcança as próprias linhas.
 const SUPA = 'https://prymfwgsbhoniyqvzpqh.supabase.co';
 const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InByeW1md2dzYmhvbml5cXZ6cHFoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg1OTg3ODQsImV4cCI6MjExNDE3NDc4NH0.AY9dUfYKUMChjbKGPVmG967lfjgbLBOYtbeD0sjLW2w';
+// ID do cliente OAuth do Google (termina em .apps.googleusercontent.com). É público; a chave secreta nunca entra aqui. Vazio, o botão do Google não aparece.
+const GOOGLE_ID = '420952173567-v17175eco30mf1b98vu6iartbvv97o0u.apps.googleusercontent.com';
 const LSS = 'meus-estudos-sessao';
 let tokenNovaSenha = '', recado = '', rodada = null;
 function sessao() { try { return window.claude?.use ? null : JSON.parse(localStorage.getItem(LSS) || 'null'); } catch { return null; } }
@@ -174,8 +176,9 @@ async function ligarConta() {
   sinc = 'ligando'; aoSincronizar(false);
   await sincronizar();
 }
-async function entrar(email, senha) {
-  const j = await api('/auth/v1/token?grant_type=password', { corpo: { email, password: senha } });
+const entrar = async (email, senha) => assumir(await api('/auth/v1/token?grant_type=password', { corpo: { email, password: senha } }));
+const entrarGoogle = async (id_token, nonce) => assumir(await api('/auth/v1/token?grant_type=id_token', { corpo: { provider: 'google', id_token, nonce } }));
+function assumir(j) {
   if (dono && dono !== j.user.id) throw falha('outra_conta', 0);
   if (!dono) { dono = j.user.id; cursor = ''; for (const c of COLS) for (const id in B[c]) pend[c + '/' + id] ??= 1; }   // junta o que já havia neste aparelho
   guardarSessao(j); guardarLocal(); sinc = 'ligando'; aoSincronizar(false);

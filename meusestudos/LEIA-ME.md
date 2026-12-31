@@ -49,3 +49,17 @@ Limites: PDF de até 50 MB, 200 MB por conta, 20 pessoas por sala. O plano gratu
 - `videos.js`: tela Videoaulas e a aba Vídeos do painel. A administração cola o link do YouTube, escolhe matéria e módulo e organiza a ordem; só o código do vídeo é guardado. O vídeo toca dentro da página pelo player incorporado do YouTube, com os controles da plataforma embaixo dele, e a posição fica na conta. Vídeo cujo dono bloqueou a incorporação não toca aqui. No iPhone aparecem os controles do YouTube, porque só eles abrem a tela cheia.
 - Aparência: a padrão é Papel. A escolha fica na conta e também no aparelho (`me-tema`), para a página já abrir com ela.
 - Leis dos resumos conferidas nos textos do Planalto e da Imprensa Oficial do Amazonas em 30/12/2026. Lei nº 1.762/1986 e Constituição do Amazonas relidas em 31/12/2026 para os resumos novos.
+
+## Login com Google
+
+O botão oficial do Google fica na tela de entrada (`botaoGoogle`, em `app.js`) e só aparece com `GOOGLE_ID` preenchido em `dados.js`. Sem ele, ou se o arquivo do Google não carregar, e-mail e senha seguem iguais. Não aparece nos navegadores de dentro do Instagram e do Facebook, porque o Google recusa o login ali.
+
+1. Em https://console.cloud.google.com, crie um projeto e abra Google Auth Platform. Preencha o nome do app e o e-mail, com público Externo.
+2. Em Clientes, crie um do tipo Aplicativo da Web. Em Origens JavaScript autorizadas, coloque `https://haydenfernandes.com.br` (e `https://www.haydenfernandes.com.br`, se o site abrir com www). Para testar no computador, também `http://localhost` e `http://localhost:4173`.
+3. No Supabase, em Authentication, Sign In / Providers, Google: ative, cole o ID do cliente em Client IDs e salve. Com este botão, a chave secreta não é usada pelo site; se o painel pedir, ela vai só ali.
+4. Coloque o mesmo ID do cliente em `GOOGLE_ID`, em `dados.js`, e publique `app.js`, `dados.js`, `estilo.css` e `privacidade.html`.
+5. Em Público, no Google, publique o app. Em modo de teste, só entra quem estiver na lista.
+
+Antes de ativar, ligue Confirm email no Supabase (Authentication, Sign In / Providers, Email), com um serviço de e-mail próprio. Sem isso, alguém pode criar uma conta com o e-mail de outra pessoa e senha; quando o dono entrar pelo Google, os dois podem cair na mesma conta.
+
+- `privacidade.html`: política de privacidade, ligada à tela de entrada e ao Branding do Google. Mudou o que o site guarda ou quem vê, atualize a página e a data.

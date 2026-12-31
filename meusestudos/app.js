@@ -619,6 +619,7 @@ function dConta(modo = 'entrar', msg = '', email = '') {
   if (s && modo !== 'nova') return abrir(`<div class="f"><h2 id="dlg-t">Sua conta</h2><p>Você entrou como <strong>${e(s.email)}</strong>.</p><p class="mut">${SINC[sinc]}. ${n1(Object.keys(pend).length, 'alteração espera', 'alterações esperam')} envio.</p><div class="lb"><button class="b p" data-a="sincagora">Sincronizar agora</button><button class="b" data-a="fechar">Voltar</button>${limpar}</div></div>`);
   ui.porta = [modo, msg, email]; fechar(); $('#porta').innerHTML = ''; desenhar();
 }
+const GBT = '<div id="entrag" hidden><p class="mut peq">Ou use sua conta do Google. Se for a primeira vez, sua conta é criada na hora, e quem administra a plataforma vê seu e-mail, seus acessos e seu desempenho.</p><div id="gbt"></div></div>';
 function porta() {
   const el = $('#porta'), [m0, msg, email] = ui.porta, modo = tokenNovaSenha ? 'nova' : m0; if (el.firstChild) return;      // não redesenha enquanto a pessoa digita
   const [t, bt] = MODO[modo], link = (m, r) => `<button type="button" class="b t" data-a="conta" data-v="${m}">${r}</button>`, falta = entre(hoje(), EDITAL.prova); scrollTo(0, 0);
@@ -627,7 +628,39 @@ function porta() {
 ${modo === 'nova' ? '' : `<label>E-mail<input type="email" name="email" id="ce" autocomplete="username" value="${e(email)}" required></label>`}
 ${modo === 'esqueci' ? '' : `<label for="cs">Senha</label><div class="senha"><input type="password" name="senha" id="cs" autocomplete="${modo === 'entrar' ? 'current-password' : 'new-password'}" ${modo === 'entrar' ? '' : 'minlength="8" placeholder="Pelo menos 8 caracteres"'} required><button type="button" data-a="versenha" aria-pressed="false">Mostrar</button></div>`}
 <p id="cmsg" role="alert" ${msg ? '' : 'hidden'}>${e(msg)}</p><button class="b p grande">${bt}</button>
-${modo === 'entrar' ? `<div class="lb">${link('esqueci', 'Esqueci a senha')}</div><p class="ou">Ainda não tem conta?</p><button type="button" class="b grande" data-a="conta" data-v="criar">Criar conta grátis</button>` : `<div class="lb">${link('entrar', 'Já tenho conta')}</div>`}${dono && !sessao() ? `<div class="lb"><button type="button" class="b t x" data-a="sair">Sair e limpar este aparelho</button></div>` : ''}</form></div></div>`;
+${modo === 'entrar' ? `<div class="lb">${link('esqueci', 'Esqueci a senha')}</div>${GBT}<p class="ou">Ainda não tem conta?</p><button type="button" class="b grande" data-a="conta" data-v="criar">Criar conta grátis</button>` : `${modo === 'criar' ? GBT : ''}<div class="lb">${link('entrar', 'Já tenho conta')}</div>`}${dono && !sessao() ? `<div class="lb"><button type="button" class="b t x" data-a="sair">Sair e limpar este aparelho</button></div>` : ''}<p class="mut peq"><a href="privacidade.html">Política de privacidade</a></p></form></div></div>`;
+  botaoGoogle();
+}
+// Botão oficial do Google. Só aparece com GOOGLE_ID preenchido e se o arquivo do Google carregar; sem ele, e-mail e senha seguem iguais.
+let gsi = null;
+const comGoogle = () => !!GOOGLE_ID && /^https?:$/.test(location.protocol) && !!window.crypto?.subtle && !/Instagram|FBAN|FBAV|; wv\)/.test(navigator.userAgent);      // o Google recusa o login nos navegadores de dentro de outros apps
+async function botaoGoogle() {
+  const cx = $('#entrag'); if (!cx || !comGoogle()) return;
+  try {
+    await (gsi ||= new Promise((ok, ruim) => { const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.onload = ok; s.onerror = () => { s.remove(); gsi = null; ruim(new Error('gsi')); }; document.head.append(s); }));
+    const hexa = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+    const nonce = hexa(crypto.getRandomValues(new Uint8Array(24))), resumo = hexa(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce)));      // o Google assina o resumo e o Supabase confere com o original
+    if (!cx.isConnected) return;
+    google.accounts.id.initialize({ client_id: GOOGLE_ID, nonce: resumo, callback: r => contaGoogle(r.credential, nonce) });
+    cx.hidden = false;
+    let larg = 0; const pintar = () => {      // o botão do Google tem largura fixa: refaz quando a tela muda
+      const w = Math.min(400, Math.floor(cx.clientWidth)); if (!cx.isConnected || !w || w === larg) return;
+      larg = w; const g = cx.querySelector('#gbt'); g.innerHTML = '';
+      google.accounts.id.renderButton(g, { type: 'standard', theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'center', locale: 'pt-BR', width: w });
+    };
+    pintar(); let espera; new ResizeObserver(() => { clearTimeout(espera); espera = setTimeout(pintar, 200); }).observe(cx);
+  } catch (x) { console.warn('google', x.message); cx.hidden = true; }
+}
+async function contaGoogle(credencial, nonce) {
+  const m = $('#cmsg'); if (!m || sessao()) return;
+  m.textContent = 'Entrando com o Google…'; m.hidden = false;
+  try { await entrarGoogle(credencial, nonce); await depoisDeEntrar(); }
+  catch (x) { console.warn('google', x.code); m.textContent = { validation_failed: '', invalid_credentials: '', provider_disabled: 'O login com Google ainda não foi ativado. Entre com e-mail e senha.' }[x.code] ?? ERRO[x.code] ?? ''; m.textContent ||= 'O login com Google não deu certo. Tente de novo ou entre com e-mail e senha.'; m.hidden = false; }
+}
+async function depoisDeEntrar() {
+  fechar();
+  await carregar(sincronizar(), 'Buscando seus dados');
+  temaDaPorta(); tema(); ligarRegistro(); desenhar(); aviso(sinc === 'ok' ? 'Tudo sincronizado.' : SINC[sinc]); aoEntrar();
 }
 async function conta(f, modo, o) {
   const bt = f.querySelector('.b.p'), m = $('#cmsg'), email = (o.email || '').trim();
@@ -636,9 +669,7 @@ async function conta(f, modo, o) {
     if (modo === 'criar') { const j = await criarConta(email, o.senha); if (!j?.access_token) return dConta('entrar', 'Conta criada. Abra o link que enviamos por e-mail e depois entre aqui.', email); }
     if (modo === 'esqueci') { await pedirSenha(email); return dConta('entrar', 'Se houver uma conta com esse e-mail, o link chega em alguns minutos.', email); }
     if (modo === 'nova') { await trocarSenha(o.senha); return dConta('entrar', 'Senha trocada. Agora é só entrar.'); }
-    await entrar(email, o.senha); fechar();
-    await carregar(sincronizar(), 'Buscando seus dados');
-    temaDaPorta(); tema(); ligarRegistro(); desenhar(); aviso(sinc === 'ok' ? 'Tudo sincronizado.' : SINC[sinc]); aoEntrar();
+    await entrar(email, o.senha); await depoisDeEntrar();
   } catch (x) { m.textContent = ERRO[x.code] || 'Não deu certo agora. Tente de novo em alguns minutos.'; m.hidden = false; }
   finally { bt.disabled = false; }
 }
