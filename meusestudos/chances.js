@@ -44,8 +44,9 @@ function cena() {
   const dom = ui.chTeste == null && tudo ? domTudo() : ui.chTeste == null && usadas.length ? dominioDe(usadas) : plana(nota / 60);
   return { mun, v, cen: c.insc > 0 ? '' : cen, insc, pres, ps, tudo, tem: tudo || !!usadas.length, feita, nota, dom, teste: ui.chTeste != null || feita === null, c1: corte(v, pres), c2: corte(2 * v, pres) };
 }
-const abas = v => `<div class="seg abas">${[['chances', 'Minhas chances'], ['desempenho', 'Desempenho']].map(([k, n]) => `<button data-a="ir" data-v="${k}" aria-pressed="${v === k}">${n}</button>`).join('')}</div>`;
+const abas = v => `<div class="seg abas">${[['chances', temCorte() ? 'Minhas chances' : 'Minha nota'], ['desempenho', 'Desempenho']].map(([k, n]) => `<button data-a="ir" data-v="${k}" aria-pressed="${v === k}">${n}</button>`).join('')}</div>`;
 function vChances() {
+  if (!temCorte()) return vNota();
   const x = cena();
   return `<div class="pg"><div class="topo"><h1>Minhas chances</h1>${abas('chances')}</div>
 <div class="filtros tres"><label>Onde você vai concorrer<select id="chmun" data-ch="mun">${Object.keys(VAGAS).map(m => `<option ${m === x.mun ? 'selected' : ''}>${m}</option>`).join('')}</select></label>

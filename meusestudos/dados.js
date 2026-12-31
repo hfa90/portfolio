@@ -1,7 +1,24 @@
 // Dados: tudo é salvo neste aparelho e também sincronizado: no claude.ai pelo banco da página, no site pelo Supabase, com login.
 const COLS = ['topics', 'logs', 'exams', 'ia', 'cfg', 'run', 'pdfs'];
 const LS = 'meus-estudos-1';
-const S = Object.fromEntries(COLS.map(c => [c, {}]));   // S.topics.r8 = {...}
+// B guarda tudo, de todos os cargos. S é a visão do cargo escolhido: S.topics.m1 pode ser B.topics.me_m1. Quem grava, envia e apaga usa B; as telas usam S.
+const B = Object.fromEntries(COLS.map(c => [c, {}]));
+const PREFS = ['me_'], COMUM = new Set(['main', 'nome', 'concurso', 'avisos']);   // os ajustes comuns valem para todos os cargos
+let PREF = '';
+const semPref = (c, id) => c === 'pdfs' || (c === 'cfg' && COMUM.has(id));
+const bruto = (c, id) => semPref(c, id) ? id : PREF + id;
+const limpo = (c, k, pf = PREF) => semPref(c, k) ? k : pf ? (k.startsWith(pf) ? k.slice(pf.length) : null) : PREFS.some(p => k.startsWith(p)) ? null : k;
+const idsDe = c => Object.keys(B[c]).map(k => limpo(c, k)).filter(k => k !== null);
+const S = {};   // S.topics.r8 = {...}
+for (const c of COLS) {
+  const tem = id => typeof id === 'string' && Object.hasOwn(B[c], bruto(c, id));
+  const v = new Proxy({}, {
+    get: (_, id) => tem(id) ? B[c][bruto(c, id)] : Reflect.get(Object.prototype, id), has: (_, id) => tem(id), ownKeys: () => idsDe(c),
+    set(_, id, x) { B[c][bruto(c, id)] = x; if (c === 'cfg' && id === 'concurso') aplicarCargo(); return true; }, deleteProperty(_, id) { delete B[c][bruto(c, id)]; if (c === 'cfg' && id === 'concurso') aplicarCargo(); return true; },
+    getOwnPropertyDescriptor: (_, id) => tem(id) ? { value: B[c][bruto(c, id)], enumerable: true, configurable: true, writable: true } : undefined,
+  });
+  Object.defineProperty(S, c, { enumerable: true, get: () => v, set(novo) { for (const id of idsDe(c)) delete B[c][bruto(c, id)]; for (const [id, x] of Object.entries(novo)) B[c][bruto(c, id)] = x; if (c === 'cfg') aplicarCargo(); } });
+}
 let pend = {};            // "colecao/id" que ainda não chegaram ao banco
 let sinc = 'local';       // local | ligando | ok | erro | entrar | tabela
 let db = null, enviando = false, tEnvio = 0;
@@ -9,17 +26,21 @@ let dono = '', cursor = '', maxTs = 0;   // conta dos dados deste aparelho, até
 
 try {
   const j = JSON.parse(localStorage.getItem(LS) || '{}');
-  for (const c of COLS) if (j[c]) S[c] = j[c];
+  for (const c of COLS) if (j[c]) B[c] = j[c];
   pend = j._pend || {}; dono = j._dono || ''; cursor = j._cur || ''; maxTs = j._ts || 0;
 } catch { /* sem armazenamento local: segue em memória */ }
 
 function guardarLocal() {
-  try { localStorage.setItem(LS, JSON.stringify({ ...S, _pend: pend, _dono: dono, _cur: cursor, _ts: maxTs })); } catch { /* cheio ou bloqueado */ }
+  try { localStorage.setItem(LS, JSON.stringify({ ...B, _pend: pend, _dono: dono, _cur: cursor, _ts: maxTs })); } catch { /* cheio ou bloqueado */ }
 }
 // Salva um documento (v = null apaga).
 function salvar(c, id, v) {
-  if (v === null) delete S[c][id]; else S[c][id] = v;
-  pend[c + '/' + id] = Math.max(Date.now(), maxTs + 1) + Math.random();
+  salvarBruto(c, bruto(c, id), v);
+  if (c === 'cfg' && id === 'concurso') aplicarCargo();
+}
+function salvarBruto(c, k, v) {
+  if (v === null) delete B[c][k]; else B[c][k] = v;
+  pend[c + '/' + k] = Math.max(Date.now(), maxTs + 1) + Math.random();
   guardarLocal();
   agendarEnvio(500);
 }
@@ -29,7 +50,7 @@ async function enviar() {
   enviando = true;
   let falhou = false;
   for (const k of Object.keys(pend)) {
-    const marca = pend[k], [c, id] = k.split('/'), v = S[c]?.[id];
+    const marca = pend[k], [c, id] = k.split('/'), v = B[c]?.[id];
     try {
       if (v === undefined) await db.doc(k).delete(); else await db.doc(k).set(JSON.parse(JSON.stringify(v)));
       if (pend[k] === marca) delete pend[k];
@@ -48,14 +69,14 @@ async function ligarBanco() {
   if (!db) { sinc = 'local'; aoSincronizar(false); return; }
   for (const c of COLS) {
     db.collection(c).onSnapshot(snap => {
-      const novo = snap.metadata.fromCache ? { ...S[c] } : {};
+      const novo = snap.metadata.fromCache ? { ...B[c] } : {};
       for (const d of snap.docs) novo[d.id] = JSON.parse(JSON.stringify(d.data()));
       for (const k of Object.keys(pend)) {          // o que ainda não foi enviado vale mais
         const [pc, id] = k.split('/');
-        if (pc === c) { if (S[c][id] === undefined) delete novo[id]; else novo[id] = S[c][id]; }
+        if (pc === c) { if (B[c][id] === undefined) delete novo[id]; else novo[id] = B[c][id]; }
       }
-      const mudou = JSON.stringify(novo) !== JSON.stringify(S[c]);
-      S[c] = novo;
+      const mudou = JSON.stringify(novo) !== JSON.stringify(B[c]);
+      B[c] = novo; if (c === 'cfg') aplicarCargo();
       if (!snap.metadata.fromCache && sinc === 'ligando') sinc = 'ok';
       if (mudou) guardarLocal();
       aoSincronizar(mudou);
@@ -106,10 +127,11 @@ function receber(l) {
     const k = col + '/' + id; maxTs = Math.max(maxTs, ts);
     if (k in pend && Math.floor(pend[k]) >= ts) continue;      // a alteração daqui é mais nova
     delete pend[k];
-    if (v === null ? S[col][id] === undefined || S[col][id] === null : igual(v, S[col][id])) continue;
-    if (v === null) delete S[col][id]; else S[col][id] = v;
+    if (v === null ? B[col][id] === undefined || B[col][id] === null : igual(v, B[col][id])) continue;
+    if (v === null) delete B[col][id]; else B[col][id] = v;
     mudou = true;
   }
+  if (mudou) aplicarCargo();
   return mudou;
 }
 function sincronizar() { return rodada ||= rodar().finally(() => { rodada = null; }); }
@@ -126,7 +148,7 @@ async function rodar() {
     }
     for (let ks; (ks = Object.keys(pend).slice(0, 200)).length;) {
       const marcas = ks.map(k => pend[k]);
-      const corpo = ks.map((k, i) => { const [col, id] = k.split('/'); return { user_id: uid, col, id, v: S[col]?.[id] ?? null, ts: Math.floor(marcas[i]) }; });
+      const corpo = ks.map((k, i) => { const [col, id] = k.split('/'); return { user_id: uid, col, id, v: B[col]?.[id] ?? null, ts: Math.floor(marcas[i]) }; });
       const t = await token(); mesma();
       await api('/rest/v1/estudos_docs?on_conflict=user_id,col,id', { corpo, token: t, cab: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
       mesma(); ks.forEach((k, i) => { if (pend[k] === marcas[i]) delete pend[k]; });
@@ -155,7 +177,7 @@ async function ligarConta() {
 async function entrar(email, senha) {
   const j = await api('/auth/v1/token?grant_type=password', { corpo: { email, password: senha } });
   if (dono && dono !== j.user.id) throw falha('outra_conta', 0);
-  if (!dono) { dono = j.user.id; cursor = ''; for (const c of COLS) for (const id in S[c]) pend[c + '/' + id] ??= 1; }   // junta o que já havia neste aparelho
+  if (!dono) { dono = j.user.id; cursor = ''; for (const c of COLS) for (const id in B[c]) pend[c + '/' + id] ??= 1; }   // junta o que já havia neste aparelho
   guardarSessao(j); guardarLocal(); sinc = 'ligando'; aoSincronizar(false);
 }
 const VOLTA = () => '?redirect_to=' + encodeURIComponent(location.origin + location.pathname);
@@ -166,16 +188,16 @@ async function trocarSenha(senha) { await api('/auth/v1/user', { metodo: 'PUT', 
 function sair() {
   const s = sessao(); if (s) api('/auth/v1/logout?scope=local', { token: s.at }).catch(() => {});
   guardarSessao(null); clearTimeout(tEnvio);
-  for (const c of COLS) S[c] = {}; pend = {}; dono = cursor = ''; maxTs = 0; sinc = 'local'; guardarLocal();
+  for (const c of COLS) B[c] = {}; aplicarCargo(); pend = {}; dono = cursor = ''; maxTs = 0; sinc = 'local'; guardarLocal();
   Acesso = {}; aplicarConteudo([]); fo.l = fo.d = null; fo.id = ''; Object.assign(ad, { r: null, us: null, d: null, u: '', log: null, den: null }); ui.escolher = false; ui.cid = null; try { localStorage.removeItem(LSC); } catch { /* sem armazenamento */ }
 }
 // Recomeçar: apaga o progresso (aqui e na conta) e devolve uma função que desfaz. Só ficam a aparência, o nome nas salas e as apostilas anexadas.
 const fica = (c, id) => c === 'pdfs' || (c === 'cfg' && ['nome', 'concurso', 'avisos'].includes(id));
 function zerar() {
-  const antes = JSON.parse(JSON.stringify(S)), t = Math.max(Date.now(), maxTs + 1);
-  for (const c of COLS) for (const id of Object.keys(S[c])) if (!fica(c, id)) { delete S[c][id]; pend[c + '/' + id] = t + Math.random(); }
-  if (antes.cfg.main) { const { tema = 'suave', letra = 'n', tv = 0 } = antes.cfg.main; salvar('cfg', 'main', { tema, letra, tv, ed: 1 }); }
+  const antes = JSON.parse(JSON.stringify(B)), t = Math.max(Date.now(), maxTs + 1);
+  for (const c of COLS) for (const id of Object.keys(B[c])) if (!fica(c, id)) { delete B[c][id]; pend[c + '/' + id] = t + Math.random(); }
+  if (antes.cfg.main) { const { tema = 'suave', letra, tv = 0 } = antes.cfg.main; salvar('cfg', 'main', { tema, ...(letra && { letra }), tv, ed: 1 }); }
   guardarLocal(); agendarEnvio(500);
-  return () => { for (const c of COLS) for (const id of Object.keys(S[c])) if (!fica(c, id) && !(id in antes[c])) salvar(c, id, null);
-    for (const c of COLS) for (const [id, v] of Object.entries(antes[c])) if (!fica(c, id)) salvar(c, id, v); };
+  return () => { for (const c of COLS) for (const id of Object.keys(B[c])) if (!fica(c, id) && !(id in antes[c])) salvarBruto(c, id, null);
+    for (const c of COLS) for (const [id, v] of Object.entries(antes[c])) if (!fica(c, id)) salvarBruto(c, id, v); };
 }

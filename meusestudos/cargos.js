@@ -1,0 +1,84 @@
+// Cargos: o que muda quando a pessoa troca de cargo. O de Assistente Técnico (at) é o conteúdo original dos outros arquivos; o de Merendeiro (me) está em merendeiro.js e merendeiro2.js.
+// O progresso de cada cargo fica separado em dados.js: os registros do Merendeiro levam o prefixo "me_".
+const PACOTES = {}, UNIAO = {}, BASES = {};
+let CARGO = 'at';
+const DOCARGO = ['fmt', 'tempo', 'h', 'meta'];                 // ajustes próprios de cada cargo
+const pac = () => PACOTES[CARGO] || {};
+const temCorte = () => pac().corte !== false;                  // só há notas de 2018 para comparar no Assistente Técnico
+const nomeCargo = () => pac().nome || 'Assistente Técnico';
+const cadernos = () => pac().cadernos || '';
+const porNoLugar = (o, novo) => { for (const k of Object.keys(o)) delete o[k]; return Object.assign(o, novo); };
+const emLista = l => Object.fromEntries(l.map(q => [q.id, q]));
+function montarPacotes() {
+  PACOTES.at = { nome: 'Assistente Técnico', mat: { ...MAT }, sigla: { ...SIGLA }, curto: { ...CURTO }, plano: PLANO, fixas: { ...fixas }, biblio: { ...BIBLIO }, oficial: [...OFICIAL], apMat: { ...AP_MAT }, cadernos: CADERNOS, fmt: EDITAL.fmt, h: PADRAO.h, meta: PADRAO.meta, letra: PADRAO.letra };
+  const qs = ME.questoes.map(([id, r, q, a, x, t]) => ({ id, r, m: id.replace(/^k|\d+$/g, ''), q, a, x, t }));
+  const reais = ME.reais.map(([n, r, g, q, a, x, t]) => { const c = 'ABCDE'.indexOf(g); return { id: 'sm18_' + n, r, m: ME.plano.find(p => p.id === r[0]).m, q, a: [a[c], ...a.filter((_, i) => i !== c)], x, t, of: 'sm18', n, certa: c }; });
+  PACOTES.me = { nome: 'Merendeiro', corte: false, ...ME, mat: { ...MAT, ...ME.mat }, sigla: { ...SIGLA, ...ME.sigla }, curto: { ...CURTO, ...ME.curto }, fixas: emLista([...qs, ...reais]), oficial: Object.values(ME.biblio).flat().map(x => x[1]).filter(Boolean) };
+  // Estes têm código único por assunto ou material, então podem ficar juntos.
+  Object.assign(RESUMOS, ME.resumos); Object.assign(REFS, ME.refs); Object.assign(AP_ASSUNTO, ME.apAssunto); Object.assign(MATERIAIS, ME.materiais); Object.assign(PDFS, ME.pdfs); Object.assign(TEXTOS, ME.textos);
+  for (const p of [PACOTES.me, PACOTES.at]) { Object.assign(UNIAO, p.fixas); for (const t of p.plano) BASES[t.id] = t; }
+}
+// Troca o conteúdo no lugar, para nenhuma tela precisar saber de onde ele veio.
+function aplicarCargo() {
+  if (typeof fixas === 'undefined') return false;              // a página ainda está abrindo
+  const abrindo = !PACOTES.at; if (abrindo) montarPacotes();
+  const id = cargoAtual()?.id, k = PACOTES[id] ? id : 'at'; if (k === CARGO && !abrindo) return false;
+  const p = PACOTES[k]; CARGO = k; PREF = k === 'at' ? '' : k + '_';
+  porNoLugar(MAT, p.mat); porNoLugar(SIGLA, p.sigla); porNoLugar(CURTO, p.curto); porNoLugar(BIBLIO, p.biblio); porNoLugar(AP_MAT, p.apMat); porNoLugar(fixas, p.fixas); porNoLugar(base, BASES && Object.fromEntries(p.plano.map(t => [t.id, t])));
+  OFICIAL.clear(); p.oficial.forEach(c => OFICIAL.add(c)); EDITAL.fmt = p.fmt; Object.assign(PADRAO, { fmt: p.fmt, h: p.h, meta: p.meta, letra: p.letra });
+  aplicarConteudo(Cont); Object.assign(ui, { res: null, amat: null, abusca: '', mat: '', sit: '', busca: '', chNota: '', chTeste: null, reler: false, mes: null, vmat: '', vid: '' }); sel.clear(); abMapa = undefined; ad.vm = 'pt';
+  $('#barra').innerHTML = ''; if (vista === 'pratica' && k !== 'me') vista = 'hoje';
+  return true;
+}
+// Antes de trocar, para os cronômetros: tempo parado em outro cargo não pode contar como estudo.
+function pausarTudo() {
+  const t = T(), x = S.run.exam; if (t?.since) { guardarEtapas(); salvar('run', 'timer', { ...t, acc: decorrido(t), since: null }); }
+  if (x?.since) salvar('run', 'exam', { ...x, acc: x.acc + (Date.now() - x.since) / 1000, since: null });
+}
+const deCargo = x => (x.dados.cargo || 'at') === CARGO;         // conteúdo da administração: cada item vale para um cargo
+const quantasQ = k => Object.keys(PACOTES[k]?.fixas || {}).length;
+
+// ───────── Minha nota: a tela Chances dos cargos sem notas antigas para comparar ─────────
+function vNota() {
+  const ps = completas(), tem = provas().length, dom = domTudo(), pts = Math.round(esperado(dom)), ult = ps[0], ne = ult && notaEdital(ult), tot = soma(Object.keys(MAT), somaPeso);
+  const ms = Object.keys(MAT).map(m => { const v = somaPeso(m), p = media(dom[m]); return { m, v, p, ganho: v * Math.max(0, .85 - p) }; }).sort((a, b) => b.ganho - a.ganho), g = analise().filter(x => !x.t.st).sort((a, b) => b.vale - a.vale).slice(0, 5);
+  return `<div class="pg"><div class="topo"><h1>Minha nota</h1>${abas('chances')}</div>
+<section class="notame ${tem && pts >= 30 ? 'passa' : ''}"><div><p>${tem ? 'Com tudo o que você já respondeu, sua nota seria' : 'Sua nota aparece aqui'}</p><strong>${tem ? pts : '?'}<small> de ${tot} pontos</small></strong></div>
+<div class="regua" role="img" aria-label="${tem ? `Nota estimada: ${pts} de ${tot}. ` : ''}Mínimo para passar: 30"><i style="width:${tem ? pts / tot * 100 : 0}%"></i><s><b>Mínimo: 30</b></s></div>
+<p>${!tem ? 'Faça a prova completa. Ela mostra o que você já sabe e por onde começar.' : pts >= 36 ? 'Você está acima do mínimo. Continue, porque só os mais bem colocados fazem a prova prática.' : pts >= 30 ? 'Você está bem perto do mínimo. Mais algumas questões certas dão segurança.' : `Faltam cerca de ${n1(30 - pts, 'ponto', 'pontos')} para o mínimo. Dá para chegar lá.`}</p>
+<div class="lb"><button class="b p" data-a="completa">${ps.length ? 'Fazer outra prova completa' : 'Fazer a prova completa'}</button></div></section>
+<section class="sec"><h2>O que é preciso para passar</h2><ul class="regras"><li><b>Fazer 30 pontos ou mais</b><span>É metade dos 60 pontos da prova.</span></li><li><b>Não zerar nenhuma matéria</b><span>${ne ? (ne.zerou.length ? `Na última prova, você zerou ${ne.zerou.join(' e ')}.` : 'Na última prova, você acertou em todas.') : 'Quem erra tudo em uma matéria está fora, mesmo com nota boa.'}</span></li><li><b>Ficar entre os mais bem colocados</b><span>São chamados para a prova prática até 5 candidatos por vaga.</span></li><li><b>Ir bem na cozinha</b><span>A prova prática também elimina quem faz menos de 50 pontos em 100. <a href="#pratica">Ver a prova prática</a></span></li></ul></section>
+<div class="gd largo"><section class="sec"><h2>Onde você ganha mais pontos</h2>${ms.map(x => `<div class="med m-${x.m}"><div><strong>${NOME(x.m)}</strong><span class="num">${tem ? (x.ganho >= .5 ? `+${n1(Math.round(x.ganho), 'ponto', 'pontos')}` : 'Muito bem') : `vale ${x.v}`}</span></div><div class="bar"><i style="width:${tem ? Math.round(x.p * 100) : 0}%"></i></div></div>`).join('')}<p class="mut peq">Quanto cada matéria ainda pode render se você chegar a 85% de acerto nela.</p></section>
+<section class="sec"><h2>Estude primeiro</h2><div>${g.map(x => linha(x.t, x.v ? `${x.ok} de ${x.v} respostas certas` : 'Você ainda não praticou')).join('')}</div></section></div>
+<details class="fontes"><summary>Por que não aparece a chance de ficar com a vaga?</summary><p>Para calcular isso, seria preciso saber as notas de quem já fez este concurso. Só temos as notas completas de 2018 do cargo de Assistente Técnico. Para Merendeiro, qualquer porcentagem seria chute. A nota estimada usa a sua resposta mais recente em cada questão.</p></details></div>`;
+}
+
+// ───────── Prova prática do Merendeiro (Edital 01/2026, item 12.2) ─────────
+const CRIT = [['Higiene pessoal, postura e apresentação', 20, ['Unhas curtas, limpas e sem esmalte', 'Cabelo todo preso e coberto', 'Sem anel, aliança, brinco, pulseira ou relógio', 'Lavei as mãos do jeito certo antes de começar']], ['Manipulação e uso de equipamentos e utensílios', 30, ['Usei a faca com os dedos recolhidos', 'Cabos das panelas virados para dentro do fogão', 'Troquei ou lavei a faca e a tábua entre alimento cru e pronto', 'Medi os ingredientes como a receita pede']], ['Boas práticas de higiene e segurança', 20, ['Lavei bem os alimentos', 'Olhei validade e embalagem de tudo', 'Mantive a bancada limpa enquanto cozinhava', 'Lavei as mãos de novo depois de mexer no lixo ou em alimento cru']], ['Cumprimento do tempo', 10, ['Terminei em até 30 minutos', 'Deixei a bancada limpa dentro do tempo']], ['Produto final', 20, ['Bem cozido, no ponto', 'Tempero equilibrado, sem sal demais', 'Quantidade e apresentação como a receita pede']]];
+const LEVAR = ['Unhas curtas e limpas, sem esmalte nem base', 'Nenhum adorno: anel, aliança, brinco, colar, pulseira, relógio', 'Cabelo preso', 'Sapato fechado', 'Roupa adequada para a cozinha', 'Documento de identidade original'];
+const RELOGIO = [['0 a 3 min', 'Leia a receita inteira. Separe ingredientes, panelas e facas.'], ['3 a 6 min', 'Lave as mãos. Limpe a bancada. Confira validade e embalagens.'], ['6 a 12 min', 'Lave, descasque e corte. Guarde as cascas em um pote só para isso.'], ['12 a 24 min', 'Cozinhe. Enquanto o fogo trabalha, lave o que já usou.'], ['24 a 28 min', 'Prove com uma colher limpa e acerte o sal. Monte o prato.'], ['28 a 30 min', 'Limpe a bancada e entregue.']];
+const RECTREINO = ['Arroz com cenoura e frango desfiado', 'Feijão com legumes', 'Macarrão com molho de tomate fresco e carne moída', 'Purê de macaxeira com carne moída', 'Farofa de banana com ovo', 'Sopa de legumes com frango'];
+const praticaCfg = () => ({ chk: {}, t: [], ...S.cfg.pratica });
+let relP = 0, fimP = 0;
+const pontosP = o => { let i = 0; return CRIT.map(([, v, l]) => { const n = l.filter(() => o['c' + i++]).length; return Math.round(v * n / l.length); }); };
+function vPratica() {
+  const p = praticaCfg(), n = LEVAR.filter((_, i) => p.chk[i]).length; let i = 0;
+  return `<div class="pg pratica"><div class="topo"><h1>Prova prática</h1><p class="mut">Vale 100 pontos. Quem faz menos de 50 é eliminado.</p></div>
+<section class="prato"><div><h2>Como vai ser</h2><p>A banca entrega uma receita na hora. Você prepara sozinho, em até <b>30 minutos</b>, com os ingredientes e utensílios que ela dá. Só faz esta prova quem passou na escrita e ficou entre os mais bem colocados, até 5 por vaga.</p><p>A nota final soma <b>duas vezes</b> a nota da escrita com a nota da prática.</p></div><svg viewBox="0 0 120 92" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round" fill="none">${DESC.panela}</svg></section>
+<section class="sec"><h2>O que vale ponto</h2><div class="crit">${CRIT.map(([t, v]) => `<div><b>${v}</b><span>${t}</span><i style="width:${v / 30 * 100}%"></i></div>`).join('')}</div><p class="mut">Metade dos pontos está em higiene, segurança e apresentação somadas ao tempo. São pontos que dependem de hábito, e hábito se treina em casa.</p></section>
+<div class="gd"><section class="sec"><h2>No dia da prova</h2><p class="mut">${n} de ${LEVAR.length} conferidos</p><div class="checar">${LEVAR.map((t, k) => `<label class="lin"><input type="checkbox" data-pr="${k}" ${p.chk[k] ? 'checked' : ''}> ${t}</label>`).join('')}</div></section>
+<section class="sec"><h2>Como usar os 30 minutos</h2><ol class="relog">${RELOGIO.map(([a, b]) => `<li><b>${a}</b><span>${b}</span></li>`).join('')}</ol></section></div>
+<section class="sec treinop"><h2>Treine em casa</h2><p>Escolha uma receita simples, ligue o relógio e cozinhe como se a banca estivesse olhando. No fim, marque só o que você fez de verdade.</p><div class="lb"><div class="relp" id="relp" role="timer">${fimP ? '' : '30:00'}</div><button class="b p" data-a="prtempo">${fimP ? 'Parar o relógio' : 'Começar os 30 minutos'}</button></div>
+<details class="fontes"><summary>Ideias de receita para treinar</summary><ul class="simplesl">${RECTREINO.map(r => `<li>${r}</li>`).join('')}</ul><p class="mut peq">São sugestões nossas. A receita da prova é escolhida pela banca e só aparece na hora.</p></details>
+<form data-f="pratica" class="aval">${CRIT.map(([t, v, l]) => `<fieldset><legend>${t} <span class="mut">${v} pontos</span></legend>${l.map(x => `<label class="lin"><input type="checkbox" name="c${i++}"> ${x}</label>`).join('')}</fieldset>`).join('')}<div class="lb"><button class="b p">Ver minha nota do treino</button></div></form>
+${p.t.length ? `<h3>Seus treinos</h3><div>${p.t.slice(-6).reverse().map(x => `<div class="linha" style="grid-template-columns:4rem minmax(0,1fr)"><strong class="num">${x.n}</strong><div>${x.n >= 50 ? 'Passaria' : 'Ainda não passaria'}, de 100 pontos<div class="mut peq">${longa(x.dt)}</div></div></div>`).join('')}</div>` : ''}</section>
+<p class="mut peq">Critérios e pontos: Edital 01/2026, item 12.2. A lista de cada critério e a divisão do tempo são orientações nossas, feitas com a cartilha de boas práticas da Anvisa. A banca não divulgou como desconta os pontos.</p></div>`;
+}
+function tocarP() { clearInterval(relP); const f = () => { const el = $('#relp'), r = Math.round((fimP - Date.now()) / 1000); if (!fimP) return clearInterval(relP); if (el) el.textContent = r > 0 ? rel(r) : 'Tempo!'; if (r <= 0) { fimP = 0; clearInterval(relP); aviso('Acabaram os 30 minutos.'); const b = $('[data-a="prtempo"]'); if (b) b.textContent = 'Começar os 30 minutos'; } }; f(); relP = setInterval(f, 500); }
+const A_CARGO = { irpratica() { ir('pratica'); }, prtempo() { fimP = fimP ? 0 : Date.now() + 18e5; desenhar(); } };
+const F_CARGO = { pratica(f, o) {
+  const ps = pontosP(o), n = soma(ps, x => x), p = praticaCfg(); salvar('cfg', 'pratica', { ...p, t: [...p.t, { dt: hoje(), n, ps }].slice(-30) }); desenhar();
+  const fr = CRIT.map(([t, v], i) => [t, v - ps[i]]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
+  abrir(`<div class="f"><h2 id="dlg-t">${n} de 100 pontos</h2><p>${n >= 50 ? 'Com esta nota, você passaria.' : 'Com esta nota, você ainda não passaria. O mínimo é 50.'}</p>${fr.length ? `<h3>Onde você perdeu pontos</h3><ul class="perde">${fr.map(([t, v]) => `<li><span>${t}</span><strong>${v}</strong></li>`).join('')}</ul>` : '<p>Nenhum ponto perdido. Repita outro dia, com outra receita.</p>'}<div class="lb"><button class="b p" data-a="fechar">Entendi</button></div></div>`);
+} };
+document.addEventListener('change', ev => { const k = ev.target.dataset?.pr; if (k === undefined) return; const p = praticaCfg(); salvar('cfg', 'pratica', { ...p, chk: { ...p.chk, [k]: ev.target.checked ? 1 : 0 } }); desenhar(); });

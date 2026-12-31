@@ -10,7 +10,7 @@ function yid(s) {
   } catch { return ''; }
 }
 const ordM = () => Object.keys(MAT), ordemV = x => Number.isFinite(x.dados.o) ? x.dados.o : 1e9;
-const videos = (todos, m) => Cont.filter(x => x.tipo === 'video' && (todos || x.publicado) && MAT[x.dados.m] && yid(x.dados.y) && (!m || x.dados.m === m)).sort((a, b) => ordM().indexOf(a.dados.m) - ordM().indexOf(b.dados.m) || ordemV(a) - ordemV(b) || String(a.criado || '').localeCompare(String(b.criado || '')));
+const videos = (todos, m) => Cont.filter(x => x.tipo === 'video' && deCargo(x) && (todos || x.publicado) && MAT[x.dados.m] && yid(x.dados.y) && (!m || x.dados.m === m)).sort((a, b) => ordM().indexOf(a.dados.m) - ordM().indexOf(b.dados.m) || ordemV(a) - ordemV(b) || String(a.criado || '').localeCompare(String(b.criado || '')));
 const videosDo = tid => videos().filter(x => x.dados.tid === tid);
 const modulosDe = l => { const r = new Map(); for (const x of l) { const s = String(x.dados.s || ''); r.set(s, [...(r.get(s) || []), x]); } return [...r]; };      // na ordem em que aparecem
 const emOrdem = () => Object.keys(MAT).flatMap(m => modulosDe(videos(false, m)).flatMap(([, l]) => l));
@@ -177,7 +177,7 @@ const F_VIDEOS = {
   vmodnome(f, o, s) { const n = o.n.trim(); if (!n) return; fechar(); const l = modsIds(ad.vm), a = l.find(x => x[0] === s), b = n !== s && l.find(x => x[0] === n); if (!a) return; if (b) { b[1].push(...a[1]); l.splice(l.indexOf(a), 1); } else a[0] = n; organizar(ad.vm, l); },
   async advideo(f, o, id) {
     const m = f.querySelector('#smsg'), diz = s => { m.textContent = s; m.hidden = false; }, l = linhasV(o.y), ys = [...new Set(l.map(yid))]; if (!l.length || ys.some(y => !y)) return diz(l.length > 1 ? 'Um dos links não é de um vídeo do YouTube. Confira linha por linha.' : 'Cole o link de um vídeo do YouTube.'); if (id && ys.length > 1) return diz('Para editar, deixe um link só.');
-    const x = Cont.find(y => y.id === id), ja = ys.find(y => Cont.some(z => z.tipo === 'video' && z.dados.y === y && z.id !== id)); if (ja) return diz(`“${Cont.find(z => z.tipo === 'video' && z.dados.y === ja).dados.t}” já está na plataforma.`);
+    const x = Cont.find(y => y.id === id), ja = ys.find(y => Cont.some(z => z.tipo === 'video' && deCargo(z) && z.dados.y === y && z.id !== id)); if (ja) return diz(`“${Cont.find(z => z.tipo === 'video' && z.dados.y === ja).dados.t}” já está na plataforma.`);
     let feitos = 0; const deu = await comEnvio(f, async () => {
       for (const y of ys) {
         const fi = await fichaDe(y); if (fi.erro) throw { diz: fi.erro + (feitos ? ` Os ${feitos} anteriores foram salvos.` : '') };

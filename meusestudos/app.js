@@ -36,11 +36,17 @@ function cfg() {
     if (Object.keys(MAT).every(m => Number(c.fmt[m]) === ESTIMATIVA[m])) c.fmt = EDITAL.fmt;
     if (Number(c.tempo) === 240) c.tempo = EDITAL.tempo;
   }
+  if (PREF) { for (const k of DOCARGO) c[k] = PADRAO[k]; Object.assign(c, S.cfg.alvo); }      // formato, meta e horas são de cada cargo
   if (c.tema === 'auto' && !c.tv) c.tema = PADRAO.tema;      // “auto” era o padrão antigo; só vale quando a pessoa escolhe
   return c;
 }
 let vista = 'hoje';
-const setCfg = o => { salvar('cfg', 'main', { ...cfg(), ...o, ed: 1 }); tema(); };
+function setCfg(o) {
+  const n = { ...cfg(), ...o, ed: 1 }, main = S.cfg.main || {};
+  if (!main.letra && !o.letra) delete n.letra;                 // o tamanho padrão muda com o cargo: só grava o que a pessoa escolheu
+  if (PREF) { if (DOCARGO.some(k => k in o)) salvar('cfg', 'alvo', Object.fromEntries(DOCARGO.map(k => [k, n[k]]))); for (const k of DOCARGO) k in main ? n[k] = main[k] : delete n[k]; }
+  salvar('cfg', 'main', n); tema();
+}
 // A última aparência também fica no aparelho: a página já abre com ela, antes de entrar na conta.
 const LST = 'me-tema', temaAqui = () => { try { return JSON.parse(localStorage.getItem(LST)) || {}; } catch { return {}; } };
 const guardarTema = o => { try { localStorage.setItem(LST, JSON.stringify(o)); } catch { /* sem armazenamento */ } };
@@ -56,8 +62,8 @@ function barraCor() { const v = n => getComputedStyle(document.documentElement).
 // ───────── modelo ─────────
 const base = Object.fromEntries(PLANO.map(p => [p.id, p]));
 function topicos() {
-  const ids = new Set([...Object.keys(base), ...Object.keys(S.topics)]);
-  return [...ids].map(id => ({ h: cfg().h, ...base[id], ...S.topics[id], id })).filter(t => !t.del && t.d && MAT[t.m]).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  const ids = new Set([...Object.keys(base), ...Object.keys(S.topics)]), { h } = cfg();
+  return [...ids].map(id => ({ h, ...base[id], ...S.topics[id], id })).filter(t => !t.del && t.d && MAT[t.m]).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
 }
 const topico = id => topicos().find(t => t.id === id);
 const mudarTopico = (id, o) => salvar('topics', id, { ...S.topics[id], ...o });
@@ -68,7 +74,7 @@ const proxRev = t => { const n = (t.rev || []).length; return t.st && n < 3 ? ma
 
 // Questões: id → {id, r, m, q, a[5] (a[0] é a correta), x, t, ia}
 const fixas = Object.fromEntries(QUESTOES.map(q => [q[0], { id: q[0], r: q[1], m: q[0].replace(/\d+$/, ''), q: q[2], a: q[3], x: q[4], t: q[5] }]).concat(OFICIAIS.map(q => [q.id, q])));
-const questao = id => fixas[id] || (S.ia[id] && { ...S.ia[id], id, ia: true });
+const questao = id => fixas[id] || UNIAO[id] || (S.ia[id] && { ...S.ia[id], id, ia: true });
 const todas = () => [...Object.values(fixas).filter(q => !oculto.has('q:' + q.id)), ...Object.keys(S.ia).filter(i => !S.ia[i].fora).map(questao)];
 const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 // Ordem das alternativas: números em ordem crescente (como na prova); o resto, embaralhado de forma fixa por questão.
@@ -149,7 +155,7 @@ function perguntar(t, p, bt, fn) {
 
 // ───────── navegação ─────────
 const IC = {
-  hoje: '<path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/>', cronograma: '<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 2v5M16 2v5"/>',
+  pratica: '<path d="M4 11h16v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM2 11h20M8 7c-2-2 2-2 0-4M13 7c-2-2 2-2 0-4"/>', hoje: '<path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/>', cronograma: '<rect x="3" y="5" width="18" height="16" rx="1"/><path d="M3 10h18M8 2v5M16 2v5"/>',
   apostila: '<path d="M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14"/>',
   videos: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.200l5 2.800-5 2.800z"/>',
   salas: '<circle cx="8.5" cy="8" r="3.6"/><path d="M2 20c0-4 2.7-6.5 6.5-6.5S15 16 15 20"/><path d="M15.500 4.800a3.600 3.600 0 0 1 0 6.400M17.500 14c2.800.8 4.500 3 4.500 6"/>',
@@ -162,17 +168,17 @@ const IC = {
   sair: '<path d="M10 4H4v16h6"/><path class="seta" d="M9 12h11M16 8l4 4-4 4"/>', zerar: '<path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 3v5h5"/>', nuvem: '<path d="M7 19a5 5 0 1 1 .6-9.9A6 6 0 0 1 19 11a4 4 0 0 1-1 8z"/>', copia: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'
 };
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
-const VIS = { hoje: 'Hoje', cronograma: 'Cronograma', mapa: 'Mapa', apostila: 'Apostila', videos: 'Videoaulas', foco: 'Foco', simulados: 'Simulados', forum: 'Fórum', salas: 'Salas', chances: 'Chances', desempenho: 'Desempenho', admin: 'Administração', mais: 'Mais' };
+const VIS = { hoje: 'Hoje', cronograma: 'Cronograma', pratica: 'Prova prática', mapa: 'Mapa', apostila: 'Apostila', videos: 'Videoaulas', foco: 'Foco', simulados: 'Simulados', forum: 'Fórum', salas: 'Salas', chances: 'Chances', desempenho: 'Desempenho', admin: 'Administração', mais: 'Mais' };
 const ui = { modo: 'lista', busca: '', mat: '', sit: '', mes: null, res: null, resFiltro: 'erradas', iaMsg: '', dispo: '', amat: null, abusca: '', chNota: '', chTeste: null, porta: ['entrar', '', ''] };
 const SINC = { local: 'Salvo só neste aparelho', ligando: 'Conectando…', ok: 'Sincronizado', erro: 'Sem conexão. Salvo aqui, envio depois.', entrar: 'Entre de novo para sincronizar', tabela: 'Falta criar a tabela no Supabase' };
 const NUVEM = !window.claude?.use;   // no claude.ai a sincronização é da própria página, sem login
 function nav() {
-  $('#itens').innerHTML = Object.entries(VIS).filter(([k]) => k === 'admin' ? Acesso.admin : !['salas', 'forum'].includes(k) || NUVEM).map(([k, v]) => `<a href="#${k}" class="n-${k} ${k === 'mais' && ['videos', 'foco', 'mapa', 'forum', 'salas', 'chances', 'desempenho', 'admin'].includes(vista) ? 'par' : ''}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${v}</span></a>`).join('') +
+  $('#itens').innerHTML = Object.entries(VIS).filter(([k]) => k === 'admin' ? Acesso.admin : k === 'pratica' ? CARGO === 'me' : !['salas', 'forum'].includes(k) || NUVEM).map(([k, v]) => `<a href="#${k}" class="n-${k} ${k === 'mais' && ['pratica', 'videos', 'foco', 'mapa', 'forum', 'salas', 'chances', 'desempenho', 'admin'].includes(vista) ? 'par' : ''}" ${vista === k ? 'aria-current="page"' : ''}>${ic(k)}<span>${k === 'chances' && !temCorte() ? 'Minha nota' : v}</span></a>`).join('') +
     `<div class="pes">${NUVEM && concurso() ? `<button data-a="trocarconc" title="Trocar concurso ou cargo">${ic('trocar')}Trocar cargo</button>` : ''}<button data-a="ajustes">${ic('ajustes')}Ajustes</button>${sessao() ? `<button class="vai" data-a="sair">${ic('sair')}Sair</button>` : ''}</div>`;
   $('#faixa .sinc').textContent = SINC[sinc];
 }
 function rota() {
-  const h = location.hash.slice(1), nova = VIS[h] ? h : 'hoje';
+  const h = location.hash.slice(1), nova = VIS[h] && (h !== 'pratica' || CARGO === 'me') ? h : 'hoje';
   if (conviteDe(h)) return entrarPorConvite(conviteDe(h));
   if (nova !== vista) { ui.res = null; scrollTo(0, 0); registrarLog('tela', { v: nova }); }
   vista = nova; desenhar();
@@ -182,12 +188,12 @@ const ir = v => { if (vista !== v) { ui.res = null; scrollTo(0, 0); registrarLog
 // Sem conta, o conteúdo não aparece: só a página de entrada. No claude.ai a própria página já identifica a pessoa.
 let livre = false;            // os testes locais ligam isto para rodar sem conta
 const trancado = () => NUVEM && !livre && (!sessao() || !!tokenNovaSenha);
-function desenhar() {
+function desenhar() { if (vista === 'pratica' && CARGO !== 'me') vista = 'hoje';
   if (P && (vista !== 'videos' || ui.vid !== P.x.id || trancado())) soltarV();
   const fora = trancado(); document.body.classList.toggle('fora', fora); document.body.classList.remove('capa'); $('#porta').hidden = !fora;
   if (fora) { $('#main').innerHTML = ''; barraCor(); return porta(); }
   $('#porta').innerHTML = '';
-  const esc = escolhendo(), soConc = !esc && !temConteudo() && ['hoje', 'cronograma', 'mapa', 'apostila', 'videos', 'foco', 'simulados', 'chances', 'desempenho'].includes(vista);
+  const esc = escolhendo(), soConc = !esc && !temConteudo() && ['hoje', 'cronograma', 'pratica', 'mapa', 'apostila', 'videos', 'foco', 'simulados', 'chances', 'desempenho'].includes(vista);
   document.body.classList.toggle('emescolha', esc); document.body.classList.toggle('semconteudo', !esc && !temConteudo());
   if (esc) { $('#barra').hidden = true; document.body.classList.remove('emprova', 'emsala'); $('#main').innerHTML = vEscolha(); return barraCor(); }
   nav(); document.body.classList.toggle('capa', soConc || vista === 'hoje');
@@ -197,11 +203,11 @@ function desenhar() {
   document.body.classList.toggle('emprova', !!naProva); document.body.classList.toggle('emsala', vista === 'salas' && !!Sala);
   if (vista === 'salas' && salaNaTela()) return pintarSala();
   if (!soConc && aulaNaTela()) { pintarAula(); pulso(); return barraCor(); }
-  $('#main').innerHTML = soConc ? vConcurso() : { hoje: vHoje, mapa: vMapa, forum: vForum, admin: vAdmin, cronograma: vCronograma, apostila: vApostila, videos: vVideos, foco: vFoco, simulados: vSimulados, salas: vSalas, chances: vChances, desempenho: vDesempenho, mais: vMais }[vista]();
+  $('#main').innerHTML = soConc ? vConcurso() : { hoje: vHoje, pratica: vPratica, mapa: vMapa, forum: vForum, admin: vAdmin, cronograma: vCronograma, apostila: vApostila, videos: vVideos, foco: vFoco, simulados: vSimulados, salas: vSalas, chances: vChances, desempenho: vDesempenho, mais: vMais }[vista]();
   if (chave) { const n = $('#main ' + chave); n?.focus({ preventScroll: true }); if (sel !== null && n) n.setSelectionRange(sel, sel); }
   if (soConc) { pulso(); return barraCor(); }
   if (vista === 'hoje') cipo();
-  if (vista === 'mapa') pintarMapa(false);
+  if (vista === 'mapa') pintarMapa(false); if (vista === 'pratica' && fimP) tocarP();
   if (vista === 'chances') chSaida();
   if (vista === 'salas') pintarSala();
   pintarRecs(); pintarExpl(); pulso(); barraCor();
@@ -249,7 +255,7 @@ ${avisosAdm()}${atr.length ? `<div class="alerta"><span><strong>${n1(atr.length,
 <section class="sec"><div class="topo"><h2>A seguir</h2><a class="b t" href="#cronograma">Ver cronograma</a></div><div>${prox.slice(doDia.length ? 0 : 1, doDia.length ? 5 : 6).map(t => linha(t)).join('') || '<p class="mut">Nada marcado para os próximos dias.</p>'}</div></section></div>
 <div class="col"><section class="sec"><h2>${hm(tot)} nesta semana</h2><div class="dias">${dias.map(([d, m]) => `<div class="${d === h ? 'hj' : ''}" title="${hm(m)}"><span>${m ? hm(m).replace(' min', 'm') : ''}</span><i style="height:${Math.round(m / mx * 78)}px"></i>${DS[dt(d).getDay()]}</div>`).join('')}</div>
 <div class="med"><div><span>Meta de ${c.meta}h</span><strong>${pct(tot, c.meta * 60)}%</strong></div><div class="bar"><i style="width:${Math.min(100, pct(tot, c.meta * 60))}%"></i></div></div></section>
-<section class="sec"><h2>Revisões</h2>${revs.length ? `<div>${revs.map(t => `<div class="linha m-${t.m}" style="grid-template-columns:minmax(0,1fr) auto"><button class="cor" data-a="abrir" data-v="${e(t.id)}"><span class="mat">${e(NOME(t.m))}</span><span class="as">${e(t.a)}</span><span class="mut peq">${(t.rev || []).length + 1}ª revisão</span></button><button class="b" data-a="revisei" data-v="${e(t.id)}">Revisei</button></div>`).join('')}</div>` : '<p class="mut">Nenhuma para hoje. Cada assunto concluído volta para revisão depois de 1, 7 e 30 dias.</p>'}</section>
+${CARGO === 'me' ? '<section class="sec"><h2>Prova prática</h2><p>Depois da prova escrita, tem a cozinha: uma receita em 30 minutos.</p><div class="lb"><button class="b" data-a="irpratica">Ver como se preparar</button></div></section>' : ''}<section class="sec"><h2>Revisões</h2>${revs.length ? `<div>${revs.map(t => `<div class="linha m-${t.m}" style="grid-template-columns:minmax(0,1fr) auto"><button class="cor" data-a="abrir" data-v="${e(t.id)}"><span class="mat">${e(NOME(t.m))}</span><span class="as">${e(t.a)}</span><span class="mut peq">${(t.rev || []).length + 1}ª revisão</span></button><button class="b" data-a="revisei" data-v="${e(t.id)}">Revisei</button></div>`).join('')}</div>` : '<p class="mut">Nenhuma para hoje. Cada assunto concluído volta para revisão depois de 1, 7 e 30 dias.</p>'}</section>
 <section class="sec"><h2>Caderno de erros</h2>${caderno().length ? `<p>${n1(caderno().length, 'questão espera', 'questões esperam')} por você.</p><div><button class="b" data-a="erros">Refazer erradas</button></div>` : '<p class="mut">As questões que você errar ficam aqui até você acertá-las duas vezes seguidas.</p>'}</section></div></div></div>`;
 }
 // O cipó: cada fruta é um assunto do cronograma, na ordem das datas. Concluído, ela se abre.
@@ -476,7 +482,7 @@ function vResultado(id) {
   const p = S.exams[id]; if (!p) { ui.res = null; return vSimulados(); }
   const qs = p.qs.map(questao).filter(Boolean), ok = p.qs.filter(i => p.r[i] === 0).length, br = p.qs.filter(i => !(i in p.r)).length;
   const lista = qs.filter(q => ui.resFiltro === 'todas' || p.r[q.id] !== 0), ne = p.edital && notaEdital(p);
-  return `<div class="pg"><div class="topo"><h1>${e(p.tit)}</h1><button class="b" data-a="lista">Voltar aos simulados</button></div><div class="res"><div><div class="nota">${pct(ok, p.qs.length)}%</div><p>${ok} de ${p.qs.length} certas${br ? `, ${br} em branco` : ''}. Tempo: ${hm(Math.max(1, p.used / 60))}, cerca de ${Math.round(p.used / p.qs.length)} segundos por questão.</p>${ne ? `<p><strong>${n1(ne.feitos, 'ponto', 'pontos')} de ${ne.total}. ${ne.passou ? 'Atingiu o mínimo do edital.' : 'Ainda não atingiu o mínimo do edital.'}</strong></p><p class="mut peq">O mínimo é ${String(ne.min).replace('.', ',')} pontos, sem zerar nenhum bloco.${ne.zerou.length ? ` Você zerou ${ne.zerou.join(' e ')}.` : ''} Conhecimentos Específicos tem peso 2.</p><div><button class="b p" data-a="verchances" data-v="${e(id)}">Ver minhas chances com esta nota</button> <button class="b" data-a="usarguia">Montar meu estudo guiado</button></div>` : ''}</div>
+  return `<div class="pg"><div class="topo"><h1>${e(p.tit)}</h1><button class="b" data-a="lista">Voltar aos simulados</button></div><div class="res"><div><div class="nota">${pct(ok, p.qs.length)}%</div><p>${ok} de ${p.qs.length} certas${br ? `, ${br} em branco` : ''}. Tempo: ${hm(Math.max(1, p.used / 60))}, cerca de ${Math.round(p.used / p.qs.length)} segundos por questão.</p>${ne ? `<p><strong>${n1(ne.feitos, 'ponto', 'pontos')} de ${ne.total}. ${ne.passou ? 'Atingiu o mínimo do edital.' : 'Ainda não atingiu o mínimo do edital.'}</strong></p><p class="mut peq">O mínimo é ${String(ne.min).replace('.', ',')} pontos, sem zerar nenhuma matéria.${ne.zerou.length ? ` Você zerou ${ne.zerou.join(' e ')}.` : ''} Conhecimentos Específicos tem peso 2.</p><div><button class="b p" data-a="verchances" data-v="${e(id)}">${temCorte() ? 'Ver minhas chances com esta nota' : 'Ver o que falta para passar'}</button> <button class="b" data-a="usarguia">Montar meu estudo guiado</button></div>` : ''}</div>
 <div class="sec">${Object.keys(MAT).map(m => { const a = qs.filter(q => q.m === m), c = a.filter(q => p.r[q.id] === 0).length; return a.length ? `<div class="med m-${m}"><div><span>${NOME(m)}</span><strong class="num">${c} de ${a.length}</strong></div><div class="bar"><i style="width:${pct(c, a.length)}%"></i></div></div>` : ''; }).join('')}</div></div>
 <section><div class="topo"><h2>Correção</h2><div class="seg">${[['erradas', 'Para corrigir'], ['todas', 'Todas']].map(([k, n]) => `<button data-a="rfil" data-v="${k}" aria-pressed="${ui.resFiltro === k}">${n}</button>`).join('')}</div></div>
 ${lista.map(q => `<article class="quest"><div class="lb" style="justify-content:space-between"><h3>Questão ${p.qs.indexOf(q.id) + 1}${q.id in p.r ? '' : ' (em branco)'}</h3>${mat(q.m)}</div>${blocoQ(q, p.r[q.id], true)}${coment(q, false, p.r[q.id])}</article>`).join('') || '<p style="padding:1.5rem 0">Você acertou todas. Abra “Todas” para ler os comentários.</p>'}</section></div>`;
@@ -486,11 +492,11 @@ function vSimulados() {
   if (S.run.exam) return vProva();
   const c = cfg(), n = soma(Object.values(c.fmt), Number), err = caderno().length, ps = provas().reverse(), est = new Set(topicos().filter(t => t.st).map(t => t.id)), ne = todas().filter(q => q.r.some(r => est.has(r))).length;
   const nova = naoVista(), tds = todas(), reais = tds.filter(q => q.of), novas = tds.filter(nova), cabem = Math.min(...Object.keys(MAT).filter(m => Number(c.fmt[m])).map(m => Math.floor(novas.filter(q => q.m === m).length / c.fmt[m])));
-  return `<div class="pg"><div class="topo"><h1>Simulados</h1><span class="mut">${tds.length} questões: ${reais.length} de provas reais e ${tds.length - reais.length} inéditas</span></div><div class="modos"><section class="prova"><div class="sec"><h2>Prova completa</h2><p>${n} questões, 5 alternativas, ${hm(c.tempo)}. O gabarito só aparece depois da entrega.</p><p>${cabem > 0 ? `As questões são sempre novas para você: ainda cabem ${n1(cabem, 'prova', 'provas')} sem repetir.` : 'Você já viu quase todas. A prova traz primeiro as novas que restam e, depois, as que você errou.'}</p><dl>${Object.keys(MAT).map(m => `<div><dt>${NOME(m)}</dt><dd>${Number(c.fmt[m]) || 0}</dd></div>`).join('')}</dl><p class="peq">Formato de Assistente Técnico nos editais da SEDUC/AM de 2026. Conhecimentos Específicos tem peso 2. Para passar, faça pelo menos metade dos pontos, sem zerar nenhum bloco.</p></div><div class="lb"><button class="b p" data-a="completa">Começar a prova</button><button class="b t" data-a="ajustes">Ajustar formato</button></div></section>
-<div class="opc"><button data-a="rapido"><h3>Treino rápido</h3><span class="mut">10 questões que você ainda não viu, com comentário na hora.</span></button><button data-a="reais" class="oreal"><h3>${SELO_OF}Só provas reais</h3><span class="mut">Questões da Cesgranrio e da Seduc/AM. ${n1(reais.filter(nova).length, 'nova', 'novas')} para você.</span></button><button data-a="montar"><h3>Montar por matéria</h3><span class="mut">Escolha a matéria, a quantidade e o tempo.</span></button>
+  return `<div class="pg"><div class="topo"><h1>Simulados</h1><span class="mut">${tds.length} questões: ${reais.length} de provas reais e ${tds.length - reais.length} inéditas</span></div><div class="modos"><section class="prova"><div class="sec"><h2>Prova completa</h2><p>${n} questões, 5 alternativas, ${hm(c.tempo)}. O gabarito só aparece depois da entrega.</p><p>${cabem > 0 ? `As questões são sempre novas para você: ainda cabem ${n1(cabem, 'prova', 'provas')} sem repetir.` : 'Você já viu quase todas. A prova traz primeiro as novas que restam e, depois, as que você errou.'}</p><dl>${Object.keys(MAT).map(m => `<div><dt>${NOME(m)}</dt><dd>${Number(c.fmt[m]) || 0}</dd></div>`).join('')}</dl><p class="peq">Formato de ${nomeCargo()} nos editais da SEDUC/AM de 2026. Conhecimentos Específicos tem peso 2. Para passar, faça pelo menos metade dos pontos, sem zerar nenhuma matéria.</p></div><div class="lb"><button class="b p" data-a="completa">Começar a prova</button><button class="b t" data-a="ajustes">Ajustar formato</button></div></section>
+<div class="opc"><button data-a="rapido"><h3>Treino rápido</h3><span class="mut">10 questões que você ainda não viu, com comentário na hora.</span></button><button data-a="reais" class="oreal"><h3>${SELO_OF}Só provas reais</h3><span class="mut">Questões ${CARGO === 'me' ? 'da prova de Merendeiro de 2018' : 'da Cesgranrio e da Seduc/AM'}. ${n1(reais.filter(nova).length, 'nova', 'novas')} para você.</span></button><button data-a="montar"><h3>Montar por matéria</h3><span class="mut">Escolha a matéria, a quantidade e o tempo.</span></button>
 <button data-a="estudados" ${ne ? '' : 'disabled'}><h3>Só o que já estudei</h3><span class="mut">${ne ? `Até 20 questões de ${n1(est.size, "assunto concluído", "assuntos concluídos")}.` : 'Libera quando você concluir um assunto.'}</span></button><button data-a="erros" ${err ? '' : 'disabled'}><h3>Caderno de erros</h3><span class="mut">${err ? n1(err, 'questão para refazer.', 'questões para refazer.') : 'Vazio por enquanto.'}</span></button>
 <button data-a="criar"><h3>Criar questões novas</h3><span class="mut">O Claude escreve questões inéditas sobre o assunto que você escolher.</span></button></div></div>
-<section class="sec"><h2>Cadernos completos da Cesgranrio</h2><p class="mut">Provas e gabaritos oficiais do Concurso Nacional de 2024, para ler inteiros.</p>${estante(codigos(CADERNOS), 'sim')}</section>
+${cadernos() ? `<section class="sec"><h2>Cadernos completos da Cesgranrio</h2><p class="mut">Provas e gabaritos oficiais do Concurso Nacional de 2024, para ler inteiros.</p>${estante(codigos(cadernos()), 'sim')}</section>` : ''}
 <section class="sec"><h2>Provas feitas</h2><div>${ps.slice(0, 30).map(p => { const ok = p.qs.filter(i => p.r[i] === 0).length; return `<div class="linha" style="grid-template-columns:4rem minmax(0,1fr) auto"><strong class="num" style="font-size:1.25rem">${pct(ok, p.qs.length)}%</strong><div>${e(p.tit)}<div class="mut peq">${curta(p.dt)}. ${ok} de ${p.qs.length} certas em ${hm(Math.max(1, p.used / 60))}</div></div><button class="b" data-a="verprova" data-v="${e(p.id)}">Ver correção</button></div>`; }).join('') || '<p class="mut">Comece por um treino rápido para medir seu ponto de partida.</p>'}</div></section></div>`;
 }
 function dMontar() {
@@ -518,7 +524,7 @@ async function criar(tid, n, dif) {
   try {
     const lim = await ias.limits?.().catch(() => null), busca = !!lim?.webSearch && (t.m === 'leg' || t.m === 'geo');
     const ja = todas().filter(q => q.r.includes(tid)).map(q => '- ' + q.q.slice(0, 160)).join('\n');
-    const arr = await ias.json(`Você elabora questões inéditas no estilo da banca CESGRANRIO para nível médio, cargo Assistente Técnico da SEDUC/AM.
+    const arr = await ias.json(`Você elabora questões inéditas no estilo da banca CESGRANRIO para ${CARGO === 'me' ? 'nível fundamental incompleto, com frases curtas e palavras do dia a dia' : 'nível médio'}, cargo ${nomeCargo()} da SEDUC/AM.
 Matéria: ${NOME(t.m)}. Assunto: ${t.a}. Dificuldade: ${dif}. Quantidade: ${n}.
 Regras: enunciado objetivo, muitas vezes com uma situação prática; exatamente 5 alternativas de tamanho parecido, plausíveis e sem repetição; apenas uma correta e indiscutível; nada de "todas as anteriores"; português do Brasil na norma-padrão. Inclua no enunciado qualquer texto necessário. Refaça cada conta e confira cada artigo de lei. Se não tiver certeza de um prazo, número de artigo ou data, não o use: faça outra questão. Se não conhecer bem o texto da norma, devolva menos questões.${busca ? ' Pesquise o texto oficial da norma ou fonte confiável antes de escrever.' : ''}
 O comentário explica por que a correta está certa e o erro das principais, sem citar letras de alternativas.
@@ -590,7 +596,8 @@ async function salasDoZerar() {
 function dZerar() {
   const ts = topicos(), notas = ts.filter(t => (t.nota || '').trim()).length, feitos = ts.filter(t => t.st).length, min = soma(registros(), l => l.min), np = provas().length, ia = Object.keys(S.ia).length, nl = Object.keys(lidos()).length;
   const l = [['Assuntos concluídos', feitos], ['Tempo de estudo', min ? hm(min) : 0], ['Simulados e correções', np], ['Questões no caderno de erros', caderno().length], ['Assuntos com anotações', notas], ['PDFs em leitura', nl], ['Videoaulas começadas', Object.keys(vistas()).length], ['Questões criadas', ia]].filter(x => x[1]);
-  abrir(`<div class="f"><h2 id="dlg-t">Zerar meus estudos?</h2><p><strong>Você vai perder tudo o que estudou até agora</strong>${sessao() ? ', em todos os aparelhos desta conta' : ''}.</p>${l.length ? `<ul class="perde">${l.map(([n, v]) => `<li><span>${n}</span><strong>${v}</strong></li>`).join('')}</ul>` : '<p class="mut">Ainda não há progresso registrado.</p>'}<p class="mut">O cronograma recomeça a partir de hoje, sem nada atrasado. Os assuntos que você criou somem, e a meta, a data da prova, o formato do simulado e a cidade voltam ao padrão. Só continuam a aparência${minhas().length ? ', suas apostilas anexadas' : ''} e as salas criadas por outras pessoas.</p><div id="zsalas" role="status"></div>
+  const dele = k => ['topics', 'exams', 'logs'].some(c => Object.keys(B[c]).some(x => limpo(c, x, k === 'at' ? '' : k + '_') !== null)), outro = Object.keys(PACOTES).filter(k => k !== CARGO && dele(k)).map(k => PACOTES[k].nome || 'Assistente Técnico');
+  abrir(`<div class="f"><h2 id="dlg-t">Zerar meus estudos?</h2><p><strong>Você vai perder tudo o que estudou até agora</strong>${sessao() ? ', em todos os aparelhos desta conta' : ''}.</p>${l.length ? `<ul class="perde">${l.map(([n, v]) => `<li><span>${n}</span><strong>${v}</strong></li>`).join('')}</ul>` : `<p class="mut">Ainda não há progresso registrado${outro.length ? ' neste cargo' : ''}.</p>`}${outro.length ? `<p><strong>O que você estudou para ${outro.join(' e ')} também será apagado.</strong></p>` : ''}<p class="mut">O cronograma recomeça a partir de hoje, sem nada atrasado. Os assuntos que você criou somem, e a meta, a data da prova, o formato do simulado e a cidade voltam ao padrão. Só continuam a aparência${minhas().length ? ', suas apostilas anexadas' : ''} e as salas criadas por outras pessoas.</p><div id="zsalas" role="status"></div>
 <div class="lb"><button class="b p" data-a="fechar">Manter meus estudos</button><button class="b" data-a="exportar">Salvar uma cópia</button><button class="b perigo" data-a="zerarja">Apagar e recomeçar</button></div></div>`);
   zSalas = []; if (sessao()) salasDoZerar();
 }
@@ -598,7 +605,7 @@ function dZerar() {
 function vMais() {
   const it = (a, v, k, cor, t, sub = '', no = '') => `<${a === 'href' ? `a href="#${v}"` : `button data-a="${a}"`} class="item ${no}"><span class="q" style="--q:${cor}">${ic(k)}</span><span>${t}${sub ? `<span class="mut peq" style="display:block">${sub}</span>` : ''}</span></${a === 'href' ? 'a' : 'button'}>`, s = sessao();
   return `<div class="pg"><h1>Mais</h1>${s ? `<div class="cartaom eu" data-marca>${marcaSvg()}<div><strong>${e(s.email)}</strong><span class="mut peq sinc2">${SINC[sinc]}</span></div></div>` : ''}
-${Acesso.admin ? `<div class="cartaom">${it('href', 'admin', 'admin', '#1c1447', 'Administração', 'Contas, conteúdo e registros')}</div>` : ''}<div class="cartaom">${it('href', 'mapa', 'mapa', '#0e7c86', 'Mapa da prova', 'O que fazer agora, do seu jeito')}${it('href', 'videos', 'videos', '#dc2b2b', 'Videoaulas', 'Aulas em vídeo por matéria')}${NUVEM ? it('href', 'forum', 'forum', '#d9591c', 'Fórum', 'Dúvidas sobre as questões') : ''}${NUVEM ? it('href', 'salas', 'salas', '#b81d72', 'Salas de estudo', 'Conversa, materiais e vídeo com amigos') : ''}${it('href', 'foco', 'foco', '#c2410c', 'Foco', 'Cronômetro e tempo estudado')}${it('href', 'chances', 'chances', '#4432d3', 'Chances', 'Sua nota contra o corte')}${it('href', 'desempenho', 'desempenho', '#0f7a4c', 'Desempenho', 'Horas e acertos')}</div>
+${Acesso.admin ? `<div class="cartaom">${it('href', 'admin', 'admin', '#1c1447', 'Administração', 'Contas, conteúdo e registros')}</div>` : ''}<div class="cartaom">${CARGO === 'me' ? it('href', 'pratica', 'pratica', '#dc6a12', 'Prova prática', 'O que a banca avalia e como treinar') : ''}${it('href', 'mapa', 'mapa', '#0e7c86', 'Mapa da prova', 'O que fazer agora, do seu jeito')}${it('href', 'videos', 'videos', '#dc2b2b', 'Videoaulas', 'Aulas em vídeo por matéria')}${NUVEM ? it('href', 'forum', 'forum', '#d9591c', 'Fórum', 'Dúvidas sobre as questões') : ''}${NUVEM ? it('href', 'salas', 'salas', '#b81d72', 'Salas de estudo', 'Conversa, materiais e vídeo com amigos') : ''}${it('href', 'foco', 'foco', '#c2410c', 'Foco', 'Cronômetro e tempo estudado')}${it('href', 'chances', 'chances', '#4432d3', ...(temCorte() ? ['Chances', 'Sua nota contra o corte'] : ['Minha nota', 'O que falta para passar']))}${it('href', 'desempenho', 'desempenho', '#0f7a4c', 'Desempenho', 'Horas e acertos')}</div>
 <div class="cartaom">${NUVEM && concurso() ? it('trocarconc', '', 'trocar', '#0f7a4c', 'Trocar concurso ou cargo', e(concurso().orgao + (cargoAtual() ? ', ' + cargoAtual().n : ''))) : ''}${it('tour', '', 'videos', '#8a2f8f', 'Conhecer a plataforma', `Vídeo de ${TOUR.dur}`)}${it('ajustes', '', 'ajustes', '#52525b', 'Ajustes', 'Prova, metas e cópia de segurança')}${NUVEM ? it('conta', '', 'nuvem', '#1f62c9', 'Conta', 'Sincronizar agora') : ''}</div>
 <div class="cartaom">${s ? it('sair', '', 'sair', '#1c1447', 'Sair') : ''}${it('zerar', '', 'zerar', '#b91d4b', 'Zerar meus estudos', '', 'no')}</div></div>`;
 }
@@ -613,7 +620,7 @@ function dConta(modo = 'entrar', msg = '', email = '') {
 function porta() {
   const el = $('#porta'), [m0, msg, email] = ui.porta, modo = tokenNovaSenha ? 'nova' : m0; if (el.firstChild) return;      // não redesenha enquanto a pessoa digita
   const [t, bt] = MODO[modo], link = (m, r) => `<button type="button" class="b t" data-a="conta" data-v="${m}">${r}</button>`, falta = entre(hoje(), EDITAL.prova); scrollTo(0, 0);
-  el.innerHTML = `<div class="palco">${cacho()}<div class="chamada"><h1>Estude o que cai. Veja sua chance crescer.</h1><p>Para Assistente Técnico da Seduc Amazonas: cronograma dia a dia, ${QUESTOES.length + OFICIAIS.length} questões comentadas, com ${OFICIAIS.length} de provas reais, apostilas e provas no formato do edital.${falta > 0 ? ` ${falta === 1 ? 'Falta 1 dia' : `Faltam ${falta} dias`} para a prova.` : ''}</p>${modo === 'entrar' || modo === 'criar' ? btTour() : ''}</div></div>
+  el.innerHTML = `<div class="palco">${cacho()}<div class="chamada"><h1>Estude o que cai. Veja sua chance crescer.</h1><p>Para ${Object.values(CARGOS['seduc-am']).filter(x => x.pronto).map(x => x.n).join(' e ')} da Seduc Amazonas: cronograma dia a dia, ${Object.keys(UNIAO).length} questões comentadas, com ${Object.values(UNIAO).filter(q => q.of).length} de provas reais, apostilas e provas no formato do edital.${falta > 0 ? ` ${falta === 1 ? 'Falta 1 dia' : `Faltam ${falta} dias`} para a prova.` : ''}</p>${modo === 'entrar' || modo === 'criar' ? btTour() : ''}</div></div>
 <div class="entrada"><div class="cartao"><div class="lgp" data-marca>${marcaSvg()}<b>Meus estudos</b></div><form data-f="conta" data-v="${modo}"><div><h2>${t}</h2><p class="mut">${{ entrar: dono ? 'Sua sessão terminou. Entre de novo para continuar de onde parou.' : 'Entre para abrir seu cronograma, as questões e as apostilas.', criar: 'É grátis, e você já entra direto. Quem administra a plataforma vê seu e-mail, seus acessos e seu desempenho, para dar suporte. Suas anotações não aparecem para ninguém.', esqueci: 'Enviamos um link para você escolher outra senha.', nova: 'Depois é só entrar com ela.' }[modo]}</p></div>
 ${modo === 'nova' ? '' : `<label>E-mail<input type="email" name="email" id="ce" autocomplete="username" value="${e(email)}" required></label>`}
 ${modo === 'esqueci' ? '' : `<label for="cs">Senha</label><div class="senha"><input type="password" name="senha" id="cs" autocomplete="${modo === 'entrar' ? 'current-password' : 'new-password'}" ${modo === 'entrar' ? '' : 'minlength="8" placeholder="Pelo menos 8 caracteres"'} required><button type="button" data-a="versenha" aria-pressed="false">Mostrar</button></div>`}
@@ -634,7 +641,7 @@ async function conta(f, modo, o) {
   finally { bt.disabled = false; }
 }
 async function exportar() {
-  const data = JSON.stringify({ app: 'meus-estudos', v: 1, em: hoje(), dados: S }, null, 1), nome = `meus-estudos-${hoje()}.json`;
+  const data = JSON.stringify({ app: 'meus-estudos', v: 1, em: hoje(), dados: B }, null, 1), nome = `meus-estudos-${hoje()}.json`;
   try {
     if (baixar) await baixar.save({ filename: nome, data });
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
@@ -645,8 +652,8 @@ async function importar(f) {
   try {
     const j = JSON.parse(await f.text()); if (j.app !== 'meus-estudos' || !j.dados) throw 0;
     perguntar('Restaurar esta cópia?', `Os itens da cópia de ${j.em ? longa(j.em) : 'data desconhecida'} substituem os que têm o mesmo registro aqui. O que só existe aqui é mantido.`, 'Restaurar', () => {
-      for (const c of COLS) if (c !== 'run' && c !== 'pdfs') for (const [id, v] of Object.entries(j.dados[c] || {})) if (/^[\w-]+$/.test(id) && v && typeof v === 'object') salvar(c, id, v);
-      fechar(); tema(); desenhar(); aviso('Cópia restaurada.');
+      for (const c of COLS) if (c !== 'run' && c !== 'pdfs') for (const [id, v] of Object.entries(j.dados[c] || {})) if (/^[\w-]+$/.test(id) && v && typeof v === 'object') salvarBruto(c, id, v);
+      aplicarCargo(); fechar(); tema(); desenhar(); aviso('Cópia restaurada.');
     });
   } catch { aviso('Esse arquivo não é uma cópia desta plataforma.'); }
 }
@@ -718,7 +725,7 @@ const A = {
   foraia(id) { salvar('ia', id, { ...S.ia[id], fora: true }); aviso('A questão não aparecerá mais.', () => salvar('ia', id, { ...S.ia[id], fora: false })); }
 };
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b && !b.disabled) { ev.preventDefault(); if (b.dataset.a === 'zoom') { if (L?.dentro) zoom(L, L.z * (b.getAttribute('aria-label') === 'Aumentar' ? 1.25 : .8)); return; } A[b.dataset.a]?.(b.dataset.v); } });
-Object.assign(A, A_GUIA, A_TOUR, A_MINHAS, A_SALAS, A_CHAMADA, A_CONC, A_AGENDA, A_REG, A_ESTUDO, A_MAPA, A_FORUM, A_ADMIN, A_VIDEOS);
+Object.assign(A, A_GUIA, A_TOUR, A_MINHAS, A_SALAS, A_CHAMADA, A_CONC, A_AGENDA, A_REG, A_ESTUDO, A_MAPA, A_FORUM, A_ADMIN, A_VIDEOS, A_CARGO);
 const alvoTempo = v => v.startsWith('m:') ? { tid: '', m: v.slice(2) } : { tid: v, m: topico(v)?.m || 'pt' };
 document.addEventListener('submit', ev => {
   ev.preventDefault(); const f = ev.target, o = Object.fromEntries(new FormData(f)), v = f.dataset.v;
@@ -728,7 +735,7 @@ document.addEventListener('submit', ev => {
     tempo() { const x = alvoTempo(o.tid), min = Number(o.min); if (min > 0) salvar('logs', uid('l'), { dt: o.dt, min, ...x, ts: Date.now() }); if (v === 'fim') { guardarEtapas(); salvar('run', 'timer', null); } fechar(); desenhar(); aviso('Tempo salvo.'); },
     montar() { const l = todas().filter(q => !o.m || q.m === o.m); treinar(o.m ? NOME(o.m) : 'Simulado misto', l, Number(o.n), { pediu: true, treino: !!o.tr, lim: Number(o.min) * 60 }); },
     criar() { criar(o.tid, Number(o.n), o.dif); }, anexar() { anexar(f, v, o); },
-    ...Object.fromEntries(Object.entries({ ...F_SALAS, ...F_CHAMADA, ...F_AGENDA, ...F_REG, ...F_MAPA, ...F_FORUM, ...F_ADMIN, ...F_VIDEOS }).map(([k, fn]) => [k, () => fn(f, o, v)])),
+    ...Object.fromEntries(Object.entries({ ...F_SALAS, ...F_CHAMADA, ...F_AGENDA, ...F_REG, ...F_MAPA, ...F_FORUM, ...F_ADMIN, ...F_VIDEOS, ...F_CARGO }).map(([k, fn]) => [k, () => fn(f, o, v)])),
     conta() { conta(f, v, o); },
     ajustes() { setCfg({ prova: o.prova, meta: Number(o.meta), h: Number(o.h), tempo: Number(o.tempo), fmt: Object.fromEntries(Object.keys(MAT).map(m => [m, Number(o['f_' + m])])) }); fechar(); desenhar(); aviso('Ajustes salvos.'); }
   })[f.dataset.f]?.();
@@ -747,7 +754,7 @@ addEventListener('resize', () => { if (vista === 'hoje') cipo(); if (vista === '
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (sessao() && !Acesso.falta) { presenca(); buscarConteudo(); } pulso(); agendarEnvio(100); } });
 let diaAtual = hoje(); setInterval(() => { if (hoje() !== diaAtual) { diaAtual = hoje(); if (!$('#dlg').open) desenhar(); } }, 30000);
 
-tema(); const ligado = ligarBanco(); ligarRegistro(); rota();
+aplicarCargo(); tema(); const ligado = ligarBanco(); ligarRegistro(); rota();
 {
   let primeira = true; try { primeira = !sessionStorage.getItem('me-abriu'); sessionStorage.setItem('me-abriu', 1); } catch { /* sem armazenamento */ }
   const depois = () => { if (tokenNovaSenha) dConta('nova'); else if (recado) dConta('entrar', recado); else aoEntrar(); };

@@ -16,7 +16,7 @@ document.querySelector('#dlg').addEventListener('close', () => { const d = docum
 const A_TOUR = { tour: () => dTour(), tourconta() { fechar(); A.conta('criar'); $('#ce')?.focus(); } };
 function dDica() {
   abrir(`<div class="f dica1"><div class="ceu" data-marca>${cacho()}</div><h2 id="dlg-t">Que tal uma prova antes de estudar?</h2><p>É só uma dica. Faça o simulado completo do jeito que você está hoje, mesmo sem ter estudado. Errar faz parte: são as respostas que mostram por onde vale mais a pena começar.</p>${tourVisto() ? '' : btTour('fino')}
-<ol><li><span><b>Faça a prova completa.</b> ${soma(Object.values(cfg().fmt), Number)} questões em até ${hm(cfg().tempo)}, e dá para pausar.</span></li><li><span><b>Abra a tela Chances.</b> Ela compara a sua nota com a de quem disputa a vaga.</span></li><li><span><b>Escolha como estudar.</b> Pelo estudo guiado, montado com o seu resultado, ou pelo seu próprio cronograma.</span></li></ol>
+<ol><li><span><b>Faça a prova completa.</b> ${soma(Object.values(cfg().fmt), Number)} questões em até ${hm(cfg().tempo)}, e dá para pausar.</span></li>${temCorte() ? '<li><span><b>Abra a tela Chances.</b> Ela compara a sua nota com a de quem disputa a vaga.</span></li>' : '<li><span><b>Abra a tela Minha nota.</b> Ela mostra quanto falta para passar e o que estudar primeiro.</span></li>'}<li><span><b>Escolha como estudar.</b> Pelo estudo guiado, montado com o seu resultado, ou pelo seu próprio cronograma.</span></li></ol>
 <div class="lb"><button class="b p" data-a="completa">Fazer a prova agora</button><button class="b" data-a="fechar">Agora não</button></div></div>`);
 }
 // Aparece uma vez por conta, para quem ainda não fez nenhuma prova completa.

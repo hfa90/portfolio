@@ -32,7 +32,7 @@ function dVarios() {
 }
 function dOrganizar() {
   const a = plano('livres').length;
-  abrir(`<div class="f"><h2 id="dlg-t">Organizar cronograma</h2><div class="opc"><button data-a="replanejar"><h3>Encaixar os atrasados</h3><span class="mut">${a ? n1(a, 'assunto passou', 'assuntos passaram') + ' da data.' : 'Nada está atrasado.'}</span></button><button data-a="varios"><h3>Criar vários assuntos</h3><span class="mut">Cole uma lista, e as datas são distribuídas.</span></button><button data-a="original"><h3>Voltar ao cronograma original</h3><span class="mut">Traz de volta os ${PLANO.length} assuntos do edital, a partir de hoje. O que você concluiu e anotou continua.</span></button><button data-a="excluirtudo"><h3>Excluir o cronograma inteiro</h3><span class="mut">Para montar o seu do zero. Provas e tempo de estudo continuam.</span></button></div><div><button class="b" data-a="fechar">Voltar</button></div></div>`);
+  abrir(`<div class="f"><h2 id="dlg-t">Organizar cronograma</h2><div class="opc"><button data-a="replanejar"><h3>Encaixar os atrasados</h3><span class="mut">${a ? n1(a, 'assunto passou', 'assuntos passaram') + ' da data.' : 'Nada está atrasado.'}</span></button><button data-a="varios"><h3>Criar vários assuntos</h3><span class="mut">Cole uma lista, e as datas são distribuídas.</span></button><button data-a="original"><h3>Voltar ao cronograma original</h3><span class="mut">Traz de volta os ${pac().plano.length} assuntos do edital, a partir de hoje. O que você concluiu e anotou continua.</span></button><button data-a="excluirtudo"><h3>Excluir o cronograma inteiro</h3><span class="mut">Para montar o seu do zero. Provas e tempo de estudo continuam.</span></button></div><div><button class="b" data-a="fechar">Voltar</button></div></div>`);
 }
 const depoisDe = (msg, volta) => { fechar(); desenhar(); aviso(msg, volta); };
 const A_AGENDA = {
@@ -45,8 +45,8 @@ const A_AGENDA = {
   excluirtudo() { const l = topicos().map(t => t.id); perguntar('Excluir o cronograma inteiro?', `Os ${l.length} assuntos saem do cronograma. Suas provas e seu tempo de estudo continuam. Para trazer de volta depois, use “Voltar ao cronograma original”.`, 'Excluir tudo', () => { sel.clear(); depoisDe('Cronograma vazio. Crie seu primeiro assunto.', emLote(l, () => ({ del: true }))); }); },
   original() {
     const antes = JSON.parse(JSON.stringify(S.topics));
-    for (const p of PLANO) { const t = S.topics[p.id]; if (t) { const { a, m, d, h, del, ...resto } = t; salvar('topics', p.id, Object.keys(resto).length ? resto : null); } }
-    recomeco(hoje(), new Set(PLANO.map(p => p.id))).forEach(([id, d]) => mudarTopico(id, { d }));
+    for (const p of pac().plano) { const t = S.topics[p.id]; if (t) { const { a, m, d, h, del, ...resto } = t; salvar('topics', p.id, Object.keys(resto).length ? resto : null); } }
+    recomeco(hoje(), new Set(pac().plano.map(p => p.id))).forEach(([id, d]) => mudarTopico(id, { d }));
     depoisDe('Cronograma original de volta, a partir de hoje.', () => { for (const id of new Set([...Object.keys(antes), ...Object.keys(S.topics)])) salvar('topics', id, antes[id] || null); });
   },
 };
