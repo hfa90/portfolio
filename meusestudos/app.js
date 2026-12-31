@@ -204,7 +204,7 @@ function desenhar() {
   if (vista === 'mapa') pintarMapa(false);
   if (vista === 'chances') chSaida();
   if (vista === 'salas') pintarSala();
-  pintarRecs(); pulso(); barraCor();
+  pintarRecs(); pintarExpl(); pulso(); barraCor();
 }
 let tSinc;
 function aoSincronizar(mudou) {
@@ -566,6 +566,7 @@ function dAjustes() {
 <div class="lb"><button class="b p">Salvar ajustes</button><button type="button" class="b" data-a="fechar">Voltar</button></div>
 ${NUVEM ? `<h3>Conta</h3><p class="mut peq">${sessao() ? `Você entrou como ${e(sessao().email)}. ${SINC[sinc]}.` : 'Você ainda não entrou.'}</p><div class="lb"><button type="button" class="b" data-a="conta">${sessao() ? 'Ver conta' : 'Entrar ou criar conta'}</button>${sessao() ? '<button type="button" class="b" data-a="sair">Sair</button>' : ''}</div>` : ''}
 <h3>Cópia de segurança</h3><p class="mut peq">${SINC[sinc]}. A cópia guarda cronograma, horas, anotações e simulados.</p><div class="lb"><button type="button" class="b" data-a="exportar">Salvar cópia</button><label class="b" style="display:inline-grid;place-items:center;color:inherit;cursor:pointer">Restaurar cópia<input type="file" id="imp" accept=".json,application/json" style="position:absolute;width:1px;height:1px;min-height:0;opacity:0;padding:0"></label></div>
+<h3>Conhecer a plataforma</h3><p class="mut peq">Um vídeo de ${TOUR.dur} mostra cada tela.</p><div><button type="button" class="b" data-a="tour">Ver o vídeo</button></div>
 <h3>Começar do zero</h3><p class="mut peq">Apaga seu progresso e recomeça o cronograma a partir de hoje.</p><div><button type="button" class="b x" data-a="zerar">Zerar meus estudos</button></div></form>`);
 }
 // Aparência: vale na hora, sem precisar salvar.
@@ -598,7 +599,7 @@ function vMais() {
   const it = (a, v, k, cor, t, sub = '', no = '') => `<${a === 'href' ? `a href="#${v}"` : `button data-a="${a}"`} class="item ${no}"><span class="q" style="--q:${cor}">${ic(k)}</span><span>${t}${sub ? `<span class="mut peq" style="display:block">${sub}</span>` : ''}</span></${a === 'href' ? 'a' : 'button'}>`, s = sessao();
   return `<div class="pg"><h1>Mais</h1>${s ? `<div class="cartaom eu" data-marca>${marcaSvg()}<div><strong>${e(s.email)}</strong><span class="mut peq sinc2">${SINC[sinc]}</span></div></div>` : ''}
 ${Acesso.admin ? `<div class="cartaom">${it('href', 'admin', 'admin', '#1c1447', 'Administração', 'Contas, conteúdo e registros')}</div>` : ''}<div class="cartaom">${it('href', 'mapa', 'mapa', '#0e7c86', 'Mapa da prova', 'O que fazer agora, do seu jeito')}${it('href', 'videos', 'videos', '#dc2b2b', 'Videoaulas', 'Aulas em vídeo por matéria')}${NUVEM ? it('href', 'forum', 'forum', '#d9591c', 'Fórum', 'Dúvidas sobre as questões') : ''}${NUVEM ? it('href', 'salas', 'salas', '#b81d72', 'Salas de estudo', 'Conversa, materiais e vídeo com amigos') : ''}${it('href', 'foco', 'foco', '#c2410c', 'Foco', 'Cronômetro e tempo estudado')}${it('href', 'chances', 'chances', '#4432d3', 'Chances', 'Sua nota contra o corte')}${it('href', 'desempenho', 'desempenho', '#0f7a4c', 'Desempenho', 'Horas e acertos')}</div>
-<div class="cartaom">${NUVEM && concurso() ? it('trocarconc', '', 'trocar', '#0f7a4c', 'Trocar concurso ou cargo', e(concurso().orgao + (cargoAtual() ? ', ' + cargoAtual().n : ''))) : ''}${it('ajustes', '', 'ajustes', '#52525b', 'Ajustes', 'Prova, metas e cópia de segurança')}${NUVEM ? it('conta', '', 'nuvem', '#1f62c9', 'Conta', 'Sincronizar agora') : ''}</div>
+<div class="cartaom">${NUVEM && concurso() ? it('trocarconc', '', 'trocar', '#0f7a4c', 'Trocar concurso ou cargo', e(concurso().orgao + (cargoAtual() ? ', ' + cargoAtual().n : ''))) : ''}${it('tour', '', 'videos', '#8a2f8f', 'Conhecer a plataforma', `Vídeo de ${TOUR.dur}`)}${it('ajustes', '', 'ajustes', '#52525b', 'Ajustes', 'Prova, metas e cópia de segurança')}${NUVEM ? it('conta', '', 'nuvem', '#1f62c9', 'Conta', 'Sincronizar agora') : ''}</div>
 <div class="cartaom">${s ? it('sair', '', 'sair', '#1c1447', 'Sair') : ''}${it('zerar', '', 'zerar', '#b91d4b', 'Zerar meus estudos', '', 'no')}</div></div>`;
 }
 // ───────── Conta ─────────
@@ -612,7 +613,7 @@ function dConta(modo = 'entrar', msg = '', email = '') {
 function porta() {
   const el = $('#porta'), [m0, msg, email] = ui.porta, modo = tokenNovaSenha ? 'nova' : m0; if (el.firstChild) return;      // não redesenha enquanto a pessoa digita
   const [t, bt] = MODO[modo], link = (m, r) => `<button type="button" class="b t" data-a="conta" data-v="${m}">${r}</button>`, falta = entre(hoje(), EDITAL.prova); scrollTo(0, 0);
-  el.innerHTML = `<div class="palco">${cacho()}<div class="chamada"><h1>Estude o que cai. Veja sua chance crescer.</h1><p>Para Assistente Técnico da Seduc Amazonas: cronograma dia a dia, ${QUESTOES.length + OFICIAIS.length} questões comentadas, com ${OFICIAIS.length} de provas reais, apostilas e provas no formato do edital.${falta > 0 ? ` ${falta === 1 ? 'Falta 1 dia' : `Faltam ${falta} dias`} para a prova.` : ''}</p></div></div>
+  el.innerHTML = `<div class="palco">${cacho()}<div class="chamada"><h1>Estude o que cai. Veja sua chance crescer.</h1><p>Para Assistente Técnico da Seduc Amazonas: cronograma dia a dia, ${QUESTOES.length + OFICIAIS.length} questões comentadas, com ${OFICIAIS.length} de provas reais, apostilas e provas no formato do edital.${falta > 0 ? ` ${falta === 1 ? 'Falta 1 dia' : `Faltam ${falta} dias`} para a prova.` : ''}</p>${modo === 'entrar' || modo === 'criar' ? btTour() : ''}</div></div>
 <div class="entrada"><div class="cartao"><div class="lgp" data-marca>${marcaSvg()}<b>Meus estudos</b></div><form data-f="conta" data-v="${modo}"><div><h2>${t}</h2><p class="mut">${{ entrar: dono ? 'Sua sessão terminou. Entre de novo para continuar de onde parou.' : 'Entre para abrir seu cronograma, as questões e as apostilas.', criar: 'É grátis, e você já entra direto. Quem administra a plataforma vê seu e-mail, seus acessos e seu desempenho, para dar suporte. Suas anotações não aparecem para ninguém.', esqueci: 'Enviamos um link para você escolher outra senha.', nova: 'Depois é só entrar com ela.' }[modo]}</p></div>
 ${modo === 'nova' ? '' : `<label>E-mail<input type="email" name="email" id="ce" autocomplete="username" value="${e(email)}" required></label>`}
 ${modo === 'esqueci' ? '' : `<label for="cs">Senha</label><div class="senha"><input type="password" name="senha" id="cs" autocomplete="${modo === 'entrar' ? 'current-password' : 'new-password'}" ${modo === 'entrar' ? '' : 'minlength="8" placeholder="Pelo menos 8 caracteres"'} required><button type="button" data-a="versenha" aria-pressed="false">Mostrar</button></div>`}
@@ -717,7 +718,7 @@ const A = {
   foraia(id) { salvar('ia', id, { ...S.ia[id], fora: true }); aviso('A questão não aparecerá mais.', () => salvar('ia', id, { ...S.ia[id], fora: false })); }
 };
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b && !b.disabled) { ev.preventDefault(); if (b.dataset.a === 'zoom') { if (L?.dentro) zoom(L, L.z * (b.getAttribute('aria-label') === 'Aumentar' ? 1.25 : .8)); return; } A[b.dataset.a]?.(b.dataset.v); } });
-Object.assign(A, A_GUIA, A_MINHAS, A_SALAS, A_CHAMADA, A_CONC, A_AGENDA, A_REG, A_ESTUDO, A_MAPA, A_FORUM, A_ADMIN, A_VIDEOS);
+Object.assign(A, A_GUIA, A_TOUR, A_MINHAS, A_SALAS, A_CHAMADA, A_CONC, A_AGENDA, A_REG, A_ESTUDO, A_MAPA, A_FORUM, A_ADMIN, A_VIDEOS);
 const alvoTempo = v => v.startsWith('m:') ? { tid: '', m: v.slice(2) } : { tid: v, m: topico(v)?.m || 'pt' };
 document.addEventListener('submit', ev => {
   ev.preventDefault(); const f = ev.target, o = Object.fromEntries(new FormData(f)), v = f.dataset.v;

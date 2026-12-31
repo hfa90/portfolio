@@ -1,8 +1,21 @@
 // Dica de entrada e estudo guiado: um plano para o dia, feito com as provas, o tempo e as revisões da pessoa. O cronograma não muda, e quem escolhe o modo é ela.
 const guiado = () => cfg().modo === 'guia';
 const semProva = () => !provas().some(p => p.edital);
+// Vídeo de apresentação. O YouTube só é chamado depois do toque em tocar.
+const TOUR = { y: 'rIsyat3640M', t: 'Conheça o Meus estudos', dur: '4 minutos' };
+const tourVisto = () => { try { return !!localStorage.getItem('me-tour'); } catch { return false; } };
+const btTour = (cls = '') => `<button type="button" class="tour ${cls}" data-a="tour"><span class="tcapa"><img src="tour.webp" alt="" width="960" height="540"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z"/></svg></i></span><span class="ttx"><b>${cls ? 'Primeira vez aqui?' : 'Veja como funciona'}</b><span>${cls ? `Conheça cada tela em ${TOUR.dur}` : `O guaraná mostra cada tela em ${TOUR.dur}`}</span></span></button>`;
+function dTour() {
+  try { localStorage.setItem('me-tour', '1'); } catch {}
+  const fora = trancado(), q = new URLSearchParams({ autoplay: 1, rel: 0, playsinline: 1, hl: 'pt-BR', cc_lang_pref: 'pt' });
+  abrir(`<div class="f dtour"><h2 id="dlg-t">${TOUR.t}</h2><div class="tv"><iframe src="${YT}/embed/${TOUR.y}?${q}" title="${TOUR.t}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+<div class="lb">${fora ? '<button class="b p" data-a="tourconta">Criar conta grátis</button>' : semProva() && temConteudo() && !escolhendo() ? '<button class="b p" data-a="completa">Fazer a primeira prova</button>' : ''}<button class="b" data-a="fechar">Fechar</button><a class="b t" href="https://www.youtube.com/watch?v=${TOUR.y}" target="_blank" rel="noopener noreferrer">Abrir no YouTube</a></div></div>`);
+}
+// Ao fechar, o vídeo sai da página e o som para.
+document.querySelector('#dlg').addEventListener('close', () => { const d = document.querySelector('#dlg'); if (!d.open && d.querySelector('.dtour')) d.innerHTML = ''; });
+const A_TOUR = { tour: () => dTour(), tourconta() { fechar(); A.conta('criar'); $('#ce')?.focus(); } };
 function dDica() {
-  abrir(`<div class="f dica1"><div class="ceu" data-marca>${cacho()}</div><h2 id="dlg-t">Que tal uma prova antes de estudar?</h2><p>É só uma dica. Faça o simulado completo do jeito que você está hoje, mesmo sem ter estudado. Errar faz parte: são as respostas que mostram por onde vale mais a pena começar.</p>
+  abrir(`<div class="f dica1"><div class="ceu" data-marca>${cacho()}</div><h2 id="dlg-t">Que tal uma prova antes de estudar?</h2><p>É só uma dica. Faça o simulado completo do jeito que você está hoje, mesmo sem ter estudado. Errar faz parte: são as respostas que mostram por onde vale mais a pena começar.</p>${tourVisto() ? '' : btTour('fino')}
 <ol><li><span><b>Faça a prova completa.</b> ${soma(Object.values(cfg().fmt), Number)} questões em até ${hm(cfg().tempo)}, e dá para pausar.</span></li><li><span><b>Abra a tela Chances.</b> Ela compara a sua nota com a de quem disputa a vaga.</span></li><li><span><b>Escolha como estudar.</b> Pelo estudo guiado, montado com o seu resultado, ou pelo seu próprio cronograma.</span></li></ol>
 <div class="lb"><button class="b p" data-a="completa">Fazer a prova agora</button><button class="b" data-a="fechar">Agora não</button></div></div>`);
 }

@@ -30,10 +30,18 @@ const linkObra = ([t, k]) => {
   const x = k && MATERIAIS[k], s = seloEdital(); if (!x) return `<li><span>${e(t)}</span>${s}</li>`;
   return `<li>${abreAqui(k) ? `<button type="button" class="obra" data-a="ler" data-v="${k}">${e(t)}</button>` : `<a class="obra" href="${e(x[3])}" target="_blank" rel="noopener noreferrer">${e(t)}<span class="so"> (abre em outra aba)</span></a>`}${s}</li>`;
 };
+// Motivo de cada alternativa errada, escrito uma vez pelo Claude (ferramentas/explicacoes.mjs) e igual para todos. Só é baixado quando alguém erra.
+let motivos = null, buscaMot = null;
+const motivoDe = (id, r) => motivos?.[id]?.[r - 1] || '';
+function pintarExpl() {
+  const l = [...document.querySelectorAll('.pqnao')]; if (!l.length) return;
+  if (!motivos) { buscaMot ||= fetch('explica.json?v=' + EXPLICA_V).then(x => x.ok ? x.json() : Promise.reject()).then(j => { motivos = j; pintarExpl(); }).catch(() => { buscaMot = null; }); return; }
+  for (const n of l) { const t = motivoDe(n.dataset.xq, Number(n.dataset.xr)); n.hidden = !t; n.querySelector('.ler').textContent = t; }
+}
 // Comentário da questão corrigida: o que marcou, a certa, o motivo, a origem e onde conferir.
 function coment(q, noForum, r) {
   const o = ordem(q), L = k => 'ABCDE'[o.indexOf(k)], tx = k => q.rec ? '' : `: ${e(q.a[k])}`, p = PROVAS_OF[q.of], refs = refsDe(q.r, q.m), errou = r !== undefined && r !== 0, as = q.r.map(topico).find(Boolean);
-  return `<div class="coment ${errou ? 'errou' : r === 0 ? 'acertou' : ''}">${errou ? `<div class="porque"><p class="sua"><b>Você marcou ${L(r)}</b>${tx(r)}</p><p class="cer"><b>A certa é ${L(0)}</b>${tx(0)}</p></div>` : r === 0 ? '<strong>Você acertou</strong>' : `<div class="porque"><p class="cer"><b>A certa é ${L(0)}</b>${tx(0)}</p></div>`}
+  return `<div class="coment ${errou ? 'errou' : r === 0 ? 'acertou' : ''}">${errou ? `<div class="porque"><p class="sua"><b>Você marcou ${L(r)}</b>${tx(r)}</p><p class="cer"><b>A certa é ${L(0)}</b>${tx(0)}</p></div>${EXPLICA_V && !q.ia ? `<section class="pqnao" data-xq="${e(q.id)}" data-xr="${r}" ${motivoDe(q.id, r) ? '' : 'hidden'}><h4>Por que a sua opção não serve</h4><p class="ler">${e(motivoDe(q.id, r))}</p><p class="mut peq">Explicação escrita pelo Claude. O gabarito não muda.</p></section>` : ''}` : r === 0 ? '<strong>Você acertou</strong>' : `<div class="porque"><p class="cer"><b>A certa é ${L(0)}</b>${tx(0)}</p></div>`}
 <section><h4>Por que esta é a resposta</h4><p class="ler">${e(q.x)}</p>${q.ia ? '<p class="mut peq">Questão criada pelo Claude. Confira na lei ou na apostila antes de decorar.</p>' : ''}</section>
 <section><h4>De onde veio a pergunta</h4><p>${p ? `${SELO_OF.replace('<svg', '<svg class="mini"')}Prova real: ${e(origem(q))}. O gabarito é o final, ${p.pdf ? 'publicado pela banca' : 'impresso no próprio caderno'}.` : q.ia ? 'Escrita pelo Claude a seu pedido.' : `Escrita para esta plataforma, no estilo da Cesgranrio${as ? `, sobre um assunto do edital: ${e(as.a)}` : ''}. Não saiu de outra prova.`}</p>${p ? `<div class="lb">${p.pdf ? `<button type="button" class="b" data-a="ler" data-v="${p.pdf}">Ver o caderno da prova</button><button type="button" class="b" data-a="ler" data-v="${p.gab}">Ver o gabarito oficial</button>` : `<a class="b" href="${p.site}" target="_blank" rel="noopener noreferrer">Ver as provas de 2018<span class="so"> (abre em outra aba)</span></a>`}</div>` : ''}</section>
 ${refs.length ? `<section><h4>Onde estudar a resposta</h4><ul class="obras">${refs.map(linkObra).join('')}</ul></section>` : ''}

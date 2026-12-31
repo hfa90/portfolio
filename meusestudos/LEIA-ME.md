@@ -12,6 +12,9 @@ Plataforma de estudos para o concurso SEDUC/AM, Assistente Técnico. Sem instala
 - `questoes.js`, `questoes2.js`: banco com 804 questões inéditas, suficiente para 20 provas completas sem repetir. A primeira alternativa é a correta; o app embaralha. Questão nova entra no fim, com id novo.
 - `oficiais.js`: 91 questões de provas reais, com o gabarito final. As do Concurso Nacional de 2024 (Cesgranrio) aparecem recortadas do caderno oficial em PDF, na hora, sem alteração; as da Seduc/AM de 2018 estão escritas. Anuladas e de gabarito discutível ficaram de fora.
 - `fontes.js`: bibliografia do Edital 01/2026, selo "Oficial do edital", de onde veio cada questão, comentário da correção e o recorte das provas.
+- `tour.webp` e `TOUR`, em `guia.js`: vídeo de apresentação, na entrada, na dica do primeiro acesso, em Mais e em Ajustes. O YouTube só é chamado depois do toque.
+- `explica.js`, `explica.json`: por que cada alternativa errada está errada. São gerados uma única vez por `ferramentas/explicacoes.mjs`, com a API do Claude; o site só lê o arquivo pronto. A chave nunca vai para o site.
+- Não publicar: `ferramentas/`, `divulgacao/` e `.claude/`.
 - Sorteio: treinos, simulado do assunto e prova completa usam só questões que a pessoa ainda não viu. O que apareceu sem resposta fica em `cfg/vistasq`. Quando as novas acabam, o app avisa e pergunta. Zerar os estudos também zera isso.
 - `testes/banco.mjs`: `node testes/banco.mjs` confere o formato do banco e simula 20 provas
 - `testes/fluxo.js`: teste dos fluxos principais, para rodar no console com a página aberta localmente
