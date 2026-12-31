@@ -77,7 +77,7 @@ const cachoFesta = () => `<svg viewBox="0 0 300 120"><path d="M-10 26C60-6 110 5
 const minRes = id => Math.max(1, Math.round((RESUMOS[id] || '').split(/\s+/).length / 130));
 const capaResumo = t => RESUMOS[t.id] ? `<button class="cp m-${t.m}" data-a="ler" data-v="res:${t.id}"><span class="ca"><span class="arte rsm"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.apostila}</svg><b>Resumo para a prova</b></span></span><span class="tt">${e(t.a)}</span><span class="mut">${resLidos()[t.id] ? 'Lido em ' + curta(resLidos()[t.id]) : minRes(t.id) + ' min de leitura'}</span></button>` : '';
 function resumoHtml(id) {
-  let h = '', ul = false; const f = () => { if (ul) { h += '</ul>'; ul = false; } }, b = s => e(s).replace(/^([^:]{2,60}):/, '<b>$1:</b>');
+  let h = '', ul = false; const f = () => { if (ul) { h += '</ul>'; ul = false; } }, b = s => { const x = /^(.{2,60}?):(?= |$)/.exec(s); return x ? `<b>${e(x[0])}</b>${e(s.slice(x[0].length))}` : e(s); };
   for (const l of (RESUMOS[id] || '').split('\n')) { if (l.startsWith('- ')) { if (!ul) { h += '<ul>'; ul = true; } h += `<li>${b(l.slice(2))}</li>`; } else { f(); h += l.startsWith('# ') ? `<h3>${e(l.slice(2))}</h3>` : l.startsWith('> ') ? `<p class="macete">${e(l.slice(2))}</p>` : `<p>${e(l)}</p>`; } } f(); return h;
 }
 // Material do assunto: resumo, o que a pessoa anexou, o que a administração publicou, os livros daqui e os links.

@@ -30,7 +30,7 @@ A tela de entrada organiza o acesso e protege os dados de cada conta no Supabase
 - `apostilas/pdf/`: cópias só de obras com licença aberta, reprodução permitida ou textos de lei; a licença de cada uma está em `PDFS`, no fim de `apostilas.js`. `apostilas/capas/`: miniaturas.
 - `concursos.js`, `mapabr.js`, `editais/`: tela de escolha do concurso, com dados conferidos nos editais em 30/12/2026, contorno dos estados (IBGE) e os PDFs. Só o concurso com `conteudo: true` abre cronograma, questões e simulados; os outros têm uma tela própria com edital, datas e inscrição. Depois do concurso vem o cargo (`CARGOS`); só o que tem `pronto: true` pode ser escolhido. Concurso sem `conteudo: true` e cargo sem `pronto: true` aparecem apagados, como “Em breve”.
 - `agenda.js`: criar, editar, mover e excluir assuntos, pela lista ou pelo dia no calendário.
-- `estudo.js`, `resumos.js`: estudo em etapas na tela Foco (leitura, simulado do assunto e conclusão) e resumos próprios. O assunto só conclui com leitura e simulado feitos; os limites (5 minutos de leitura, 15 segundos por questão, 70% de acerto) ficam no alto de `estudo.js`.
+- `estudo.js`, `resumos.js`, `resumos2.js`, `resumos3.js`: estudo em etapas na tela Foco (leitura, simulado do assunto e conclusão) e resumos próprios, um para cada assunto dos dois cargos. O assunto só conclui com leitura e simulado feitos; os limites (5 minutos de leitura, 15 segundos por questão, 70% de acerto) ficam no alto de `estudo.js`.
 - `mapa.js`: mapa mental da prova, em mapa, trilha ou lista, conforme a preferência e o fôlego do dia.
 - `forum.js`: fórum de questões comentadas.
 - `registro.js`: presença, registros de uso e erros, e o conteúdo publicado pela administração. Anotações nunca são enviadas nos registros.
@@ -46,4 +46,4 @@ Limites: PDF de até 50 MB, 200 MB por conta, 20 pessoas por sala. O plano gratu
 
 - `videos.js`: tela Videoaulas e a aba Vídeos do painel. A administração cola o link do YouTube, escolhe matéria e módulo e organiza a ordem; só o código do vídeo é guardado. O vídeo toca dentro da página pelo player incorporado do YouTube, com os controles da plataforma embaixo dele, e a posição fica na conta. Vídeo cujo dono bloqueou a incorporação não toca aqui. No iPhone aparecem os controles do YouTube, porque só eles abrem a tela cheia.
 - Aparência: a padrão é Papel. A escolha fica na conta e também no aparelho (`me-tema`), para a página já abrir com ela.
-- Leis dos resumos conferidas nos textos do Planalto e da Imprensa Oficial do Amazonas em 30/12/2026.
+- Leis dos resumos conferidas nos textos do Planalto e da Imprensa Oficial do Amazonas em 30/12/2026. Lei nº 1.762/1986 e Constituição do Amazonas relidas em 31/12/2026 para os resumos novos.

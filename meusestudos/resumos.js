@@ -1,4 +1,4 @@
-// Resumos próprios, para ler dentro da plataforma, dos assuntos cujo material fica em outros sites. "# " título, "- " item, "> " dica para a prova.
+// Resumos próprios, para ler dentro da plataforma. Todo assunto dos dois cargos tem um (continua em resumos2.js, resumos3.js e nos arquivos de Merendeiro). "# " título, "- " item, "> " dica para a prova.
 const RESUMOS = {
 r8: `# O que a prova pede
 Compreender é achar o que está escrito. Interpretar é concluir algo que o texto permite, mesmo sem dizer com todas as letras. Nos dois casos, a resposta precisa de apoio no texto, e não na sua opinião.
