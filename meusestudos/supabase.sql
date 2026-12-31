@@ -544,6 +544,48 @@ begin
   perform public.estudos_anota(null, 'adm_excluiu_conta', jsonb_build_object('email', m));
 end $$;
 
+-- ───────── Arquivos de uma conta que vai ser excluída ─────────
+-- Apagar a conta não apaga os PDFs e áudios. Antes, o painel pede a lista aqui e apaga pelo Storage. A permissão vale 15 minutos,
+-- só para quem pediu e só para os arquivos dessa conta e das salas criadas por ela. Fora disso, a administração não alcança arquivos de ninguém.
+create table if not exists public.estudos_exclusoes (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  autor uuid not null references auth.users (id) on delete cascade,
+  quando timestamptz not null default now()
+);
+alter table public.estudos_exclusoes enable row level security;
+revoke all on public.estudos_exclusoes from anon, authenticated;
+create or replace function public.estudos_arq_da_conta(p_nome text, p_dono text, p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(p_dono = p_user::text, false) or p_nome like 'u/' || p_user || '/%'
+    or exists (select 1 from public.estudos_salas s where s.dono = p_user and p_nome like 's/' || s.id || '/%')
+$$;
+create or replace function public.estudos_arq_excluindo(p_nome text, p_dono text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.estudos_admin() and exists (select 1 from public.estudos_exclusoes x
+    where x.autor = (select auth.uid()) and x.quando > now() - interval '15 minutes' and public.estudos_arq_da_conta(p_nome, p_dono, x.user_id))
+$$;
+revoke execute on function public.estudos_arq_da_conta(text, text, uuid), public.estudos_arq_excluindo(text, text) from public, anon, authenticated;
+grant execute on function public.estudos_arq_excluindo(text, text) to authenticated;
+drop policy if exists estudos_arq_adm_ler on storage.objects;
+drop policy if exists estudos_arq_adm_apagar on storage.objects;
+create policy estudos_arq_adm_ler on storage.objects for select to authenticated using (bucket_id = 'estudos' and public.estudos_arq_excluindo(name, owner_id));
+create policy estudos_arq_adm_apagar on storage.objects for delete to authenticated using (bucket_id = 'estudos' and public.estudos_arq_excluindo(name, owner_id));
+create or replace function public.estudos_adm_arquivos(p_user uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.estudos_so_admin();
+  if p_user = auth.uid() then raise exception 'voce_mesmo'; end if;
+  if not exists (select 1 from auth.users where id = p_user) then raise exception 'nao_achei'; end if;
+  if not exists (select 1 from public.estudos_exclusoes where user_id = p_user and autor = auth.uid() and quando > now() - interval '15 minutes') then
+    perform public.estudos_anota(p_user, 'adm_abriu_exclusao', '{}');
+  end if;
+  insert into public.estudos_exclusoes (user_id, autor) values (p_user, auth.uid()) on conflict (user_id) do update set autor = excluded.autor, quando = now();
+  return coalesce((select jsonb_agg(o.name) from (select name from storage.objects
+    where bucket_id = 'estudos' and public.estudos_arq_da_conta(name, owner_id, p_user) order by name limit 100) o), '[]');
+end $$;
+revoke execute on function public.estudos_adm_arquivos(uuid) from public, anon;
+grant execute on function public.estudos_adm_arquivos(uuid) to authenticated;
+
 -- ───────── Fórum ─────────
 create or replace function public.estudos_forum_escrever(p_pai uuid, p_q text, p_tid text, p_m text, p_titulo text, p_texto text, p_nome text) returns uuid
 language plpgsql security definer set search_path = '' as $$
