@@ -25,6 +25,7 @@ window.testarCargo = async () => {
     if (x) { salvar('run', 'exam', { ...x, r: Object.fromEntries(x.qs.map((q, i) => [q, i % 4 ? 0 : 1])) }); const ps = x.qs; salvar('run', 'exam', null); salvar('exams', 'p1', { ts: Date.now(), dt: hoje(), tit: 'Prova completa', qs: ps, r: Object.fromEntries(ps.map((q, i) => [q, i % 4 ? 0 : 1])), used: 6000, lim: 12600, edital: true }); } }
   ui.res = 'p1'; ir('simulados'); ui.res = 'p1'; desenhar(); ok('resultado sem comparação com corte', tx('#main').length > 300 && !proibido.test(tx('#main'))); ui.res = null;
   ir('chances'); ok('minha nota de 60', /de 60 pontos/.test(tx('.notame')) && tx('.notame').includes('Mínimo: 30') && !tx('#main').includes('%.'));
+  ok('explica por que não há Chances', tx('.rec').includes('Cadê a tela Chances?') && tx('.rec').includes('Merendeiro') && !!$('.rec .olho'));
   // ── provas seguidas quase não repetem ──
   { const vistos = new Set(); let rep = 0; for (let i = 0; i < 5; i++) { A.completa(); if ($('#dlg').open) ($('#dlg [data-a=sim]') || $('#dlg .b.p'))?.click(); const q = S.run.exam?.qs || []; for (const k of q) vistos.has(k) ? rep++ : vistos.add(k); if (q.length) { S.exams['z' + i] = { ts: Date.now() + i, dt: hoje(), tit: 'Prova completa', qs: q, r: Object.fromEntries(q.map(k => [k, 0])), used: 1, lim: 0, edital: true }; salvar('run', 'exam', null); } } ok('cinco provas, questões repetidas: ' + rep, vistos.size > 150); for (let i = 0; i < 5; i++) delete S.exams['z' + i]; }
   // ── estudo de um assunto ──
@@ -35,7 +36,7 @@ window.testarCargo = async () => {
   { const f = $('form.aval'); f.querySelectorAll('input').forEach(i => { i.checked = true; }); f.requestSubmit(); ok('treino perfeito dá 100', tx('#dlg h2') === '100 de 100 pontos'); fechar(); $('form.aval').requestSubmit(); ok('treino vazio dá 0', tx('#dlg h2') === '0 de 100 pontos' && tx('#dlg').includes('não passaria')); fechar(); ok('treinos ficam na lista', S.cfg.pratica.t.length === 2); A.prtempo(); await w(30); ok('relógio de 30 minutos', /^(30:00|29:59)$/.test(tx('#relp'))); A.prtempo(); }
   setCfg({ h: 2, meta: 7 });
   // ── volta: nada se perde nem se mistura ──
-  cargo('at'); ok('Assistente Técnico intacto', Object.keys(S.topics).join() === 'r8' && Object.keys(S.exams).join() === 'e1' && cfg().h === 3 && cfg().fmt.pt === 8 && cfg().letra === 'n' && MAT.rl.startsWith('Racioc') && todas().length === 895 && !S.cfg.pratica);
+  cargo('at'); ok('Assistente Técnico intacto', Object.keys(S.topics).join() === 'r8' && Object.keys(S.exams).join() === 'e1' && cfg().h === 3 && cfg().fmt.pt === 8 && cfg().letra === 'n' && MAT.rl.startsWith('Racioc') && todas().length === 895 && !S.cfg.pratica); ir('chances'); ok('Chances continua no Assistente', !$('.rec') && tx('#main h1') === 'Minhas chances');
   ok('prova prática some do menu e do endereço', !$('#itens .n-pratica') && (ir('pratica'), vista === 'hoje'));
   cargo('me'); ok('Merendeiro intacto', Object.keys(S.topics).join() === 'mce9' && Object.keys(S.exams).join() === 'p1' && cfg().h === 2 && cfg().meta === 7 && S.cfg.pratica.t.length === 2);
   ok('nomes guardados não se misturam', Object.keys(B.topics).sort().join() === 'me_mce9,r8' && [...COLS].every(c => Object.keys(B[c]).every(k => /^[\w-]{1,64}$/.test(k))));

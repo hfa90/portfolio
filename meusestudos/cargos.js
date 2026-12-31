@@ -38,6 +38,13 @@ function pausarTudo() {
 const deCargo = x => (x.dados.cargo || 'at') === CARGO;         // conteúdo da administração: cada item vale para um cargo
 const quantasQ = k => Object.keys(PACOTES[k]?.fixas || {}).length;
 
+// O guaraná explica, como quem cozinha, por que este cargo não tem a tela Chances.
+const cozinheiro = () => `<svg class="coz" viewBox="0 0 200 190" aria-hidden="true" data-marca>${fruta(100, 84, 1.75)}<g fill="#fff" stroke="#1c1447" stroke-width="4" stroke-linejoin="round"><path d="M68 46C44 42 46 12 70 16 76-2 124-2 130 16 154 12 156 42 132 46L130 60C112 54 88 54 70 60Z"/></g><g class="vapor" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M34 98C26 88 42 80 34 68"/><path d="M166 98C158 88 174 80 166 68"/></g><rect x="6" y="126" width="188" height="13" rx="6.5" fill="#1c1447"/><path fill="#1c1447" d="M34 118H166V164A22 22 0 0 1 144 186H56A22 22 0 0 1 34 164Z"/><rect x="26" y="108" width="148" height="15" rx="7.5" fill="#ffc63a"/></svg>`;
+const semChances = () => `<section class="rec"><div class="rect"><h2>Cadê a tela Chances?</h2><p>Em outro cargo, ela calcula a chance de ficar com a vaga. Aqui, o guaraná foi preparar essa receita e viu que faltam ingredientes.</p></div>${cozinheiro()}
+<div class="ing"><h3>Já está na panela</h3><ul class="tem"><li>As suas respostas</li><li>As regras do edital</li></ul></div>
+<div class="ing"><h3>Falta no armário</h3><ul class="falta"><li>As notas de quem já fez a prova de ${e(nomeCargo())}</li><li>Como os outros candidatos vão na prova prática</li></ul></div>
+<p class="recf"><b>Sem isso, a porcentagem seria inventada.</b> Você merece um número de verdade, então mostramos o que dá para saber: a sua nota e o quanto falta para passar. Se conseguirmos as notas que faltam, a tela Chances entra aqui.</p></section>`;
+
 // ───────── Minha nota: a tela Chances dos cargos sem notas antigas para comparar ─────────
 function vNota() {
   const ps = completas(), tem = provas().length, dom = domTudo(), pts = Math.round(esperado(dom)), ult = ps[0], ne = ult && notaEdital(ult), tot = soma(Object.keys(MAT), somaPeso);
@@ -47,10 +54,11 @@ function vNota() {
 <div class="regua" role="img" aria-label="${tem ? `Nota estimada: ${pts} de ${tot}. ` : ''}Mínimo para passar: 30"><i style="width:${tem ? pts / tot * 100 : 0}%"></i><s><b>Mínimo: 30</b></s></div>
 <p>${!tem ? 'Faça a prova completa. Ela mostra o que você já sabe e por onde começar.' : pts >= 36 ? 'Você está acima do mínimo. Continue, porque só os mais bem colocados fazem a prova prática.' : pts >= 30 ? 'Você está bem perto do mínimo. Mais algumas questões certas dão segurança.' : `Faltam cerca de ${n1(30 - pts, 'ponto', 'pontos')} para o mínimo. Dá para chegar lá.`}</p>
 <div class="lb"><button class="b p" data-a="completa">${ps.length ? 'Fazer outra prova completa' : 'Fazer a prova completa'}</button></div></section>
+${semChances()}
 <section class="sec"><h2>O que é preciso para passar</h2><ul class="regras"><li><b>Fazer 30 pontos ou mais</b><span>É metade dos 60 pontos da prova.</span></li><li><b>Não zerar nenhuma matéria</b><span>${ne ? (ne.zerou.length ? `Na última prova, você zerou ${ne.zerou.join(' e ')}.` : 'Na última prova, você acertou em todas.') : 'Quem erra tudo em uma matéria está fora, mesmo com nota boa.'}</span></li><li><b>Ficar entre os mais bem colocados</b><span>São chamados para a prova prática até 5 candidatos por vaga.</span></li><li><b>Ir bem na cozinha</b><span>A prova prática também elimina quem faz menos de 50 pontos em 100. <a href="#pratica">Ver a prova prática</a></span></li></ul></section>
 <div class="gd largo"><section class="sec"><h2>Onde você ganha mais pontos</h2>${ms.map(x => `<div class="med m-${x.m}"><div><strong>${NOME(x.m)}</strong><span class="num">${tem ? (x.ganho >= .5 ? `+${n1(Math.round(x.ganho), 'ponto', 'pontos')}` : 'Muito bem') : `vale ${x.v}`}</span></div><div class="bar"><i style="width:${tem ? Math.round(x.p * 100) : 0}%"></i></div></div>`).join('')}<p class="mut peq">Quanto cada matéria ainda pode render se você chegar a 85% de acerto nela.</p></section>
 <section class="sec"><h2>Estude primeiro</h2><div>${g.map(x => linha(x.t, x.v ? `${x.ok} de ${x.v} respostas certas` : 'Você ainda não praticou')).join('')}</div></section></div>
-<details class="fontes"><summary>Por que não aparece a chance de ficar com a vaga?</summary><p>Para calcular isso, seria preciso saber as notas de quem já fez este concurso. Só temos as notas completas de 2018 do cargo de Assistente Técnico. Para Merendeiro, qualquer porcentagem seria chute. A nota estimada usa a sua resposta mais recente em cada questão.</p></details></div>`;
+<p class="mut peq">A nota estimada usa a sua resposta mais recente em cada questão.</p></div>`;
 }
 
 // ───────── Prova prática do Merendeiro (Edital 01/2026, item 12.2) ─────────

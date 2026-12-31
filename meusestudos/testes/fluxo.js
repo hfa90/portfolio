@@ -3,7 +3,7 @@ window.testar = async () => {
   if (sessao()) return ['FALHA saia da conta antes: o teste mexe nos dados'];
   const bk = localStorage.getItem(LS), R = [], ok = (n, c) => R.push((c ? 'ok   ' : 'FALHA ') + n), w = ms => new Promise(r => setTimeout(r, ms));
   livre = false; desenhar(); ok('sem conta, só a entrada aparece', !$('#porta').hidden && !!$('#porta #ce') && !$('#main').textContent); A.conta('criar'); ok('entrada troca para criar conta', $('#porta form').dataset.v === 'criar'); A.conta('entrar');
-  livre = true; for (const c of COLS) S[c] = {}; pend = {}; ui.res = null; ui.chNota = ''; ui.chTeste = null; desenhar(); ok('com conta, a entrada some', $('#porta').hidden && $('#main').textContent.length > 100);
+  livre = true; for (const c of COLS) B[c] = {}; aplicarCargo(); pend = {}; ui.res = null; ui.chNota = ''; ui.chTeste = null; desenhar(); ok('com conta, a entrada some', $('#porta').hidden && $('#main').textContent.length > 100);
   const so = d => soma(d, y => y), perto = (a, b, t) => Math.abs(a - b) < t;
   ok('distribuição soma 1 e vai até 60', perto(so(distribuicao(plana(.5))), 1, 1e-9) && distribuicao(plana(.5)).length === 61);
   ok('normal inversa', perto(FiInv(.975), 1.96, .001) && perto(Fi(1.96), .975, .0001));
