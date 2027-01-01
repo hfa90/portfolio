@@ -37,7 +37,7 @@ const minhas = () => Object.entries(S.pdfs).map(([id, x]) => ({ ...x, id })).sor
 const podeAnexar = () => NUVEM && !!sessao();
 function capaMinha(x) {
   const k = 'meu:' + x.id, l = lidos()[k], im = imgSegura(x.c);
-  return `<div class="cpm"><button class="cp m-${MAT[x.m] ? x.m : 'sim'}" data-a="ler" data-v="${e(k)}"><span class="ca">${im ? `<img src="${im}" alt="">` : `<span class="arte"><svg viewBox="0 0 24 24" aria-hidden="true">${TIPO.livro}</svg><b>${silabas(e(x.t))}</b></span>`}${SELO}${l ? `<span class="li"><i style="width:${Math.max(3, pct(l.p, l.n))}%"></i></span>` : ''}</span><span class="tt">${e(x.t)}</span><span class="mut">${l ? `Página ${l.p} de ${l.n}` : n1(x.n, 'página', 'páginas')}</span></button><button class="edp" data-a="editapdf" data-v="${e(x.id)}" aria-label="Editar ${e(x.t)}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.mais}</svg></button></div>`;
+  return `<div class="cpm"><button class="cp m-${MAT[x.m] ? x.m : 'sim'}" data-a="ler" data-v="${e(k)}"><span class="ca">${im ? `<img src="${im}" alt="">` : `<span class="arte"><svg viewBox="0 0 24 24" aria-hidden="true">${TIPO.livro}</svg><b>${silabas(e(x.t))}</b></span>`}${SELO}${l ? `<span class="li"><i style="width:${Math.max(3, pct(l.p, l.n))}%"></i></span>` : ''}</span><span class="tt">${e(x.t)}</span><span class="mut">${l ? `Página ${l.p} de ${l.n}` : n1(x.n, 'página', 'páginas')}</span></button><button class="edp" data-a="editapdf" data-v="${e(x.id)}" aria-label="Editar ${e(x.t)}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC.mais}</svg></button>${botaoBx(k, x.t, 'bx2')}</div>`;
 }
 const opAssunto = (m, v) => `<option value="">A matéria inteira</option>` + topicos().filter(t => t.m === m).map(t => `<option value="${e(t.id)}" ${t.id === v ? 'selected' : ''}>${e(t.a.length > 90 ? t.a.slice(0, 88) + '…' : t.a)}</option>`).join('');
 const campoPdf = `<label class="solta">Arquivo PDF<input type="file" name="arq" id="parq" accept="application/pdf,.pdf" required></label>`;
@@ -61,7 +61,7 @@ async function anexar(f, id, o) {
 }
 const A_MINHAS = {
   anexar: () => dAnexar(), editapdf: id => dAnexar(id),
-  apagapdf(id) { const x = S.pdfs[id]; if (x) perguntar('Apagar esta apostila?', `“${x.t}” sai de todos os seus aparelhos, e não dá para desfazer.`, 'Apagar', async () => { try { await apagarArq([x.p]); } catch (er) { return aviso(erroArq(er)); } salvar('pdfs', id, null); if (lidos()['meu:' + id]) { const l = { ...lidos() }; delete l['meu:' + id]; salvar('cfg', 'leitura', l); } desenhar(); aviso('Apostila apagada.'); }); },
+  apagapdf(id) { const x = S.pdfs[id]; if (x) perguntar('Apagar esta apostila?', `“${x.t}” sai de todos os seus aparelhos, e não dá para desfazer.`, 'Apagar', async () => { try { await apagarArq([x.p]); } catch (er) { return aviso(erroArq(er)); } if (temBaixado('meu:' + id)) await tirarLivro('meu:' + id); salvar('pdfs', id, null); if (lidos()['meu:' + id]) { const l = { ...lidos() }; delete l['meu:' + id]; salvar('cfg', 'leitura', l); } desenhar(); aviso('Apostila apagada.'); }); },
 };
 document.addEventListener('change', ev => {
   const i = ev.target; if (i.id === 'pm' && $('#ptid')) $('#ptid').innerHTML = opAssunto(i.value);

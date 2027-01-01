@@ -52,7 +52,7 @@ const vBiblio = m => `<details class="fontes biblio"><summary>Bibliografia ofici
 
 // ───────── recortes das provas ─────────
 const recs = new Map(), docsRec = new Map(); let filaRec = Promise.resolve();
-const docRec = k => { if (!docsRec.has(k)) { const t = abrirPdfjs().then(pj => pj.getDocument({ url: `apostilas/pdf/${k}.pdf`, isEvalSupported: false, cMapUrl: PJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PJS + 'standard_fonts/' }).promise); t.catch(() => docsRec.delete(k)); docsRec.set(k, t); } return docsRec.get(k); };
+const docRec = k => { if (!docsRec.has(k)) { const t = Promise.all([abrirPdfjs(), fontePdf(k, `apostilas/pdf/${k}.pdf`)]).then(([pj, f]) => pj.getDocument({ ...f, isEvalSupported: false, cMapUrl: PJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PJS + 'standard_fonts/' }).promise); t.catch(() => docsRec.delete(k)); docsRec.set(k, t); } return docsRec.get(k); };
 async function recortar(id) {
   if (recs.get(id)?.l) return recs.get(id);
   const doc = await docRec(id === 'cn8' ? 'cnb8m' : id.split('_')[0]), l = [];

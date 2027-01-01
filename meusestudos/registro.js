@@ -59,7 +59,7 @@ function aplicarConteudo(l) {
 const apostilasAdm = (m, tid) => deTipo('apostila').filter(x => deCargo(x) && x.dados.m === m && (tid === undefined || (x.dados.tid || '') === tid));
 function capaAdm(x) {
   const d = x.dados, k = 'adm:' + x.id, l = lidos()[k], im = imgSegura(d.c), dentro = `<span class="ca">${im ? `<img src="${im}" alt="">` : `<span class="arte"><svg viewBox="0 0 24 24" aria-hidden="true">${TIPO.livro}</svg><b>${silabas(e(d.t))}</b></span>`}${d.p ? SELO : ''}${l ? `<span class="li"><i style="width:${Math.max(3, pct(l.p, l.n))}%"></i></span>` : ''}</span><span class="tt">${e(d.t)}</span><span class="mut">${l ? `Página ${l.p} de ${l.n}` : d.n ? n1(d.n, 'página', 'páginas') : 'Abre em outra aba'}</span>`;
-  return d.p ? `<button class="cp m-${d.m}" data-a="ler" data-v="${e(k)}">${dentro}</button>` : /^https:\/\//.test(d.u || '') ? `<a class="cp m-${d.m}" data-k="${e(k)}" href="${e(d.u)}" target="_blank" rel="noopener noreferrer">${dentro}</a>` : '';
+  return d.p ? `<div class="cpm"><button class="cp m-${d.m}" data-a="ler" data-v="${e(k)}">${dentro}</button>${botaoBx(k, d.t)}</div>` : /^https:\/\//.test(d.u || '') ? `<a class="cp m-${d.m}" data-k="${e(k)}" href="${e(d.u)}" target="_blank" rel="noopener noreferrer">${dentro}</a>` : '';
 }
 async function buscarConteudo() {
   if (!sessao()) return;

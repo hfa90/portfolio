@@ -355,7 +355,7 @@ function capa(k, m) {
   const [t, de, tipo, u] = MATERIAIS[k], p = PDFS[k], l = lidos()[k], aqui = abreAqui(k);
   const tp = /lei|norma/i.test(tipo) ? 'lei' : /Report|Artigo/.test(tipo) ? 'jornal' : /Livro|Curso|livros/.test(tipo) ? 'livro' : 'pagina';
   const dentro = `<span class="ca">${p ? `<img src="apostilas/capas/${k}.webp" alt="" loading="lazy" decoding="async">${SELO}${l ? `<span class="li"><i style="width:${Math.max(3, pct(l.p, l.n))}%"></i></span>` : ''}` : `<span class="arte"><svg viewBox="0 0 24 24" aria-hidden="true">${TIPO[tp]}</svg><b>${silabas(e(t))}</b></span>`}</span>${p ? `<span class="tt">${e(t)}</span>` : ''}<span class="mut">${l ? `Página ${l.p} de ${l.n}` : p ? n1(p[0], 'página', 'páginas') + (aqui ? '' : ', abre no site') : e(de)}</span>${OFICIAL.has(k) ? seloEdital() : ''}`;
-  return aqui ? `<button class="cp m-${m}" data-a="ler" data-v="${k}">${dentro}</button>` : `<a class="cp m-${m}" data-k="${k}" href="${e(u)}" target="_blank" rel="noopener noreferrer">${dentro}<span class="so"> (abre em outra aba)</span></a>`;
+  return aqui || temBaixado(k) ? `<div class="cpm"><button class="cp m-${m}" data-a="ler" data-v="${k}">${dentro}</button>${botaoBx(k, t)}</div>` : `<a class="cp m-${m}" data-k="${k}" href="${e(u)}" target="_blank" rel="noopener noreferrer">${dentro}<span class="so"> (abre em outra aba)</span></a>`;
 }
 const estante = (ks, m, antes = '') => `<div class="prat">${antes}${[...ks].sort((a, b) => !!PDFS[b] - !!PDFS[a]).map(k => capa(k, m)).join('')}</div>`;
 function vApostila() {
@@ -371,7 +371,7 @@ function vApostila() {
   const meio = b ? [] : Object.entries(lidos()).filter(([k]) => !k.startsWith('sala:') && ficha(k)).sort((x, y) => y[1].ts - x[1].ts).slice(0, 8).map(x => x[0]);
   return `<div class="pg"><div class="topo"><h1>Apostila</h1>${podeAnexar() ? '<button class="b p" data-a="anexar">Anexar apostila</button>' : ''}</div><div class="sec"><input type="search" id="abusca" data-c="abusca" value="${e(ui.abusca)}" placeholder="Buscar assunto, livro ou lei" aria-label="Buscar na apostila">
 <p class="legselo">${seloEdital()} <span class="mut">marca as obras que o próprio edital manda estudar.</span></p><div class="chips" role="group" aria-label="Matéria">${[['', 'Todas'], ...Object.entries(MAT)].map(([k, n]) => `<button class="${k ? 'm-' + k : ''}" data-a="amat" data-v="${k}" aria-pressed="${ui.amat === k}">${n}</button>`).join('')}</div></div>
-${meio.length ? `<section class="sec"><h2>Continuar lendo</h2><div class="prat">${meio.map(k => k.startsWith('meu:') ? capaMinha({ ...S.pdfs[k.slice(4)], id: k.slice(4) }) : capa(k, 'sim')).join('')}</div></section>` : ''}
+${vFaixaBx()}${meio.length ? `<section class="sec"><h2>Continuar lendo</h2><div class="prat">${meio.map(k => k.startsWith('meu:') ? capaMinha({ ...S.pdfs[k.slice(4)], id: k.slice(4) }) : capa(k, 'sim')).join('')}</div></section>` : ''}
 ${secoes || '<p>Nenhum material com essa busca. Tente outra palavra ou escolha “Todas”.</p>'}</div>`;
 }
 
@@ -611,7 +611,7 @@ function vMais() {
   const it = (a, v, k, cor, t, sub = '', no = '') => `<${a === 'href' ? `a href="#${v}"` : `button data-a="${a}"`} class="item ${no}"><span class="q" style="--q:${cor}">${ic(k)}</span><span>${t}${sub ? `<span class="mut peq" style="display:block">${sub}</span>` : ''}</span></${a === 'href' ? 'a' : 'button'}>`, s = sessao();
   return `<div class="pg"><h1>Mais</h1>${s ? `<div class="cartaom eu" data-marca>${marcaSvg()}<div><strong>${e(s.email)}</strong><span class="mut peq sinc2">${SINC[sinc]}</span></div></div>` : ''}
 ${Acesso.admin ? `<div class="cartaom">${it('href', 'admin', 'admin', '#1c1447', 'Administração', 'Contas, conteúdo e registros')}</div>` : ''}<div class="cartaom">${CARGO === 'me' ? it('href', 'pratica', 'pratica', '#dc6a12', 'Prova prática', 'O que a banca avalia e como treinar') : ''}${temRedacao() ? it('href', 'redacao', 'redacao', '#0f7a4c', 'Redação', 'Planeje, escreva e revise') : ''}${it('href', 'mapa', 'mapa', '#0e7c86', 'Mapa da prova', 'O que fazer agora, do seu jeito')}${it('href', 'videos', 'videos', '#dc2b2b', 'Videoaulas', 'Aulas em vídeo por matéria')}${NUVEM ? it('href', 'forum', 'forum', '#d9591c', 'Fórum', 'Dúvidas sobre as questões') : ''}${NUVEM ? it('href', 'salas', 'salas', '#b81d72', 'Salas de estudo', 'Conversa, materiais e vídeo com amigos') : ''}${it('href', 'foco', 'foco', '#c2410c', 'Foco', 'Cronômetro e tempo estudado')}${it('href', 'chances', 'chances', '#4432d3', ...(temCorte() ? ['Chances', 'Sua nota contra o corte'] : ['Minha nota', 'O que falta para passar']))}${it('href', 'desempenho', 'desempenho', '#0f7a4c', 'Desempenho', 'Horas e acertos')}</div>
-<div class="cartaom">${NUVEM && concurso() ? it('trocarconc', '', 'trocar', '#0f7a4c', 'Trocar concurso ou cargo', e(concurso().orgao + (cargoAtual() ? ', ' + cargoAtual().n : ''))) : ''}${it('tour', '', 'videos', '#8a2f8f', 'Conhecer a plataforma', `Vídeo de ${TOUR.dur}`)}${NUVEM && s ? it(meuHorario() ? 'lembretes' : 'horario', '', 'foco', '#c2410c', 'Horário de estudo', meuHorario() ? fraseHorario(meuHorario()) : 'Escolha a hora e receba avisos') : ''}${it('ajustes', '', 'ajustes', '#52525b', 'Ajustes', 'Prova, metas e cópia de segurança')}${NUVEM ? it('conta', '', 'nuvem', '#1f62c9', 'Conta', 'Sincronizar agora') : ''}</div>
+<div class="cartaom">${NUVEM && concurso() ? it('trocarconc', '', 'trocar', '#0f7a4c', 'Trocar concurso ou cargo', e(concurso().orgao + (cargoAtual() ? ', ' + cargoAtual().n : ''))) : ''}${it('tour', '', 'videos', '#8a2f8f', 'Conhecer a plataforma', `Vídeo de ${TOUR.dur}`)}${NUVEM && s ? it(meuHorario() ? 'lembretes' : 'horario', '', 'foco', '#c2410c', 'Horário de estudo', meuHorario() ? fraseHorario(meuHorario()) : 'Escolha a hora e receba avisos') : ''}${podeBaixar() ? it('baixadas', '', 'apostila', '#0f766e', 'Apostilas baixadas', Object.keys(Baix).length ? `${Object.keys(Baix).length} neste aparelho, ${tam(totalBx())}` : 'Para ler sem internet') : ''}${it('ajustes', '', 'ajustes', '#52525b', 'Ajustes', 'Prova, metas e cópia de segurança')}${NUVEM ? it('conta', '', 'nuvem', '#1f62c9', 'Conta', 'Sincronizar agora') : ''}</div>
 <div class="cartaom">${s ? it('sair', '', 'sair', '#1c1447', 'Sair') : ''}${it('zerar', '', 'zerar', '#b91d4b', 'Zerar meus estudos', '', 'no')}</div></div>`;
 }
 // ───────── Conta ─────────
@@ -762,7 +762,7 @@ const A = {
   foraia(id) { salvar('ia', id, { ...S.ia[id], fora: true }); aviso('A questão não aparecerá mais.', () => salvar('ia', id, { ...S.ia[id], fora: false })); }
 };
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (b && !b.disabled) { ev.preventDefault(); if (b.dataset.a === 'zoom') { if (L?.dentro) zoom(L, L.z * (b.getAttribute('aria-label') === 'Aumentar' ? 1.25 : .8)); return; } A[b.dataset.a]?.(b.dataset.v); } });
-Object.assign(A, A_GUIA, A_TOUR, A_MINHAS, A_SALAS, A_CHAMADA, A_CONC, A_AGENDA, A_REG, A_HORARIO, A_APP, A_ESTUDO, A_MAPA, A_FORUM, A_ADMIN, A_VIDEOS, A_CARGO, A_TRILHA, A_RIVAIS, A_CLAUDE, A_RED);
+Object.assign(A, A_GUIA, A_TOUR, A_MINHAS, A_SALAS, A_CHAMADA, A_CONC, A_AGENDA, A_REG, A_OFF, A_HORARIO, A_APP, A_ESTUDO, A_MAPA, A_FORUM, A_ADMIN, A_VIDEOS, A_CARGO, A_TRILHA, A_RIVAIS, A_CLAUDE, A_RED);
 const alvoTempo = v => v.startsWith('m:') ? { tid: '', m: v.slice(2) } : { tid: v, m: topico(v)?.m || 'pt' };
 document.addEventListener('submit', ev => {
   ev.preventDefault(); const f = ev.target, o = Object.fromEntries(new FormData(f)), v = f.dataset.v;
@@ -791,7 +791,7 @@ addEventListener('resize', () => { if (vista === 'hoje') cipo(); if (vista === '
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { mexeuEm = Date.now(); if (sessao() && !Acesso.falta) { presenca(); buscarConteudo(); } pulso(); agendarEnvio(100); } });
 let diaAtual = hoje(); setInterval(() => { if (hoje() !== diaAtual) { diaAtual = hoje(); if (!$('#dlg').open) desenhar(); } }, 30000);
 
-aplicarCargo(); tema(); const ligado = ligarBanco(); ligarRegistro(); rota();
+aplicarCargo(); tema(); const ligado = ligarBanco(); ligarRegistro(); rota(); abrirOffline();
 {
   let primeira = true; try { primeira = !sessionStorage.getItem('me-abriu'); sessionStorage.setItem('me-abriu', 1); } catch { /* sem armazenamento */ }
   const depois = () => { if (tokenNovaSenha) dConta('nova'); else if (recado) dConta('entrar', recado); else aoEntrar(); };
