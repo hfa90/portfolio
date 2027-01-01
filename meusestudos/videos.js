@@ -10,7 +10,15 @@ function yid(s) {
   } catch { return ''; }
 }
 const ordM = () => Object.keys(MAT), ordemV = x => Number.isFinite(x.dados.o) ? x.dados.o : 1e9;
-const videos = (todos, m) => Cont.filter(x => x.tipo === 'video' && deCargo(x) && (todos || x.publicado) && MAT[x.dados.m] && yid(x.dados.y) && (!m || x.dados.m === m)).sort((a, b) => ordM().indexOf(a.dados.m) - ordM().indexOf(b.dados.m) || ordemV(a) - ordemV(b) || String(a.criado || '').localeCompare(String(b.criado || '')));
+// Vídeo ligado a um assunto aparece em todo cargo que tem esse assunto. Quando o assunto tem outro código no outro cargo, vale a ligação daqui.
+const MESMOASS = { r4: 'r12' };      // artigo 37: no Assistente é Conhecimentos Específicos; nos outros, Legislação (CF, arts. 37 a 41)
+function emprestado(x) { const d = x.dados, t = base[d.tid] || base[MESMOASS[d.tid]]; return t && { ...x, dados: { ...d, m: t.m, tid: t.id } }; }
+// todos: só o painel usa, com os rascunhos e apenas os vídeos do próprio cargo.
+function doCargo(todos) {
+  const l = Cont.filter(x => x.tipo === 'video'), meus = l.filter(deCargo); if (todos) return meus;
+  const tem = new Set(meus.filter(x => x.publicado).map(x => x.dados.y)); return [...meus, ...l.filter(x => !deCargo(x) && x.publicado && !tem.has(x.dados.y) && tem.add(x.dados.y)).map(emprestado).filter(Boolean)];
+}
+const videos = (todos, m) => doCargo(todos).filter(x => (todos || x.publicado) && MAT[x.dados.m] && yid(x.dados.y) && (!m || x.dados.m === m)).sort((a, b) => ordM().indexOf(a.dados.m) - ordM().indexOf(b.dados.m) || ordemV(a) - ordemV(b) || String(a.criado || '').localeCompare(String(b.criado || '')));
 const videosDo = tid => videos().filter(x => x.dados.tid === tid);
 const modulosDe = l => { const r = new Map(); for (const x of l) { const s = String(x.dados.s || ''); r.set(s, [...(r.get(s) || []), x]); } return [...r]; };      // na ordem em que aparecem
 const emOrdem = () => Object.keys(MAT).flatMap(m => modulosDe(videos(false, m)).flatMap(([, l]) => l));
@@ -113,7 +121,7 @@ document.addEventListener('click', ev => { if (ev.target.closest('#nav a[href="#
 let tOrg = 0, orgPend = null;
 function vAdVideos() {
   const l = videos(true), m = ad.vm ||= l[0]?.dados.m || 'pt', lm = videos(true, m), mods = modulosDe(lm);
-  return `<div class="topo"><p class="mut">Os vídeos aparecem na tela Videoaulas, nesta mesma ordem. Arraste ou use as setas para mudar. Só a administração adiciona e organiza.</p><button class="b p" data-a="vnovo">Adicionar vídeos</button></div>
+  return `<div class="topo"><p class="mut">Os vídeos aparecem na tela Videoaulas, nesta mesma ordem. Arraste ou use as setas para mudar. Vídeo com assunto do cronograma marcado aparece também nos outros cargos que têm o mesmo assunto.</p><button class="b p" data-a="vnovo">Adicionar vídeos</button></div>
 <div class="chips" role="group" aria-label="Matéria">${ordM().map(k => { const n = l.filter(x => x.dados.m === k).length; return `<button class="m-${k}" data-a="vadm" data-v="${k}" aria-pressed="${m === k}">${MAT[k]}${n ? ` (${n})` : ''}</button>`; }).join('')}</div><p id="orgst" class="mut peq" role="status">${ad.vst || ''}</p>
 ${mods.map(([s, a], i) => `<section class="orgm m-${m}" data-mod="${e(s)}"><div class="topo"><h2>${e(s || 'Sem módulo')}</h2><div class="lb"><button class="b" data-a="vmodnome" data-v="${e(s)}">${s ? 'Renomear' : 'Dar um nome'}</button>${mods.length > 1 ? icb('vmodmove', '-1|' + s, SOBE, 'Subir o módulo ' + s, i ? '' : 'nada') + icb('vmodmove', '1|' + s, DESCE, 'Descer o módulo ' + s, i < mods.length - 1 ? '' : 'nada') : ''}</div></div>
 ${a.map((x, j) => `<div class="orgv" draggable="true" data-id="${e(x.id)}"><span class="alca" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/></svg></span>${capaV(x, 'pq')}<button class="cor" data-a="vedita" data-v="${e(x.id)}"><span class="as">${e(x.dados.t)}</span><span class="mut peq">${x.dados.tid && topico(x.dados.tid) ? e(trecho(topico(x.dados.tid).a, 80)) : 'Matéria inteira'}${x.publicado ? '' : '. Rascunho'}</span></button><div class="lb">${icb('vmove', '-1|' + x.id, SOBE, 'Subir', i || j ? '' : 'nada')}${icb('vmove', '1|' + x.id, DESCE, 'Descer', i < mods.length - 1 || j < a.length - 1 ? '' : 'nada')}<button class="b" data-a="adpub" data-v="${e(x.id)}">${x.publicado ? 'Despublicar' : 'Publicar'}</button>${icb('adapaga', x.id, LIXO, 'Apagar', 'x')}</div></div>`).join('')}</section>`).join('') || `<div class="vazio"><h2>Nenhum vídeo de ${NOME(m)}</h2><p>Cole o link de uma aula do YouTube. Dá para juntar as aulas em módulos, como “Crase” ou “Aula 1 a 5”.</p></div>`}`;
