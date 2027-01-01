@@ -1,4 +1,4 @@
-// Ler sem internet: as apostilas baixadas ficam num espaço do navegador, só neste aparelho. Com a primeira, o sw.js passa a guardar também o próprio site.
+// Ler sem internet: as apostilas baixadas ficam num espaço do navegador, só neste aparelho. O próprio site é guardado sozinho para quem entra na conta, e o sw.js usa essa cópia quando a conexão falha.
 const LIVROSC = 'meus-estudos-livros', SITEC = 'meus-estudos-site', LSB = 'meus-estudos-baixados';      // SITEC é o mesmo nome usado no sw.js
 const podeBaixar = () => 'caches' in window && 'serviceWorker' in navigator && isSecureContext && !window.claude?.use;
 let Baix = {}, tempBx = false; const indo = new Map();      // indo: downloads em andamento, { a: AbortController, p: 0..1 }
@@ -8,6 +8,7 @@ const temBaixado = k => Object.hasOwn(Baix, k);
 const chaveBx = k => new URL('baixados/' + encodeURIComponent(k), location.origin + location.pathname.replace(/[^/]*$/, '')).href;
 const baixavel = k => podeBaixar() && !k.startsWith('sala:') && (temBaixado(k) || ['aqui', 'la', 'nuvem'].includes(ficha(k)?.modo));
 const semRede = () => navigator.onLine === false;
+const guardaSite = () => podeBaixar() && !!(sessao() || Object.keys(Baix).length);      // quem só olha a porta não guarda nada
 const totalBx = () => Object.values(Baix).reduce((s, x) => s + x.tam, 0);
 
 // O que o leitor abre: a cópia deste aparelho, se houver; senão, o endereço.
@@ -40,36 +41,39 @@ async function baixarLivro(k) {
   } catch (x) { if (x?.name !== 'AbortError') { console.warn('baixar', x?.code || x?.name); aviso(ERROBX[x?.code] || 'Não deu para baixar agora. Tente de novo.'); } }
   finally { indo.delete(k); pintarBx(k); }
 }
-async function tirarLivro(k) { await (await caches.open(LIVROSC)).delete(chaveBx(k)).catch(() => {}); delete Baix[k]; gravarBx(); pintarBx(k); if (!Object.keys(Baix).length) await caches.delete(SITEC).catch(() => {}); }
-// Sair, ou apagar tudo: nada fica no aparelho.
-function limparBaixados() { for (const x of indo.values()) x.a.abort(); Baix = {}; try { localStorage.removeItem(LSB); } catch { /* sem armazenamento */ } return podeBaixar() ? Promise.all([caches.delete(LIVROSC), caches.delete(SITEC)]).catch(() => {}) : Promise.resolve(); }
+async function tirarLivro(k) { await (await caches.open(LIVROSC)).delete(chaveBx(k)).catch(() => {}); delete Baix[k]; gravarBx(); pintarBx(k); }
+// Apagar todas tira só os livros. Ao sair da conta, vai embora também a cópia do site.
+function limparBaixados(tudo) { for (const x of indo.values()) x.a.abort(); Baix = {}; try { localStorage.removeItem(LSB); } catch { /* sem armazenamento */ } return podeBaixar() ? Promise.all([caches.delete(LIVROSC), tudo && caches.delete(SITEC)]).catch(() => {}) : Promise.resolve(); }
 
 // ───────── o site sem internet ─────────
 const FONTESPDF = ['FoxitDingbats.pfb', 'FoxitFixed.pfb', 'FoxitFixedBold.pfb', 'FoxitFixedBoldItalic.pfb', 'FoxitFixedItalic.pfb', 'FoxitSerif.pfb', 'FoxitSerifBold.pfb', 'FoxitSerifBoldItalic.pfb', 'FoxitSerifItalic.pfb', 'FoxitSymbol.pfb', 'LiberationSans-Bold.ttf', 'LiberationSans-BoldItalic.ttf', 'LiberationSans-Italic.ttf', 'LiberationSans-Regular.ttf'];
 async function ligarOffline(mais = []) {
-  tempBx = true; if (!podeBaixar() || !Object.keys(Baix).length || semRede()) return;
+  tempBx = true; if (!guardaSite() || semRede()) return;
   try {
     const c = await caches.open(SITEC); await navigator.serviceWorker.register('sw.js?k=' + SUPA_KEY);
     const meus = [...document.querySelectorAll('script[src],link[rel=stylesheet],link[rel=icon],link[rel=manifest],link[rel=apple-touch-icon]')].map(x => x.src || x.href).filter(u => u.startsWith(location.origin));
     const certo = [location.pathname.replace(/[^/]*$/, ''), ...meus, 'lib/pdf.min.mjs', 'lib/pdf.worker.min.mjs'];
+    const cargos = Object.entries(cargosDe('seduc-am')).filter(([, c]) => c.pronto).flatMap(([k]) => arquivosDe(k)).map(f => `conteudo/${f}.js`).filter(u => !meus.some(m => m.endsWith('/' + u)));      // para trocar de cargo também sem internet
     const talvez = [...mais, ...Object.keys(Baix).filter(k => !k.includes(':')).map(k => `apostilas/capas/${k}.webp`), ...new Set(Object.keys(RECORTES).map(i => i === 'cn8' ? 'cnb8m' : i.split('_')[0]))].map(u => /[./]/.test(u) ? u : `apostilas/pdf/${u}.pdf`)
       .concat(FONTESPDF.map(f => PJS + 'standard_fonts/' + f), [...document.querySelectorAll('link[rel=stylesheet][href^="https://fonts."]')].map(x => x.href));
     const um = async (u, novo) => { u = new URL(u, location.href).href; if (!novo && await c.match(u)) return; const r = await fetch(u, u.startsWith(location.origin) ? { cache: 'no-cache' } : { mode: 'cors', credentials: 'omit' }); if (!r.ok) throw falha('http', r.status); await c.put(u, r); };
     await Promise.all([...new Set(certo)].map(u => um(u, true))); tempBx = false;
-    await Promise.allSettled([...new Set(talvez)].map(u => um(u)));
+    if (!navigator.connection?.saveData || Object.keys(Baix).length) await Promise.allSettled([...new Set(talvez)].map(u => um(u)));      // com economia de dados ligada, só o essencial
+    await Promise.allSettled([...new Set(cargos)].map(u => um(u, true)));
     // as letras do site: dos blocos do Google Fonts, só o do português
     const css = await Promise.all([...document.querySelectorAll('link[rel=stylesheet][href^="https://fonts."]')].map(async x => (await c.match(x.href))?.text() || ''));
     await Promise.allSettled([...new Set(css.join('').split('/* ').filter(b => b.startsWith('latin */')).flatMap(b => b.match(/https:\/\/fonts\.gstatic\.com\/[^)]+/g) || []))].map(u => um(u)));
-    if (!Object.keys(Baix).length) await caches.delete(SITEC);      // saiu ou apagou tudo enquanto guardava
+    if (!guardaSite()) await caches.delete(SITEC);      // saiu da conta enquanto guardava
   } catch (x) { console.warn('offline', x?.code || x?.name); }
 }
 // Ao abrir: confere se o navegador não apagou nada e renova a cópia do site.
 async function abrirOffline() {
-  if (!podeBaixar() || !Object.keys(Baix).length) return;
-  try { const ks = new Set((await (await caches.open(LIVROSC)).keys()).map(r => r.url)); let mudou = false; for (const k of Object.keys(Baix)) if (!ks.has(chaveBx(k))) { delete Baix[k]; mudou = true; } if (mudou) { gravarBx(); if (vista === 'apostila' && !trancado()) desenhar(); } } catch { /* espaço bloqueado */ }
-  setTimeout(ligarOffline, 4000);
+  if (!guardaSite()) return;
+  if (Object.keys(Baix).length) try { const ks = new Set((await (await caches.open(LIVROSC)).keys()).map(r => r.url)); let mudou = false; for (const k of Object.keys(Baix)) if (!ks.has(chaveBx(k))) { delete Baix[k]; mudou = true; } if (mudou) { gravarBx(); if (vista === 'apostila' && !trancado()) desenhar(); } } catch { /* espaço bloqueado */ }
+  depoisGuardar();
 }
-for (const n of ['online', 'offline']) addEventListener(n, () => { if (typeof vista !== 'undefined' && vista === 'apostila' && !trancado() && !$('#leitor').open && document.activeElement?.type !== 'search') desenhar(); });
+const depoisGuardar = () => setTimeout(ligarOffline, 4000);      // espera a tela aparecer antes de gastar a conexão
+for (const n of ['online', 'offline']) addEventListener(n, () => { if (typeof vista !== 'undefined' && (vista === 'apostila' || (vista === 'videos' && !ui.vid)) && !trancado() && !$('#leitor').open && document.activeElement?.type !== 'search') desenhar(); });
 
 // ───────── na tela ─────────
 const BXSETA = '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>', BXCERTO = '<path d="M5 12.5l4.5 4.5L19 7.5"/>', BXNUVEM = '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 7.5 7.2M5 9.6A4.3 4.3 0 0 0 7 18M4 4l16 16"/>';
@@ -84,7 +88,7 @@ function pintarBx(k) {
 }
 function vFaixaBx() {
   if (!podeBaixar()) return ''; const n = Object.keys(Baix).length, off = semRede();
-  return `<div id="faixabx" class="faixabx ${off ? 'off' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${off ? BXNUVEM : BXSETA}</svg><p>${off ? `<b>Você está sem internet.</b> ${n ? 'As apostilas baixadas e os resumos abrem normalmente.' : 'Os resumos abrem normalmente.'}` : n ? `<b>${n1(n, 'apostila baixada', 'apostilas baixadas')}</b>, ${tam(totalBx())} neste aparelho.` : '<b>Vai ficar sem internet?</b> Toque na seta de uma apostila para ler depois, sem conexão.'}</p>${n ? '<button class="b" data-a="baixadas">Ver baixadas</button>' : ''}</div>`;
+  return `<div id="faixabx" class="faixabx ${off ? 'off' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${off ? BXNUVEM : BXSETA}</svg><p>${off ? `<b>Você está sem internet.</b> ${n ? 'As apostilas baixadas, os resumos e as questões abrem normalmente.' : 'Os resumos e as questões abrem normalmente.'}` : n ? `<b>${n1(n, 'apostila baixada', 'apostilas baixadas')}</b>, ${tam(totalBx())} neste aparelho.` : '<b>Vai ficar sem internet?</b> Toque na seta de uma apostila para ler depois, sem conexão.'}</p>${n ? '<button class="b" data-a="baixadas">Ver baixadas</button>' : ''}</div>`;
 }
 function dBaixadas() {
   const l = Object.entries(Baix).sort((a, b) => b[1].ts - a[1].ts), ip = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;

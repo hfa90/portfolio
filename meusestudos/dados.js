@@ -181,7 +181,7 @@ const entrarGoogle = async (id_token, nonce) => assumir(await api('/auth/v1/toke
 function assumir(j) {
   if (dono && dono !== j.user.id) throw falha('outra_conta', 0);
   if (!dono) { dono = j.user.id; cursor = ''; for (const c of COLS) for (const id in B[c]) pend[c + '/' + id] ??= 1; }   // junta o que já havia neste aparelho
-  guardarSessao(j); guardarLocal(); sinc = 'ligando'; aoSincronizar(false);
+  guardarSessao(j); guardarLocal(); sinc = 'ligando'; aoSincronizar(false); depoisGuardar();
 }
 const VOLTA = () => '?redirect_to=' + encodeURIComponent(location.origin + location.pathname);
 const criarConta = (email, senha) => api('/auth/v1/signup' + VOLTA(), { corpo: { email, password: senha } });
@@ -192,7 +192,7 @@ function sair() {
   const s = sessao(); if (s) api('/auth/v1/logout?scope=local', { token: s.at }).catch(() => {});
   guardarSessao(null); clearTimeout(tEnvio);
   for (const c of COLS) B[c] = {}; aplicarCargo(); pend = {}; dono = cursor = ''; maxTs = 0; sinc = 'local'; guardarLocal();
-  limparBaixados(); Acesso = {}; aplicarConteudo([]); fo.l = fo.d = null; fo.id = ''; Object.assign(ad, { r: null, us: null, d: null, u: '', log: null, den: null }); ui.escolher = false; ui.cid = null; try { localStorage.removeItem(LSC); } catch { /* sem armazenamento */ }
+  limparBaixados(true); Acesso = {}; aplicarConteudo([]); fo.l = fo.d = null; fo.id = ''; Object.assign(ad, { r: null, us: null, d: null, u: '', log: null, den: null }); ui.escolher = false; ui.cid = null; try { localStorage.removeItem(LSC); } catch { /* sem armazenamento */ }
 }
 // Recomeçar: apaga o progresso (aqui e na conta) e devolve uma função que desfaz. Só ficam a aparência, o nome nas salas, o horário de estudo e as apostilas anexadas.
 const fica = (c, id) => c === 'pdfs' || (c === 'cfg' && ['nome', 'concurso', 'avisos', 'horario'].includes(id));

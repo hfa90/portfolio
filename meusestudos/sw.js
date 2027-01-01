@@ -1,13 +1,17 @@
-// Recebe os avisos de estudo, mesmo com o site fechado. E, para quem baixou alguma apostila, guarda o site para ele abrir sem internet.
-// A internet vem sempre primeiro: a cópia só entra quando a conexão falha. Sem apostila baixada, nada é guardado (offline.js cria e apaga este espaço).
+// Recebe os avisos de estudo, mesmo com o site fechado. E guarda o site de quem entrou na conta, para ele abrir sem internet.
+// A internet vem sempre primeiro: a cópia só entra quando a conexão falha ou demora. Quem cria e apaga este espaço é o offline.js.
 const SITE = 'meus-estudos-site', FORA = /^(apostilas\/pdf|baixar|baixados|editais|android|divulgacao|testes)\//, FIXOS = /^https:\/\/(fonts\.(googleapis|gstatic)\.com\/|cdn\.jsdelivr\.net\/npm\/pdfjs-dist@)/;
+const ESPERA = 6000; let lento = 0;      // com sinal ruim, a página toda sai da cópia por um minuto, para não misturar versões
 async function doSite(req, chave, fixo, ev) {
   if (!await caches.has(SITE)) return fetch(req);
   const c = await caches.open(SITE), tem = () => c.match(chave, { ignoreVary: true });
-  if (fixo) { const r = await tem(); if (r) return r; }
+  if (fixo || Date.now() - lento < 60000) { const r = await tem(); if (r) return r; }
+  const rede = (fixo ? fetch(chave, { mode: 'cors', credentials: 'omit' }) : fetch(req)).then(r => {
+    if (r.status === 200 && !r.redirected) { const k = r.clone(); ev.waitUntil(caches.has(SITE).then(s => s && c.put(chave, k)).catch(() => {})); } return r;
+  });
   try {
-    const r = await (fixo ? fetch(chave, { mode: 'cors', credentials: 'omit' }) : fetch(req));
-    if (r.status === 200 && !r.redirected) { const k = r.clone(); ev.waitUntil(caches.has(SITE).then(s => s && c.put(chave, k)).catch(() => {})); return r; }
+    const r = await Promise.race([rede, new Promise(ok => setTimeout(ok, ESPERA))]);
+    if (!r) { rede.catch(() => {}); const g = await tem(); if (!g) return await rede; if (req.mode === 'navigate') lento = Date.now(); return g; }
     return r.status >= 500 ? await tem() || r : r;
   } catch (x) { const r = await tem(); if (r) return r; throw x; }
 }

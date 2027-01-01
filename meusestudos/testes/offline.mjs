@@ -16,10 +16,18 @@ const U='http://127.0.0.1:4181/', liga=()=>spawn('python',['-m','http.server','4
 let sv=liga(); await dorme(1200); const g=await chrome(tmp,9333);
 // sem conta, o site só mostra a porta; para o teste, uma sessão de mentira que nunca fala com o servidor de verdade
 await g.c('Network.setBlockedURLs',{urls:['*supabase.co*']});
-await g.c('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.getItem('meus-estudos-sessao')||localStorage.setItem('meus-estudos-sessao',JSON.stringify({at:'x',rt:'x',exp:Date.now()+9e9,uid:'teste',email:'teste@exemplo.test'}));"});
+await g.c('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.getItem('meus-estudos-sessao')||localStorage.setItem('meus-estudos-sessao',JSON.stringify({at:'x',rt:'x',exp:Date.now()-9e6,uid:'teste',email:'teste@exemplo.test'}));"});
 const esp="const espera=async f=>{for(let i=0;i<150&&!f();i++)await new Promise(r=>setTimeout(r,40));return !!f()};";
 try{
- await g.ir(U); console.log('sem baixar: espaço do site criado?',await g.js("return await caches.has(SITEC)"),await g.js("return [vista,trancado(),CARGO].join()"));
+ await g.ir(U); await g.js("for(let i=0;i<300;i++){const c=await caches.open(SITEC);if((await c.keys()).filter(x=>/gstatic/.test(x.url)).length>2&&(await c.keys()).filter(x=>/conteudo/.test(x.url)).length>28)break;await new Promise(r=>setTimeout(r,60))}");
+ console.log('só de entrar:',await g.js("const c=await caches.open(SITEC),k=(await c.keys()).map(x=>x.url);return JSON.stringify({baixadas:Object.keys(Baix).length,n:k.length,cargos:k.filter(u=>/conteudo/.test(u)).length,tempBx,mb:+((await navigator.storage.estimate()).usage/1e6).toFixed(1)})"));
+ const corta=async()=>{sv.kill();await dorme(700);await g.c('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0})}, volta=async()=>{sv=liga();await dorme(1200);await g.c('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1})};
+ await corta(); await g.ir('about:blank'); await g.ir(U+'?x=0');
+ console.log('SEM APOSTILA, OFFLINE abre:',await g.js("return [vista,trancado(),!!sessao(),topicos().length].join()"));
+ console.log('troca para cargo nunca aberto:',await g.js(esp+"if($('#dlg').open)fechar();const r=[];for(const k of Object.keys(cargosDe('seduc-am')).filter(k=>cargosDe('seduc-am')[k].pronto)){ui.cargode='seduc-am';A.usarcargo(k);const a=await espera(()=>CARGO===k);if($('#dlg').open)fechar();r.push(a&&topicos().length>20)}return r.length+' cargos, falhas: '+r.filter(x=>!x).length"));
+ await g.js("ir('videos')"); console.log('vídeos:',await g.js("return $('#main').innerText.slice(0,130)"));
+ await volta(); await g.ir('about:blank'); await g.ir(U+'?x=3');
+ await g.c('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1}); await g.ir('about:blank'); await g.ir(U+'?x=5');
  await g.js(esp+"ui.cargode='seduc-am';A.usarcargo('aco');await espera(()=>CARGO==='aco');if($('#dlg').open)fechar();ir('apostila');ui.amat='ce';desenhar()");
  console.log(await g.js("await baixarLivro('contger');const c=await caches.open(SITEC),k=(await c.keys()).map(x=>x.url);return JSON.stringify({b:Object.keys(Baix),tempBx,n:k.length,raiz:k.includes(location.origin+'/'),prova:k.includes(location.origin+'/conteudo/aco.js'),fontes:k.filter(u=>/gstatic/.test(u)).length,css:k.filter(u=>/googleapis/.test(u)).length,pdfjs:k.filter(u=>/standard_fonts/.test(u)).length,rec:k.filter(u=>/pdf\\/cn/.test(u)).length,mb:(await navigator.storage.estimate()).usage/1e6,sw:!!navigator.serviceWorker.controller,aviso:$('#aviso').textContent})"));
  sv.kill(); await dorme(800); let caiu=false; try{await fetch(U)}catch{caiu=true} console.log('servidor desligado:',caiu);
@@ -35,5 +43,5 @@ try{
  console.log('erros:',g.erros); sv=liga(); await dorme(1200);
  await g.c('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
  await g.ir('about:blank');await g.ir(U+'?volta'); console.log('voltou:',await g.js("return [Object.keys(Baix).join(),!!navigator.serviceWorker.controller,lidos().contger?.p].join()"));
- await g.js("sair()"); await dorme(500); console.log('depois de Sair:',await g.js("return JSON.stringify([await caches.keys(),localStorage.getItem(LSB),Baix])")); console.log('erros:',g.erros);
+ await g.js("sair()"); await dorme(500); await dorme(5000); console.log('depois de Sair:',await g.js("return JSON.stringify([await caches.keys(),localStorage.getItem(LSB),Baix])")); console.log('erros:',g.erros);
 }catch(x){console.log('FALHA',x.message,g.erros)}finally{await g.fim();sv.kill();fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:300})}
