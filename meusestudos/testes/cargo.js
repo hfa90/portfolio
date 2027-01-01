@@ -5,7 +5,7 @@ window.testarCargo = async () => {
   const cargo = c => { salvar('cfg', 'concurso', { id: 'seduc-am', cargo: c, ts: 1 }); desenhar(); };
   livre = true; for (const c of COLS) { B[c] = {}; } aplicarCargo(); pend = {}; ui.res = null; vista = 'hoje'; desenhar();
   // ── Assistente Técnico, como sempre ──
-  ok('começa em Assistente Técnico', CARGO === 'at' && PREF === '' && cfg().fmt.pt === 8 && MAT.rl.startsWith('Racioc') && topicos().length === PLANO.length && todas().length === 895);
+  ok('começa em Assistente Técnico', CARGO === 'at' && PREF === '' && cfg().fmt.pt === 8 && MAT.rl.startsWith('Racioc') && topicos().length === PLANO.length && todas().length === 954);
   salvar('topics', 'r8', { st: hoje(), rev: [] }); salvar('exams', 'e1', { ts: 1, dt: hoje(), tit: 'x', qs: ['pt1'], r: { pt1: 0 }, used: 5, lim: 0 }); setCfg({ h: 3 }); A.timer?.call?.(0);
   salvar('run', 'timer', { k: 't', n: 0, tid: 'r8', m: 'pt', foco: 50, pausa: 10, acc: 0, since: Date.now() - 5000, desc: 0 });
   // ── troca ──
@@ -36,7 +36,7 @@ window.testarCargo = async () => {
   { const f = $('form.aval'); f.querySelectorAll('input').forEach(i => { i.checked = true; }); f.requestSubmit(); ok('treino perfeito dá 100', tx('#dlg h2') === '100 de 100 pontos'); fechar(); $('form.aval').requestSubmit(); ok('treino vazio dá 0', tx('#dlg h2') === '0 de 100 pontos' && tx('#dlg').includes('não passaria')); fechar(); ok('treinos ficam na lista', S.cfg.pratica.t.length === 2); A.prtempo(); await w(30); ok('relógio de 30 minutos', /^(30:00|29:59)$/.test(tx('#relp'))); A.prtempo(); }
   setCfg({ h: 2, meta: 7 });
   // ── volta: nada se perde nem se mistura ──
-  cargo('at'); ok('Assistente Técnico intacto', Object.keys(S.topics).join() === 'r8' && Object.keys(S.exams).join() === 'e1' && cfg().h === 3 && cfg().fmt.pt === 8 && cfg().letra === 'n' && MAT.rl.startsWith('Racioc') && todas().length === 895 && !S.cfg.pratica); ir('chances'); ok('Chances continua no Assistente', !$('.rec') && tx('#main h1') === 'Minhas chances');
+  cargo('at'); ok('Assistente Técnico intacto', Object.keys(S.topics).join() === 'r8' && Object.keys(S.exams).join() === 'e1' && cfg().h === 3 && cfg().fmt.pt === 8 && cfg().letra === 'n' && MAT.rl.startsWith('Racioc') && todas().length === 954 && !S.cfg.pratica); ir('chances'); ok('Chances continua no Assistente', !$('.rec') && tx('#main h1') === 'Minhas chances');
   ok('prova prática some do menu e do endereço', !$('#itens .n-pratica') && (ir('pratica'), vista === 'hoje'));
   cargo('me'); ok('Merendeiro intacto', Object.keys(S.topics).join() === 'mce9' && Object.keys(S.exams).join() === 'p1' && cfg().h === 2 && cfg().meta === 7 && S.cfg.pratica.t.length === 2);
   ok('nomes guardados não se misturam', Object.keys(B.topics).sort().join() === 'me_mce9,r8' && [...COLS].every(c => Object.keys(B[c]).every(k => /^[\w-]{1,64}$/.test(k))));

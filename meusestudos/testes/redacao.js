@@ -49,7 +49,7 @@ window.testarRedacao = async () => {
   A_RED.rdaba('modelos'); $('.fn').click(); ok('modelo explica o trecho', tx('#rdexp').includes('Apresenta o tema')); A_RED.rdaba('treino'); for (let i = 0; i < 5; i++) { $('.opr [data-v="0"]').click(); $('#rdprox').click(); } ok('aquecimento', tx('.fimaq h1') === '5 de 5');
   A_RED.rdaba(''); A_RED.rdlivre(); digita('#dlg [name=t]', 'Tema <b>meu</b>'); $('#dlg form').requestSubmit(); ok('tema livre, sem HTML', tx('.temar') === 'Tema <b>meu</b>'); A_RED.rdsair();
   // ── cargos não se misturam ──
-  cargo('at'); ok('Assistente sem redação', !Object.keys(S.cfg).some(k => k.startsWith('red_')) && !$('#itens .n-redacao') && (ir('redacao'), vista === 'hoje') && PESO.ped !== undefined && !MAT.ped && todas().length === 895 && totProva() !== 80 | 1);
+  cargo('at'); ok('Assistente sem redação', !Object.keys(S.cfg).some(k => k.startsWith('red_')) && !$('#itens .n-redacao') && (ir('redacao'), vista === 'hoje') && PESO.ped !== undefined && !MAT.ped && todas().length === 954 && totProva() !== 80 | 1);
   cargo('pe'); ok('Pedagogo não vê a redação do Professor', !redacoes().length); cargo('pi'); ok('Professor acha as suas', redacoes().length === 3);
   ok('fórum aceita a matéria nova', semPed({ p_m: 'ped' }).p_m === 'ce' && semPed({ p_m: 'pt' }).p_m === 'pt' && semPed({}).p_m === undefined);
   pend = {}; for (const c of COLS) B[c] = {}; bk === null ? localStorage.removeItem(LS) : localStorage.setItem(LS, bk); const j = JSON.parse(bk || '{}'); for (const c of COLS) if (j[c]) B[c] = j[c]; aplicarCargo(); ui.res = null; ui.redAba = ''; rd = null; vista = 'hoje'; livre = livre0; if ($('#dlg').open) fechar(); desenhar();

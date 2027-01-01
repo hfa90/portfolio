@@ -39,19 +39,54 @@ A coleta das drogas do sertão, como cacau, cravo, canela e castanha, sustentou 
 # Consolidação
 O Tratado de Madri (1750) adotou o princípio do uti possidetis: a terra fica com quem de fato a ocupa. Em 1755 foi criada a Capitania de São José do Rio Negro, ligada ao Grão-Pará.
 > Orellana desceu o rio; Pedro Teixeira subiu. A banca gosta de trocar os dois.`,
-r12: `# Art. 37: princípios
-A administração direta e indireta dos três Poderes obedece à legalidade, impessoalidade, moralidade, publicidade e eficiência. A palavra LIMPE ajuda a lembrar. A eficiência entrou com a Emenda Constitucional nº 19/1998.
-# Concurso e cargos
-- Cargos, empregos e funções são acessíveis a brasileiros que cumpram os requisitos da lei, e a estrangeiros, na forma da lei.
-- O concurso vale por até 2 anos, prorrogável uma vez por igual período.
-- Função de confiança é exclusiva de quem tem cargo efetivo. Cargo em comissão é de livre nomeação e exoneração. As duas servem só para direção, chefia e assessoramento.
-- Acumulação remunerada é proibida, salvo com horários compatíveis: dois cargos de professor; um de professor com outro de qualquer natureza; dois de profissionais de saúde com profissão regulamentada.
-- Mudança recente: até dezembro de 2025, o segundo cargo do professor tinha de ser técnico ou científico. A Emenda Constitucional nº 138/2025 tirou essa exigência.
-# Responsabilidade
-A pessoa jurídica responde pelos danos que seus agentes, nessa qualidade, causarem a terceiros. Ela pode cobrar do agente que agiu com dolo ou culpa.
-A improbidade leva à suspensão dos direitos políticos, perda da função, indisponibilidade dos bens e ressarcimento.
+r12: `# Para que serve este assunto
+São as regras da Constituição para quem trabalha no serviço público: como se entra, o que se pode acumular, quem paga o dano e quando o servidor ganha estabilidade. Cai muito em caso prático.
+# Art. 37: os cinco princípios
+Valem para a administração direta e indireta de todos os Poderes, na União, nos Estados e nos Municípios. As iniciais formam a palavra LIMPE.
+| Princípio | O que pede |
+| Legalidade | Fazer só o que a lei autoriza |
+| Impessoalidade | Atender sem favorecer nem perseguir ninguém |
+| Moralidade | Agir com honestidade |
+| Publicidade | Dar transparência aos atos |
+| Eficiência | Ter bom resultado. Entrou em 1998 |
+# Entrada no serviço público
+- Concurso: de provas ou de provas e títulos. Vale por até 2 anos e pode ser prorrogado uma vez, por igual período.
+- Estrangeiros: também podem ocupar cargos, na forma da lei.
+- Contratação temporária: só para necessidade passageira de excepcional interesse público.
+# Função de confiança e cargo em comissão
+| | Função de confiança | Cargo em comissão |
+| Quem ocupa | Só quem tem cargo efetivo | Pode ser pessoa de fora, respeitado o mínimo de servidores de carreira |
+| Para que serve | Direção, chefia e assessoramento | Direção, chefia e assessoramento |
+# Acumulação de cargos
+A regra é não acumular. A exceção pede horários compatíveis e vale para três casos:
+- Dois cargos de professor.
+- Um de professor com outro de qualquer natureza.
+- Dois de profissionais de saúde com profissão regulamentada.
+Até dezembro de 2025, o segundo cargo do professor tinha de ser técnico ou científico. A Emenda nº 138/2025 tirou essa exigência.
+# Dano causado a alguém
+A entidade pública paga o prejuízo que seu agente causou, sem que a vítima precise provar culpa. Depois, ela cobra do agente, mas só se ele agiu com dolo ou culpa. Essa cobrança se chama direito de regresso.
+# Art. 38: servidor eleito
+| Mandato | O que acontece |
+| Federal, estadual ou distrital | Fica afastado do cargo |
+| Prefeito | Fica afastado e escolhe a remuneração |
+| Vereador com horário compatível | Trabalha nos dois e recebe pelos dois |
+| Vereador sem horário compatível | Segue a regra do prefeito |
 # Art. 41: estabilidade
-O servidor nomeado para cargo efetivo em virtude de concurso fica estável após 3 anos de efetivo exercício, com avaliação especial de desempenho. Depois disso, só perde o cargo por sentença judicial transitada em julgado, processo administrativo com ampla defesa ou avaliação periódica de desempenho, na forma de lei complementar.
+Vem depois de 3 anos de efetivo exercício, com avaliação especial de desempenho feita por comissão. Depois disso, o servidor só perde o cargo por:
+- Sentença judicial transitada em julgado, ou seja, sem mais recurso.
+- Processo administrativo com ampla defesa.
+- Avaliação periódica de desempenho, na forma de lei complementar, com ampla defesa.
+# Exemplo resolvido
+Rita é professora concursada e quer assumir também um cargo de motorista, com horários compatíveis. Ela pode?
+- Passo 1: um dos cargos é de professor? Sim.
+- Passo 2: o outro pode ser de qualquer natureza? Sim, desde a Emenda nº 138/2025.
+- Passo 3: os horários são compatíveis? Sim. Então ela pode acumular.
+# Onde mais se erra
+| Parece | Mas é |
+| Estabilidade em 2 anos | São 3 anos. Dois é a validade do concurso |
+| O concurso vale sempre 2 anos | Vale ATÉ 2 anos |
+| A vítima deve provar a culpa | A culpa só importa quando a entidade cobra do agente |
+| O demitido que volta é reconduzido | Ele é reintegrado. Reconduzido é quem estava na vaga |
 > Dois anos é a validade do concurso. Três anos é a estabilidade.`,
 r15: `# Dois jeitos de usar a palavra
 - Denotação: sentido próprio, o do dicionário. “O rio secou.”
@@ -355,21 +390,55 @@ Pública, privada, híbrida (mistura das duas) e comunitária.
 # Armazenamento
 Google Drive, OneDrive e Dropbox guardam e sincronizam arquivos. Ao compartilhar, escolhe-se se a pessoa pode ver, comentar ou editar. Se um arquivo sincronizado é apagado em um aparelho, ele some nos outros, e costuma ficar na lixeira por um tempo.
 > Sincronizar não é o mesmo que ter cópia de segurança. O erro também é sincronizado.`,
-r61: `# Níveis e modalidades
-A educação escolar tem dois níveis (art. 21): educação básica, formada por educação infantil, ensino fundamental e ensino médio, e educação superior.
-A educação básica obrigatória e gratuita vai dos 4 aos 17 anos.
+r61: `# Para que serve este assunto
+A LDB, Lei nº 9.394/1996, é a lei que organiza a educação no país. Aqui estão os níveis de ensino, os princípios e a tarefa de cada governo. É a lei mais cobrada em concurso da educação.
+# Níveis e etapas
+A educação escolar tem dois níveis: educação básica e educação superior (art. 21).
+| Etapa da básica | Idade | O que lembrar |
+| Creche | Até 3 anos | A família escolhe se matricula |
+| Pré-escola | 4 e 5 anos | Matrícula obrigatória |
+| Ensino fundamental | A partir dos 6 anos | Dura 9 anos |
+| Ensino médio | Depois do fundamental | Dura pelo menos 3 anos |
+O ensino obrigatório e gratuito vai dos 4 aos 17 anos.
 # Princípios (art. 3º)
-Igualdade de condições de acesso e permanência, liberdade de aprender e ensinar, pluralismo de ideias, gratuidade do ensino público, valorização do profissional da educação, gestão democrática e garantia de padrão de qualidade, entre outros.
+- Igualdade para entrar e permanecer na escola.
+- Liberdade de aprender, ensinar e pesquisar.
+- Pluralismo de ideias e respeito à tolerância.
+- Gratuidade do ensino público.
+- Valorização do profissional da educação.
+- Gestão democrática do ensino público.
+- Padrão de qualidade.
+- Respeito à diversidade étnico-racial.
+- Educação ao longo da vida.
 # Quem faz o quê
-- União: coordena a política nacional e o plano nacional.
-- Estados: asseguram o ensino fundamental e oferecem, com prioridade, o ensino médio (art. 10, VI).
-- Municípios: oferecem educação infantil e, com prioridade, o ensino fundamental (art. 11, V).
-- Escolas: elaboram e executam a proposta pedagógica, administram pessoal e recursos e cumprem os dias letivos (art. 12).
-- Docentes: participam da proposta pedagógica e zelam pela aprendizagem (art. 13).
-# Organização
-A carga mínima anual é distribuída por, no mínimo, 200 dias de efetivo trabalho escolar, sem contar os exames finais (art. 24). No ensino fundamental, são 800 horas. No ensino médio, são 1.000 horas, pela Lei nº 14.945/2024.
-A escola avisa o Conselho Tutelar quando o aluno passa de 30% do percentual de faltas permitido em lei (art. 12, VIII).
-> Estado prioriza o ensino médio. Município prioriza o fundamental.`,
+| Quem | Tarefa principal |
+| União | Coordena a política nacional, faz o plano nacional e avalia o ensino |
+| Estado | Assegura o fundamental e oferece, com prioridade, o médio |
+| Município | Oferece a infantil e, com prioridade, o fundamental |
+| Escola | Elabora e executa a proposta pedagógica |
+| Docente | Participa da proposta e zela pela aprendizagem |
+Transporte escolar: o Estado cuida dos alunos da rede estadual, e o Município, dos alunos da rede municipal.
+# O Município pode ter ensino médio ou faculdade?
+Só com duas condições (art. 11, V): já atender bem a sua área e usar recursos acima do mínimo obrigatório.
+# Direito que pode ser cobrado (art. 5º)
+O acesso à educação básica obrigatória é direito público subjetivo. Qualquer cidadão, grupo de cidadãos, associação, sindicato ou o Ministério Público pode cobrar a vaga do poder público, até na Justiça. A ação é gratuita.
+# Ano escolar (arts. 23 e 24)
+- Fundamental: no mínimo 800 horas por ano.
+- Médio: no mínimo 1.000 horas por ano.
+- Nos dois: no mínimo 200 dias de trabalho com os alunos, sem contar os exames finais.
+- O calendário pode se adaptar ao clima e à economia do lugar, como na cheia dos rios. Só não pode diminuir as horas.
+# Exemplo resolvido
+Uma escola de ensino fundamental deu 190 dias de aula, com 5 horas por dia. Ela cumpriu a lei?
+- Passo 1: calcule as horas. 190 × 5 = 950 horas. Passou das 800.
+- Passo 2: confira os dias. 190 é menos que 200.
+- Passo 3: a lei pede as duas coisas. Ela não cumpriu, porque faltaram 10 dias.
+# Onde mais se erra
+| Parece | Mas é |
+| Estado só cuida do médio | Também assegura o fundamental |
+| Município nunca pode ter faculdade | Pode, com as duas condições |
+| Só os pais cobram a vaga | Qualquer cidadão pode cobrar |
+| Basta cumprir 800 horas | Também são precisos 200 dias |
+> Estado prioriza o médio. Município prioriza o fundamental.`,
 r64: `# Concordância verbal
 O verbo concorda com o núcleo do sujeito, e não com a palavra mais próxima. “A lista de candidatos foi publicada.”
 - Haver, no sentido de existir, e fazer, indicando tempo, ficam no singular: “Havia dúvidas”, “Faz dois anos”.
@@ -415,23 +484,56 @@ Manaus reúne o Polo Industrial e mais da metade da população do estado. No in
 # Desafios
 Distâncias, transporte caro, saneamento, garimpo ilegal, desmatamento e distribuição da renda.
 > Cassiterita é de Pitinga. Petróleo e gás são de Urucu. Guaraná é de Maués.`,
-r68: `# Quem é quem
-- Criança: até 12 anos incompletos.
-- Adolescente: de 12 a 18 anos (art. 2º).
-- Em casos expressos em lei, o Estatuto se aplica a pessoas entre 18 e 21 anos.
+r68: `# Para que serve este assunto
+O Estatuto da Criança e do Adolescente, ou ECA, é a Lei nº 8.069/1990. Ele protege quem tem menos de 18 anos. Na escola, mostra o que fazer diante de maus-tratos, faltas e violência.
+# Quem é quem (art. 2º)
+| Nome | Idade |
+| Criança | Até 12 anos incompletos |
+| Adolescente | De 12 a 18 anos |
+No dia em que faz 12 anos, a pessoa já é adolescente. Em casos previstos em lei, o Estatuto vale também entre 18 e 21 anos.
 # Ideia central
-Proteção integral com prioridade absoluta. O dever é da família, da comunidade, da sociedade em geral e do poder público (art. 4º).
-# Direito à educação
-Inclui igualdade de acesso e permanência na escola, respeito dos educadores, contestar critérios de avaliação, organização estudantil e vaga em escola pública próxima da residência (art. 53). Os pais têm a obrigação de matricular os filhos (art. 55).
+Proteção integral, com prioridade absoluta. O dever é da família, da comunidade, da sociedade e do poder público (art. 4º). Prioridade quer dizer:
+- Ser socorrido primeiro.
+- Ser atendido primeiro nos serviços públicos.
+- Ter preferência nas políticas sociais.
+- Receber parte especial dos recursos públicos.
+# Direitos na escola (art. 53)
+- Igualdade para entrar e permanecer.
+- Ser respeitado pelos educadores.
+- Contestar critérios de avaliação e recorrer às instâncias superiores da escola.
+- Participar de entidades estudantis, como o grêmio.
+- Vaga em escola pública perto de casa. Irmãos na mesma etapa têm vaga na mesma escola.
+Os pais devem matricular os filhos (art. 55). E têm direito de conhecer o processo pedagógico.
 # O que a escola comunica ao Conselho Tutelar (art. 56)
-- Maus-tratos envolvendo os alunos.
-- Faltas injustificadas repetidas e evasão, esgotados os recursos da escola.
-- Elevados níveis de repetência.
-- Negligência, abuso ou abandono, hipótese incluída em 2025 pela Lei nº 15.240.
-O dever cabe aos dirigentes de toda a educação básica. O texto antigo falava só em ensino fundamental.
-# Conselho Tutelar (art. 131)
-Órgão permanente e autônomo, não jurisdicional, encarregado pela sociedade de zelar pelos direitos da criança e do adolescente. Ele não julga nem aplica pena.
-> A criança que comete ato infracional recebe medida de proteção. O adolescente pode receber medida socioeducativa.`,
+- Maus-tratos contra seus alunos. Basta a suspeita (art. 13).
+- Faltas repetidas sem justificativa e evasão, depois de esgotar os recursos da escola.
+- Níveis altos de repetência.
+- Negligência, abuso ou abandono. Este caso entrou em 2025.
+O professor ou responsável pela escola que não comunica maus-tratos pode pagar multa (art. 245).
+# Educar sem violência (art. 18-A)
+É proibido usar castigo físico. Também é proibido o tratamento cruel ou degradante, aquele que humilha, ameaça gravemente ou ridiculariza.
+# Conselho Tutelar (arts. 131 a 137)
+| Característica | O que significa |
+| Permanente | Não fecha quando muda o governo |
+| Autônomo | Decide sem pedir autorização |
+| Não jurisdicional | Não é juiz e não julga |
+São 5 membros, escolhidos pela população, com mandato de 4 anos. Só o juiz pode rever as decisões do Conselho.
+# Ato infracional
+| | Criança | Adolescente |
+| Recebe | Medida de proteção | Medida socioeducativa, e também pode receber proteção |
+| Exemplos | Orientação, matrícula obrigatória | Advertência, reparar o dano, liberdade assistida, internação |
+# Exemplo resolvido
+Um professor nota marcas de agressão em um aluno de 8 anos. O menino diz que caiu. O que a escola faz?
+- Passo 1: há certeza? Não, mas há suspeita.
+- Passo 2: a lei exige prova? Não. A suspeita já basta.
+- Passo 3: quem recebe o aviso? O Conselho Tutelar. A escola comunica e não investiga por conta própria.
+# Onde mais se erra
+| Parece | Mas é |
+| Com 12 anos ainda é criança | Já é adolescente |
+| É preciso provar os maus-tratos | Basta a suspeita |
+| O Conselho Tutelar tira a criança da família | O afastamento da família é decisão do juiz |
+| Criança pode ser internada por ato infracional | Criança recebe medida de proteção |
+> Criança recebe proteção. Adolescente pode receber medida socioeducativa.`,
 r71: `# Ordem direta
 Sujeito, verbo, complemento, adjunto adverbial. “A escola entregou os livros ontem.” Nessa ordem, não se separa por vírgula o sujeito do verbo nem o verbo do complemento.
 # Ordem inversa

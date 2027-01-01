@@ -73,7 +73,7 @@ const REV = [1, 7, 30];
 const proxRev = t => { const n = (t.rev || []).length; return t.st && n < 3 ? mais(t.st, REV[n]) : null; };
 
 // Questões: id → {id, r, m, q, a[5] (a[0] é a correta), x, t, ia}
-const fixas = Object.fromEntries(QUESTOES.map(q => [q[0], { id: q[0], r: q[1], m: q[0].replace(/\d+$/, ''), q: q[2], a: q[3], x: q[4], t: q[5] }]).concat(OFICIAIS.map(q => [q.id, q])));
+const fixas = Object.fromEntries(QUESTOES.map(q => [q[0], { id: q[0], r: q[1], m: q[0].replace(/\d+$/, ''), q: q[2], a: q[3], x: q[4], t: q[5], ...(q[6] ? { nv: q[6], pq: q[7] } : {}) }]).concat(OFICIAIS.map(q => [q.id, q])));
 const questao = id => fixas[id] || UNIAO[id] || (S.ia[id] && { ...S.ia[id], id, ia: true });
 const todas = () => [...Object.values(fixas).filter(q => !oculto.has('q:' + q.id)), ...Object.keys(S.ia).filter(i => !S.ia[i].fora).map(questao)];
 const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };

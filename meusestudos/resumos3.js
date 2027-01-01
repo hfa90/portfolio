@@ -301,121 +301,241 @@ Usa certificado e duas chaves. Assina-se com a chave privada e confere-se com a 
 - Não repúdio: quem assinou não pode negar.
 Ela não esconde o conteúdo. Quem garante o sigilo é a criptografia do documento.
 > Incremental olha para o último backup. Diferencial olha para o último completo.`,
-r19: `# Administração pública (arts. 104 a 109)
-É o conjunto dos órgãos dos Poderes do Estado e dos Municípios e de suas entidades descentralizadas. A finalidade é promover o bem-estar geral.
+r19: `# Para que serve este assunto
+A Constituição do Amazonas repete muita coisa da Federal e acrescenta regras do estado. A banca cobra a administração pública (arts. 104 a 109) e a educação (arts. 198 a 204).
+# Administração direta e indireta
+| Direta | Indireta |
+| Órgãos dos Poderes do Estado e dos Municípios | Entidades com vida própria |
+| Exemplo: secretarias | Autarquias, empresas públicas, sociedades de economia mista e fundações públicas |
+Também são da indireta as outras entidades de direito privado controladas pelo Estado ou pelos Municípios.
+# Regras da administração
 - Princípios do art. 109: legalidade, impessoalidade, moralidade, publicidade e eficiência.
-- Administração indireta: autarquias, empresas públicas, sociedades de economia mista e fundações públicas.
-- Concurso: validade de até 2 anos, prorrogável uma vez, por igual período.
-- Cargos em comissão e funções de confiança: só para direção, chefia e assessoramento.
-- Jornada: até 8 horas por dia e 44 por semana, com regra própria para plantão.
-# Educação (arts. 198 a 204)
-É direito de todos e dever do Estado e da família. Prepara para a vida, o trabalho e a cidadania.
+- Certidão: a Administração tem até 15 dias para entregar a quem pedir, se o assunto não for sigiloso.
+- Publicação: lei e ato administrativo precisam sair no órgão oficial. Sem isso, o ato é nulo.
+- Concurso: vale por até 2 anos, prorrogável uma vez, por igual período.
+- Cargo em comissão e função de confiança: só para direção, chefia e assessoramento.
+# Educação: a base (arts. 198 e 199)
+É direito de todos e dever do Estado e da família, com a colaboração da sociedade. O Sistema Estadual reúne os órgãos de ensino, as escolas estaduais e municipais e as particulares. Todas seguem:
 - Igualdade para entrar e permanecer na escola.
-- Ensino público gratuito em estabelecimentos oficiais.
-- Gestão democrática, com participação da comunidade.
-- Comunidades indígenas: garantia de uso das línguas maternas e de processos próprios de aprendizagem.
-- Ensino religioso: matrícula facultativa.
-# Dinheiro da educação
-Estado e Municípios aplicam, por ano, no mínimo 25% da receita de impostos no ensino público.
-# Conselho e plano
-- Conselho Estadual de Educação: analisa e aprova o Plano Estadual de Educação e fiscaliza sua execução. Autoriza o funcionamento de escolas particulares.
-- Objetivos do plano: acabar com o analfabetismo, atender a todos, melhorar a qualidade e preparar para o trabalho.
+- Preservação de valores educacionais, regionais e locais.
+- Liberdade de organização para alunos, professores, funcionários e pais.
+- Uso das línguas maternas e de processos próprios nas comunidades indígenas.
+- Ensino da arte e da educação física.
+# Só na escola pública
+- Ensino gratuito.
+- Gestão democrática, na forma da lei, com participação da comunidade.
+- Ingresso por concurso de provas e títulos.
+- Ensino religioso no fundamental, com matrícula facultativa e aberto a todos os credos.
+# Dinheiro (art. 200)
+Estado e Municípios aplicam por ano, no mínimo, 25% da receita de impostos no ensino público. Obra de infraestrutura urbana ou rural não entra nessa conta, mesmo que ajude a escola. Até 10 de março, o Poder Público publica quanto aplicou.
+# Conselho Estadual de Educação (art. 202)
+| O Conselho faz | O Conselho não faz |
+| Analisa e aprova o Plano Estadual de Educação | Não nomeia secretários |
+| Fiscaliza a execução do plano | Não realiza concurso |
+| Autoriza escola particular e avalia a qualidade | Não fixa salário de servidor |
+| Cria normas para o sistema de ensino | Não julga as contas do Governador |
+# Plano Estadual de Educação (art. 203)
+Tem duração plurianual, isto é, de vários anos. Os cinco objetivos são acabar com o analfabetismo, atender todos na escola, melhorar a qualidade, preparar para o trabalho e promover as áreas humanística, científica e tecnológica.
+# Exemplo resolvido
+Um Município gastou R$ 2 milhões para asfaltar a rua de uma escola e quer contar o valor nos 25%. Pode?
+- Passo 1: o asfalto é obra de infraestrutura urbana.
+- Passo 2: o art. 200, § 9º, exclui essas obras, mesmo quando ajudam a escola.
+- Passo 3: então o valor não entra na conta.
+# Onde mais se erra
+| Parece | Mas é |
+| Secretaria é da administração indireta | É da direta |
+| O Estado aplica 18% em ensino | São 25%. Os 18% são da União |
+| O Conselho só dá opinião sobre o plano | Ele analisa, aprova e fiscaliza |
+| A certidão sai em 30 dias | O prazo máximo é de 15 dias |
 > São 25%, no mínimo, tanto para o Estado quanto para os Municípios.`,
-r26: `# Formas de entrar ou voltar ao cargo
-- Nomeação: em caráter efetivo, com concurso, ou em comissão.
-- Promoção: crescimento na carreira.
-- Reintegração: volta de quem foi demitido, por decisão administrativa ou judicial, com ressarcimento.
-- Reversão: volta do aposentado, a pedido ou por iniciativa da Administração (ex officio).
-- Aproveitamento: volta de quem estava em disponibilidade.
-- Readaptação: mudança para função compatível com uma limitação de saúde, avaliada por junta médica.
-A lei ainda cita acesso, readmissão e transferência. A nota da edição oficial informa que a Constituição atual não os recebeu.
-# Posse
-- Prazo: 30 dias da publicação, prorrogável por igual período.
-- Existe na nomeação. Não existe em promoção, reintegração nem readaptação.
-- Por procuração: possível para quem está ausente do Estado em missão da Administração ou em casos especiais.
-- Exige nacionalidade, 18 anos, direitos políticos, serviço militar em dia, saúde e declaração de bens.
-# Exercício
-É o começo do trabalho de fato.
-- Prazo: 30 dias da posse.
-- Se a pessoa não entrar em exercício, o ato de provimento fica sem efeito.
-# Vacância
-O cargo fica vago por exoneração, demissão, promoção, readaptação, aposentadoria ou falecimento, entre outros casos.
+r26: `# Para que serve este assunto
+A Lei nº 1.762/1986 é o Estatuto dos servidores do Amazonas. Esta parte mostra como a pessoa entra no cargo, volta para ele ou sai. A banca troca os nomes de propósito.
+# Entrar: nomeação, posse e exercício
+| Passo | O que é | Prazo |
+| Nomeação | O ato que chama a pessoa para o cargo | Dentro da validade do concurso |
+| Posse | A pessoa assina o termo e assume o compromisso | 30 dias da publicação, prorrogável por igual período |
+| Exercício | O começo do trabalho de fato | 30 dias da posse |
+Quem perde o prazo da posse ou do exercício não é punido. O ato de provimento fica sem efeito, como se a nomeação não tivesse existido.
+# Detalhes da posse
+- Só existe na nomeação. Não há posse em promoção, reintegração nem readaptação.
+- Por procuração: é possível para quem está fora do Estado em missão da Administração ou em casos especiais.
+- Requisitos: nacionalidade, 18 anos, direitos políticos, serviço militar em dia para os homens, saúde atestada por junta médica, condições próprias do cargo e declaração de bens.
+# Voltar ou mudar de cargo
+| Nome | Quem | Por quê |
+| Reintegração | O demitido | A demissão foi anulada. Recebe tudo o que perdeu |
+| Reversão | O aposentado | A pedido ou por iniciativa da Administração |
+| Aproveitamento | Quem estava em disponibilidade | Surgiu vaga em cargo compatível |
+| Readaptação | Quem tem limitação de saúde | Precisa de função compatível |
+A lei ainda cita acesso, readmissão e transferência. A edição oficial avisa que essas formas não valem mais, porque a Constituição de 1988 exige concurso.
+# Crescer: promoção
+- Horizontal: muda de referência na mesma classe. Não depende de vaga.
+- Vertical: passa para a classe seguinte. Depende de vaga.
+- Critérios: antiguidade e merecimento, um de cada vez, começando pela antiguidade.
+# Mudar de lugar: remoção
+É a ida de um órgão para outro, dentro da mesma repartição. Pode ser a pedido, por permuta ou por iniciativa da Administração. Não é forma de entrar no cargo.
+# Sair: vacância
+O cargo fica vago por exoneração, demissão, promoção, readaptação, aposentadoria ou falecimento.
+- Exoneração: não é castigo. Ocorre a pedido, na saída do cargo em comissão ou na reprovação do estágio.
+- Demissão: é castigo por falta grave.
+# Exemplo resolvido
+Paulo foi demitido. Dois anos depois, a Justiça anulou a demissão, sem mais recurso. Como ele volta?
+- Passo 1: Paulo era demitido, não aposentado. Não é reversão.
+- Passo 2: a demissão foi anulada. É reintegração.
+- Passo 3: ele volta com todos os direitos e vantagens do período.
+# Onde mais se erra
+| Parece | Mas é |
+| Reversão é do demitido | Reversão é do aposentado |
+| O prazo do exercício conta da nomeação | Conta da posse |
+| Quem não toma posse é demitido | O ato fica sem efeito |
+| Exoneração é punição | Punição é a demissão |
 > Reintegração é do demitido. Reversão é do aposentado. Aproveitamento é de quem está em disponibilidade.`,
-r33: `# Estágio probatório
-- Dura 3 anos de exercício.
-- A avaliação é feita por comissão especial.
-- Reprovado: é exonerado. Se já era estável em outro cargo, é reconduzido.
-# Estabilidade
-Vem depois dos 3 anos, para cargo efetivo. O estável só perde o cargo por sentença transitada em julgado, processo administrativo com ampla defesa ou avaliação periódica de desempenho.
+r33: `# Para que serve este assunto
+Mostra os direitos do servidor do Amazonas na Lei nº 1.762/1986: como ganha estabilidade, quando tira férias e em quais licenças continua recebendo.
+# Estágio probatório e estabilidade
+- O estágio dura 3 anos de exercício. Uma comissão especial avalia o desempenho.
+- Durante o estágio, a lei admite afastamento por férias, licença para tratamento de saúde ou cargo em comissão de direção, chefia ou assessoramento superior.
+- Aprovado: fica estável. Reprovado: é exonerado. Se já era estável em outro cargo, volta a ele, e isso se chama recondução.
+- O estável só perde o cargo por sentença sem mais recurso, processo administrativo ou avaliação periódica, com ampla defesa.
 # Férias
 - São 30 dias por ano, com mais um terço da remuneração.
-- O direito começa depois do primeiro ano.
-- É proibido descontar faltas nas férias.
-- Podem acumular até 3 períodos, por grande necessidade do serviço.
-# Licenças
-- Saúde própria: com inspeção médica e remuneração.
-- Doença em pessoa da família: com remuneração e perícia. Vale até parente de segundo grau.
-- Acompanhar cônjuge: sem remuneração.
-- Interesse particular: a critério da Administração e sem remuneração.
-- Serviço militar: com remuneração, descontado o que receber lá.
-- Especial: 3 meses a cada 5 anos de efetivo exercício.
-# Faltas sem prejuízo
-- Casamento: até 8 dias.
-- Falecimento na família, nos casos da lei: até 8 dias.
-- Doença: até 3 faltas por mês, com atestado.
-- Doação de sangue à Fundação Hemoam: folga no dia.
-> Interesse particular não é direito automático. A Administração pode negar, e o tempo não conta.`,
-r40: `# Deveres (art. 149)
+- O direito começa depois do primeiro ano de exercício.
+- Falta não pode ser descontada das férias.
+- Dá para acumular até 3 períodos, por grande necessidade do serviço, declarada por escrito.
+# Licenças: quem paga?
+| Licença | Remuneração | Detalhe |
+| Saúde própria | Com | Depende de inspeção médica |
+| Doença na família | Com | Até parente de segundo grau, com junta médica |
+| Serviço militar | Com | Desconta o que receber no serviço militar |
+| Especial | Com | 3 meses a cada 5 anos de exercício |
+| Acompanhar cônjuge | Sem | Cônjuge removido, transferido ou eleito |
+| Interesse particular | Sem | A Administração decide se concede |
+# Licença especial: o que impede
+No período de 5 anos, o servidor não pode ter sofrido suspensão, faltado sem justificar ou tirado licença para interesse particular. Ele pode juntar dois períodos e tirar 6 meses.
+# Licença para interesse particular
+- A Administração pode negar.
+- O servidor espera a resposta trabalhando.
+- Pode ser interrompida a qualquer tempo, pelos dois lados.
+- O tempo não conta para nada, nem para o estágio probatório.
+# Ausências permitidas
+| Motivo | Limite |
+| Casamento | Até 8 dias |
+| Falecimento na família, nos casos da lei | Até 8 dias |
+| Doença com atestado | Até 3 faltas por mês |
+| Doação de sangue à Fundação Hemoam | O dia da doação |
+# Exemplo resolvido
+Lúcia trabalha há 10 anos sem falta nem punição. Nunca tirou licença especial. Quantos meses ela pode tirar?
+- Passo 1: cada 5 anos dão 3 meses.
+- Passo 2: em 10 anos, são dois períodos.
+- Passo 3: a lei deixa juntar dois. São 6 meses, com todos os direitos do cargo.
+# Onde mais se erra
+| Parece | Mas é |
+| A licença particular é um direito garantido | Depende da decisão da Administração |
+| Licença para acompanhar cônjuge é paga | É sem remuneração |
+| A licença especial vem a cada 10 anos | É a cada 5 anos |
+| Férias acumulam sem limite | São no máximo 3 períodos |
+> Licença para cuidar da saúde, sua ou da família, é paga. Por interesse particular, não.`,
+r40: `# Para que serve este assunto
+A Lei nº 1.762/1986 lista o que o servidor deve fazer (art. 149) e o que não pode fazer (art. 150). A banca conta uma história da repartição e pergunta se a conduta é dever ou proibição.
+# Deveres (art. 149)
 - Lealdade e respeito às instituições.
-- Assiduidade e pontualidade.
-- Cumprir ordens superiores e representar quando forem manifestamente ilegais.
-- Trabalhar com zelo e presteza.
-- Guardar sigilo sobre os assuntos da repartição.
-- Economizar material e cuidar do patrimônio.
-- Tratar bem os colegas e o público. A lei chama isso de urbanidade.
-- Cooperar com os colegas.
-- Conhecer as leis e normas da função.
-- Ter comportamento digno.
+- Assiduidade e pontualidade: não faltar e chegar na hora.
+- Cumprir ordens superiores, e representar quando forem claramente ilegais.
+- Zelo e presteza: fazer o trabalho com cuidado e sem demora.
+- Sigilo sobre os assuntos da repartição.
+- Economia de material e cuidado com o patrimônio.
+- Urbanidade: tratar com educação os colegas e o público.
+- Cooperação com os colegas.
+- Conhecer as leis e as normas da função.
+- Comportamento digno da função pública.
+# O que é representar
+É avisar por escrito a autoridade competente de que existe algo ilegal. O servidor não cumpre calado e também não sai brigando: ele comunica.
 # Proibições (art. 150)
-- Falar das autoridades de modo desrespeitoso em documento oficial. Crítica doutrinária em trabalho assinado é permitida.
-- Retirar, modificar ou substituir documento sem autorização.
-- Usar material ou bem do Estado em serviço particular.
+- Falar de autoridade de modo desrespeitoso em documento oficial.
+- Retirar, modificar ou trocar documento sem autorização.
+- Usar material do Estado em serviço particular.
 - Tirar proveito pessoal do cargo.
-- Pressionar subordinados por motivo partidário.
-- Receber propina, presente ou vantagem por causa do cargo.
-- Passar a pessoa de fora o trabalho que é seu.
-- Fazer comércio, salvo como acionista, cotista ou comanditário.
+- Pressionar subordinado por motivo partidário.
+- Receber presente, propina ou comissão por causa do cargo.
+- Praticar usura, isto é, emprestar cobrando juros abusivos.
+- Passar lista de donativos ou fazer homenagem a chefe na repartição.
+- Entregar a pessoa de fora o trabalho que é seu.
+- Ter comércio ou ser sócio que administra.
 - Tratar de assunto particular no local de trabalho.
-# Atenção: greve e sindicato
-A lei de 1986 proíbe os dois. A Constituição de 1988 garante ao servidor civil a associação sindical e o direito de greve, nos limites da lei. Veja se a questão pede “segundo a Lei nº 1.762”.
+# Pode ou não pode?
+| Situação | Resposta |
+| Criticar um ato em trabalho assinado, com base técnica | Pode |
+| Falar mal do ato dentro de um despacho | Não pode |
+| Ter ações de uma empresa | Pode |
+| Gerenciar empresa que vende para o Estado | Não pode |
+| Cuidar do pedido de aposentadoria da mãe na repartição | Pode, até parente de segundo grau |
+| Cuidar do pedido de um vizinho | Não pode |
+# Greve e sindicato: cuidado
+O texto de 1986 proíbe os dois. A Constituição de 1988 garante ao servidor a associação sindical e o direito de greve, nos limites da lei. Veja se a questão pede “segundo a Lei nº 1.762” ou “segundo a Constituição”.
 # Acumulação de cargos
-Proibida, salvo com horários compatíveis: dois de professor; um de professor com outro técnico ou científico; dois de médico, no texto da lei. A Constituição Federal ampliou para dois de profissionais de saúde.
+Proibida, salvo com horários compatíveis.
+| Caso | Lei nº 1.762 | Constituição Federal hoje |
+| Dois de professor | Permite | Permite |
+| Um de professor com outro | Só técnico ou científico | De qualquer natureza |
+| Saúde | Dois de médico | Dois de profissionais de saúde |
+Se houve acumulação proibida com boa-fé, o servidor tem 5 dias para escolher um dos cargos. Com má-fé, é demitido.
+# Exemplo resolvido
+O chefe manda Ana trocar a data de um protocolo para esconder um atraso. O que ela faz?
+- Passo 1: a ordem é claramente ilegal? Sim. Mudar a data é falsificar o documento.
+- Passo 2: ela cumpre? Não.
+- Passo 3: ela representa, ou seja, comunica o fato à autoridade competente.
+# Onde mais se erra
+| Parece | Mas é |
+| Toda ordem deve ser cumprida | A ordem claramente ilegal gera o dever de representar |
+| Servidor não pode ter ações | Pode ser acionista, cotista ou comanditário |
+| Presente pequeno é permitido | A lei proíbe de qualquer espécie, se for por causa do cargo |
+| Urbanidade é cuidar da cidade | É tratar as pessoas com educação |
 > Ordem ilegal: não cumpra calado. O dever é representar.`,
-r47: `# Três responsabilidades
-Civil (reparar o dano), penal (crime) e administrativa (falta no serviço). As sanções podem se somar, porque as instâncias são independentes.
-# Penas (art. 156)
-- Repreensão: por escrito, por indisciplina ou descumprimento de dever.
-- Suspensão: até 90 dias, por falta grave ou reincidência.
-- Demissão: para as faltas mais graves.
-- Cassação de aposentadoria ou disponibilidade: para quem cometeu, na ativa, falta punível com demissão.
-Na escolha da pena, pesam a gravidade, o dano e os antecedentes.
-# Casos de demissão
-- Crime contra a administração pública.
+r47: `# Para que serve este assunto
+Mostra o que acontece quando o servidor do Amazonas comete uma falta: quais são as penas, os prazos e o caminho da apuração. A banca cobra números e troca um pelo outro.
+# Três responsabilidades
+| Tipo | O que trata |
+| Civil | Reparar o prejuízo causado |
+| Penal | Responder por crime |
+| Administrativa | Responder por falta no serviço |
+Elas são independentes. O servidor pode responder pelas três ao mesmo tempo, pelo mesmo fato.
+# As quatro penas
+| Pena | Quando | Prescreve em |
+| Repreensão | Indisciplina ou descumprimento de dever. É por escrito | 2 meses |
+| Suspensão | Falta grave ou reincidência. Até 90 dias | 2 anos |
+| Demissão | Faltas do art. 161 | 5 anos |
+| Cassação de aposentadoria ou disponibilidade | Falta punível com demissão, cometida na ativa | 5 anos |
+Prescrever é perder o prazo para punir. O prazo conta do dia em que a autoridade soube da falta, e para quando o processo é aberto.
+# O que leva à demissão
 - Abandono de cargo: mais de 30 dias seguidos sem justa causa.
-- Inassiduidade habitual: 60 dias intercalados em 12 meses.
-- Insubordinação grave.
-- Agressão física em serviço, salvo legítima defesa.
-- Revelação de sigilo, corrupção e uso irregular de dinheiro público.
-# Prescrição
-- Repreensão: 2 meses.
-- Suspensão: 2 anos.
-- Demissão e cassação: 5 anos.
-O prazo conta de quando a autoridade soube da falta.
-# Apuração
-- A autoridade que sabe da irregularidade é obrigada a apurar.
-- Sindicância: investiga quando falta definir o fato ou o autor. Prazo de 30 dias, prorrogável.
-- Processo sumário: para faltas que não levam à demissão.
-- Inquérito administrativo: para suspensão acima de 30 dias, demissão ou cassação. Comissão de 5 funcionários estáveis e ampla defesa.
-- Suspensão preventiva: até 30 dias, prorrogável até 90. Afasta para não atrapalhar a apuração. Não é pena.
+- Inassiduidade habitual: 60 dias intercalados em 12 meses, sem justificar.
+- Crime contra a administração pública e corrupção.
+- Insubordinação grave em serviço.
+- Ofensa física em serviço, salvo em legítima defesa.
+- Revelar informação sigilosa.
+- Uso irregular de dinheiro público ou prejuízo aos cofres públicos.
+- Acumular cargos de má-fé.
+# Como se escolhe a pena
+Pesam a natureza e a gravidade da falta, o dano ao serviço e os antecedentes do servidor.
+# Como se apura
+| Caminho | Quando se usa |
+| Sindicância | O fato ou o autor ainda não está claro. Prazo de 30 dias, prorrogável |
+| Processo sumário | A falta não leva à demissão |
+| Inquérito administrativo | Suspensão acima de 30 dias, demissão ou cassação |
+O inquérito é feito por comissão de 5 servidores estáveis. Dois deles, no mínimo, são formados em Direito. O servidor tem ampla defesa e precisa de defensor.
+# Suspensão preventiva não é pena
+Ela afasta o servidor para ele não atrapalhar a apuração. Dura até 30 dias e pode chegar a 90.
+# Revisão
+Pode ser pedida a qualquer tempo, se aparecer fato novo que mostre a inocência. Dizer só que a pena foi injusta não basta. A revisão nunca aumenta a pena.
+# Exemplo resolvido
+Em 12 meses, Davi faltou 62 dias alternados, sem justificar. Que falta ele cometeu?
+- Passo 1: as faltas foram seguidas? Não. Então não é abandono.
+- Passo 2: foram 60 ou mais, intercaladas, em 12 meses? Sim. É inassiduidade habitual.
+- Passo 3: a pena é demissão, depois de inquérito com ampla defesa.
+# Onde mais se erra
+| Parece | Mas é |
+| Advertência verbal é pena | A lei traz a repreensão, por escrito |
+| Abandono é faltar 60 dias | São mais de 30 dias seguidos |
+| Aposentado não pode ser punido | Pode ter a aposentadoria cassada |
+| Suspensão preventiva é castigo | É só um afastamento durante a apuração |
 > Decore em dupla: 30 seguidos é abandono; 60 intercalados é inassiduidade.`,
 });
