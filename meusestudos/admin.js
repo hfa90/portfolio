@@ -31,7 +31,7 @@ ${!ad.us ? esperaAd : ad.us.length ? `<div class="tabela"><table><thead><tr><th>
 }
 // Refaz o desempenho a partir dos documentos da conta, sem tocar nos dados de quem está olhando.
 function contaDe(docs) {
-  const cg = docs.find(d => d.col === 'cfg' && d.id === 'concurso')?.v?.cargo, pf = cg && cg !== 'at' && PACOTES[cg] ? cg + '_' : ''; docs = docs.map(d => ({ ...d, id: limpo(d.col, d.id, pf) })).filter(d => d.id !== null);      // só o cargo que a pessoa estuda agora
+  const cg = docs.find(d => d.col === 'cfg' && d.id === 'concurso')?.v?.cargo, pf = cg && cg !== 'at' && CARGOS['seduc-am'][cg] ? cg + '_' : ''; docs = docs.map(d => ({ ...d, id: limpo(d.col, d.id, pf) })).filter(d => d.id !== null);      // só o cargo que a pessoa estuda agora
   const g = c => docs.filter(d => d.col === c && d.v), por = {}, dias = {}, ex = g('exams').filter(d => Array.isArray(d.v.qs) && d.v.r && typeof d.v.r === 'object').map(d => ({ ...d.v, id: d.id })).sort((a, b) => b.ts - a.ts); let min = 0;
   for (const p of ex) for (const i of p.qs) { const m = questao(i)?.m; if (!m) continue; const x = por[m] ||= [0, 0]; x[0]++; x[1] += p.r[i] === 0; }
   for (const l of g('logs')) { const n = Number(l.v.min) || 0; min += n; dias[l.v.dt] = (dias[l.v.dt] || 0) + n; }
@@ -86,7 +86,7 @@ function dConteudo(id) {
   if (c) abrir(`<form data-f="adconteudo" data-v="${e(id || '')}" data-t="${t}"><h2 id="dlg-t">${id ? 'Editar' : 'Criar'} ${{ aviso: 'aviso', apostila: 'apostila', questao: 'questão', assunto: 'assunto', concurso: 'concurso' }[t]}</h2>${c()}${fimC(x)}</form>`);
 }
 const PORCARGO = ['apostila', 'questao', 'assunto', 'video'];      // o que vale para um cargo só
-const faixaCargo = () => `<p class="faixac"><span>Você está organizando o conteúdo de <strong>${e(nomeCargo())}</strong>. Para mexer no do outro cargo, troque de cargo.</span><button class="b" data-a="trocarconc">Trocar cargo</button></p>`;
+const faixaCargo = () => `<p class="faixac"><span>Você está organizando o conteúdo de <strong>${e(nomeCargo())}</strong>. Para mexer no de outro cargo, troque de cargo.</span><button class="b" data-a="trocarconc">Trocar cargo</button></p>`;
 async function salvarConteudo(id, tipo, dados, pub) { if (PORCARGO.includes(tipo)) dados = { ...dados, cargo: Cont.find(y => y.id === id)?.dados.cargo || (id ? 'at' : CARGO) }; const r = await pedir('estudos_adm_conteudo_salvar', { p_id: id || null, p_tipo: tipo, p_dados: dados, p_publicado: pub }); await buscarConteudo(); return r; }
 // Senha provisória fácil de ditar e difícil de adivinhar.
 const senhaNova = () => { const l = 'abcdefghjkmnpqrstuvwxyz23456789', r = crypto.getRandomValues(new Uint32Array(12)); return [...r].map((n, i) => l[n % l.length] + (i === 3 || i === 7 ? '-' : '')).join(''); };

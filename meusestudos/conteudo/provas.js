@@ -1,0 +1,64 @@
+// Provas que não carregam com a página: cada uma baixa o próprio conteúdo (conteudo/<código>.js) só quando a pessoa a escolhe.
+// A lista de cargos usa esta tabela; a quantidade de assuntos e questões vem de indice.js. Requisitos: Anexo II do Edital 01/2026 da SEDUC/AM.
+// código: [nome, letras dos assuntos, cor, modalidades além do regular (e = Educação Especial, p = prisional, m = mediado por tecnologia), formação]
+const DISCIPLINAS = {
+  dlp: ['Língua Portuguesa', 'lp', '#b81d4b', 'epm', 'Licenciatura em Letras, Língua Portuguesa'], dma: ['Matemática', 'ma', '#1f62c9', 'epm', 'Licenciatura em Matemática'],
+  dci: ['Ciências', 'ci', '#0f7a4c', 'pm', 'Licenciatura em Ciências Naturais ou Biológicas'], dge: ['Geografia', 'ge', '#0e7490', 'epm', 'Licenciatura em Geografia'],
+  dhi: ['História', 'hi', '#a1500f', 'epm', 'Licenciatura em História'], din: ['Língua Inglesa', 'in', '#5a5480', 'pm', 'Licenciatura em Letras, Inglês'],
+  dbi: ['Biologia', 'bi', '#3f7d20', 'pm', 'Licenciatura em Biologia ou Ciências Biológicas'], dfi: ['Física', 'fi', '#2b4acb', 'pm', 'Licenciatura em Física'],
+  dqu: ['Química', 'qu', '#8a2f8f', 'epm', 'Licenciatura em Química'], def: ['Educação Física', 'ef', '#c2410c', 'em', 'Licenciatura em Educação Física, com registro no CREF'],
+  dar: ['Artes', 'ar', '#c0266b', 'm', 'Licenciatura em Artes, Dança, Música ou Teatro'], dfl: ['Filosofia', 'fl', '#4b4453', 'pm', 'Licenciatura em Filosofia'],
+  dso: ['Sociologia', 'so', '#92510a', 'm', 'Licenciatura em Sociologia ou Ciências Sociais'], der: ['Ensino Religioso', 'er', '#6d5a12', 'm', 'Licenciatura ou especialização em Ensino Religioso'],
+  des: ['Língua Espanhola', 'es', '#b42318', 'm', 'Licenciatura em Letras, Espanhol'], dfr: ['Língua Francesa', 'fr', '#1d4f91', 'm', 'Licenciatura em Letras, Francês'], dja: ['Língua Japonesa', 'ja', '#a3173a', 'm', 'Licenciatura em Letras, Japonês'],
+};
+const ESPECIAIS = {
+  esr: ['Sala de Recursos', 'sr', '#0f7a4c', 'Pedagogia, Letras ou Educação Especial, com curso na área'], epa: ['Profissional de Apoio ao Escolar', 'pa', '#c2410c', 'Licenciatura, com curso de Educação Especial'],
+  eli: ['Libras', 'li', '#1f62c9', 'Letras Libras, ou licenciatura com proficiência'], eit: ['Intérprete de Libras', 'it', '#8a2f8f', 'Licenciatura, com curso e proficiência em interpretação'],
+};
+const APOIO = {
+  abi: ['Bibliotecário', 'bb', '#a1500f', 'Cuida da biblioteca, do acervo e da formação de leitores.', 'Biblioteconomia'], anu: ['Nutricionista', 'nu', '#3f7d20', 'Planeja e acompanha a alimentação escolar.', 'Nutrição'],
+  aas: ['Assistente Social', 'as', '#b81d4b', 'Garante direitos de alunos e famílias na escola.', 'Serviço Social'], aps: ['Psicólogo', 'ps', '#5a5480', 'Apoia alunos, professores e famílias.', 'Psicologia'],
+  aco: ['Contador', 'co', '#1f62c9', 'Cuida da contabilidade e do orçamento público.', 'Ciências Contábeis'], aec: ['Engenheiro Civil', 'ec', '#92510a', 'Projeta e fiscaliza obras das escolas.', 'Engenharia Civil'],
+  ael: ['Engenheiro Eletricista', 'el', '#8f6a00', 'Projeta e fiscaliza instalações elétricas.', 'Engenharia Elétrica'], aet: ['Estatístico', 'et', '#0e7490', 'Organiza e analisa os dados da educação.', 'Estatística'],
+};
+const MODOS = { '': ['Ensino regular', 'Escolas de ensino fundamental e médio'], m: ['Ensino Mediado por Tecnologia', 'Aulas por transmissão, com professor presente na comunidade'], p: ['Ensino prisional', 'Unidades prisionais e socioeducativas'], e: ['Educação Especial', 'Turmas e atendimento de estudantes da Educação Especial'] };
+const LETRAMODO = { e: 'xe', p: 'xp', m: 'xm' };             // assuntos próprios de cada modalidade, em conteudo/modos.js
+const NOVAS = {};                                          // código da prova → { base, modo, letra }
+{
+  const C = CARGOS['seduc-am'], comum = { esc: 'Ensino superior', sal: 'R$ 2.932,18 ou R$ 5.864,31', h: '20 ou 40 horas por semana', prova: '50 questões e redação, de manhã' }, pronta = (k, b) => !!INDICE[k], por = (k, base, modo, letra, x) => { NOVAS[k] = { base, modo, letra }; C[k] = { ...comum, ...x, pronto: pronta(k) }; };
+  const vinte = { sal: 'R$ 2.932,18', h: '20 horas por semana' }, sufixo = { e: ', Educação Especial', p: ', ensino prisional', m: ', ensino mediado' };
+  for (const [k, [n, l, c, mods, f]] of Object.entries(DISCIPLINAS)) for (const m of ['', ...mods]) por(k + m, k, m, l, { n: `Professor de ${n}${sufixo[m] || ''}`, disc: n, g: 'pr', modo: m, d: k, c, faz: `Dá aulas de ${n}.`, mais: 'em ' + f + (m === 'e' ? ', com 360 horas em Educação Especial' : ''), ...(m ? vinte : {}) });
+  for (const [k, n, m] of [['pie', 'Educação Especial', 'e'], ['pip', 'ensino prisional', 'p'], ['pim', 'ensino mediado', 'm']]) por(k, 'pi', m, 'ai', { n: 'Professor dos anos iniciais, ' + n, disc: 'Anos iniciais (1º ao 5º ano)', g: 'pr', modo: m, d: 'quadro', c: '#0f7a4c', faz: 'Alfabetiza e dá aulas de todas as áreas.', mais: 'em Pedagogia ou Normal Superior' + (m === 'e' ? ', com 360 horas em Educação Especial' : ''), ...vinte });
+  for (const [k, [n, l, c, f]] of Object.entries(ESPECIAIS)) por(k, k, 'e', l, { n: k === 'eli' ? 'Professor de Libras' : n, disc: n, g: 'pr', modo: 'e', d: k, c, faz: '', mais: f, ...vinte });
+  for (const [k, [n, l, c, faz, f]] of Object.entries(APOIO)) por(k, k, '', l, { n, disc: n, g: 'ap', modo: '', d: k, c, faz, mais: 'em ' + f + ', com registro no conselho', sal: 'R$ 4.398,30', h: '30 horas por semana' });
+}
+// Os dois cartões que abrem a lista de provas.
+const GRUPOS = {
+  pr: { n: 'Professor de disciplina', faz: 'Dá aulas de uma matéria ou atua na Educação Especial.', d: 'livro', c: '#5a5480', un: 'provas', tit: 'Qual é a sua prova?', bt: 'Escolher a disciplina' },
+  ap: { n: 'Apoio de nível superior', faz: 'Trabalha na escola ou na secretaria com a própria profissão.', d: 'maleta', c: '#b81d4b', un: 'profissões', tit: 'Qual é a sua profissão?', bt: 'Escolher a profissão' },
+};
+// "Assistente Técnico, Merendeiro, Pedagogo e Professor de 17 disciplinas": o resumo do que já dá para estudar.
+function prontosTxt(id = 'seduc-am') {
+  const l = Object.values(CARGOS[id] || {}).filter(x => x.pronto), d = new Set(l.filter(x => x.g === 'pr').map(x => x.disc)).size, a = l.filter(x => x.g === 'ap').length;
+  return [...l.filter(x => !x.g).map(x => x.n), ...(d ? [n1(d, 'outra prova de Professor', 'outras provas de Professor')] : []), ...(a ? [n1(a, 'profissão de apoio', 'profissões de apoio')] : [])].join(', ').replace(/, ([^,]+)$/, ' e $1');
+}
+// Desenhos dos cartões, no mesmo traço dos outros cargos.
+{
+  const T = (x, y, t, s, c = '#1c1447') => `<text x="${x}" y="${y}" font-family="Georgia,serif" font-weight="700" font-size="${s}" fill="${c}" text-anchor="middle">${t}</text>`, folha = '<rect x="22" y="12" width="76" height="68" rx="9" fill="#fff"/>', A = '#ffc63a', N = '#1c1447';
+  Object.assign(DESC, {
+    dlp: folha + T(48, 58, 'A', 42) + T(77, 58, 'ç', 34, '#b81d4b') + `<path d="M32 69h56" stroke="${A}" stroke-width="5"/>`, dma: folha + `<path d="M32 62l8 8 12-44h36" stroke="${N}" stroke-width="5"/>` + T(70, 62, 'π', 34, '#1f62c9'),
+    dci: `<path d="M50 12h20M54 14v22L34 70a7 7 0 0 0 6 10h40a7 7 0 0 0 6-10L66 36V14" stroke="#fff" stroke-width="6"/><path d="M42 62h36l6 11a4 4 0 0 1-4 5H40a4 4 0 0 1-4-5z" fill="${A}"/><path d="M54 69h.1M66 72h.1M62 52h.1" stroke="${N}" stroke-width="6"/>`,
+    dge: `<circle cx="60" cy="46" r="33" fill="#fff"/><path d="M60 13c-20 18-20 48 0 66 20-18 20-48 0-66zM28 46h64" stroke="${N}" stroke-width="4"/><path d="M88 20c0 9-9 18-9 18s-9-9-9-18a9 9 0 0 1 18 0z" fill="${A}"/>`, dhi: `<path d="M40 12h40M40 80h40" stroke="#fff" stroke-width="7"/><path d="M45 16c0 18 12 22 12 30s-12 12-12 30h30c0-18-12-22-12-30s12-12 12-30z" fill="#fff"/><path d="M51 74c0-9 5-12 9-15 4 3 9 6 9 15zM54 30h12l-6 9z" fill="${A}"/>`,
+    din: `<path d="M20 14h54a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H46L32 72V58H20a8 8 0 0 1-8-8V22a8 8 0 0 1 8-8z" fill="#fff"/>` + T(47, 46, 'Hi!', 27) + `<path d="M90 36h10a8 8 0 0 1 8 8v20a8 8 0 0 1-8 8v10L88 72H66" stroke="${A}" stroke-width="6"/>`, dbi: `<path d="M44 10c0 24 32 24 32 36S44 58 44 82M76 10c0 24-32 24-32 36s32 12 32 36" stroke="#fff" stroke-width="6"/><path d="M48 18h24M50 34h20M50 58h20M48 74h24" stroke="${A}" stroke-width="5"/>`,
+    dfi: `<g stroke="#fff" stroke-width="5"><ellipse cx="60" cy="46" rx="42" ry="15"/><ellipse cx="60" cy="46" rx="42" ry="15" transform="rotate(60 60 46)"/><ellipse cx="60" cy="46" rx="42" ry="15" transform="rotate(120 60 46)"/></g><circle cx="60" cy="46" r="8" fill="${A}"/>`, dqu: `<path d="M60 12l28 16v34L60 78 32 62V28z" fill="#fff" stroke="${N}" stroke-width="5"/><path d="M60 24l17 10v21L60 65" stroke="${N}" stroke-width="4"/><path d="M88 28l14-8M32 62l-14 8" stroke="${A}" stroke-width="6"/><circle cx="104" cy="19" r="7" fill="${A}"/><circle cx="16" cy="71" r="7" fill="${A}"/>`,
+    def: `<circle cx="60" cy="46" r="33" fill="#fff"/><path d="M60 13v66M27 46h66M37 22c14 12 14 36 0 48M83 22c-14 12-14 36 0 48" stroke="${N}" stroke-width="4"/><path d="M14 82h92" stroke="${A}" stroke-width="6"/>`, dar: `<path d="M60 12c26 0 42 15 42 33 0 14-11 18-22 16-9-1-12 5-9 11 2 5-2 9-11 9-26 0-42-16-42-35s18-34 42-34z" fill="#fff"/><g stroke-width="13"><path d="M38 38h.1" stroke="#b81d4b"/><path d="M56 26h.1" stroke="${A}"/><path d="M78 32h.1" stroke="#0f7a4c"/><path d="M36 58h.1" stroke="#1f62c9"/></g>`,
+    dfl: `<path d="M18 30L60 10l42 20z" fill="#fff"/><path d="M28 38v30M49 38v30M71 38v30M92 38v30" stroke="#fff" stroke-width="8"/><path d="M18 78h84" stroke="${A}" stroke-width="8"/>`, dso: `<circle cx="60" cy="26" r="12" fill="${A}"/><circle cx="30" cy="38" r="10" fill="#fff"/><circle cx="90" cy="38" r="10" fill="#fff"/><path d="M40 80V62a20 20 0 0 1 40 0v18z" fill="${A}"/><path d="M14 80V68a16 16 0 0 1 20-15c-2 4-2 8-2 27zM106 80V68a16 16 0 0 0-20-15c2 4 2 8 2 27z" fill="#fff"/>`,
+    der: `<path d="M60 80V46" stroke="#fff" stroke-width="16"/><path d="M60 8c12 14 12 24 0 32-12-8-12-18 0-32z" fill="${A}"/><path d="M36 82h48M28 22l-8-6M92 22l8-6M26 40H14M94 40h12" stroke="#fff" stroke-width="6"/>`, des: `<path d="M16 16h88v50H52L34 82V66H16z" fill="#fff"/>` + T(60, 54, '¿ñ?', 34), dfr: `<path d="M16 16h88v50H52L34 82V66H16z" fill="#fff"/>` + T(60, 54, 'Ça', 34), dja: `<rect x="26" y="8" width="68" height="76" rx="9" fill="#fff"/>` + T(60, 64, '語', 50),
+    esr: `<path d="M20 48a12 12 0 0 0 0-24V12h34a10 10 0 1 1 20 0h28v28a10 10 0 1 0 0 20v22H74a10 10 0 1 0-20 0H20z" fill="#fff"/><path d="M46 46l10 10 20-22" stroke="#0f7a4c" stroke-width="7"/>`, epa: `<path d="M60 80C34 62 22 50 22 34a18 18 0 0 1 38-8 18 18 0 0 1 38 8c0 16-12 28-38 46z" fill="#fff"/><path d="M40 44h12l6-12 8 24 6-12h10" stroke="#c2410c" stroke-width="5"/>`,
+    eli: `<path d="M42 82V54L32 40a6 6 0 0 1 9-7l7 8V16a6 6 0 0 1 12 0v20-26a6 6 0 0 1 12 0v26-20a6 6 0 0 1 12 0v40c0 16-8 26-18 26z" fill="#fff"/><path d="M96 24l8-5M98 38h10" stroke="${A}" stroke-width="6"/>`, eit: `<circle cx="38" cy="26" r="12" fill="#fff"/><path d="M18 80V62a20 20 0 0 1 40 0v18z" fill="#fff"/><path d="M68 34h34M90 22l12 12-12 12M102 62H68M80 50L68 62l12 12" stroke="${A}" stroke-width="6"/>`,
+    abi: `<rect x="20" y="16" width="18" height="60" rx="3" fill="#fff"/><rect x="42" y="24" width="16" height="52" rx="3" fill="${A}"/><rect x="62" y="12" width="18" height="64" rx="3" fill="#fff"/><rect x="82" y="20" width="16" height="57" rx="3" fill="${N}" transform="rotate(9 90 48)"/><path d="M14 80h92" stroke="${N}" stroke-width="6"/>`, anu: `<path d="M60 28c-20-12-38 2-36 24 2 18 16 32 26 30 6-1 14-1 20 0 10 2 24-12 26-30 2-22-16-36-36-24z" fill="#fff"/><path d="M60 28c0-8 2-14 8-18" stroke="${N}" stroke-width="5"/><path d="M68 18c6-10 18-10 24-8-4 10-14 14-24 8z" fill="${A}"/>`,
+    aas: `<path d="M16 50l18-18 20 6 12-6 20 2 18 16-34 30a8 8 0 0 1-12 0z" fill="#fff"/><path d="M50 48l12-10 24 20M44 58l10 10M54 50l12 12" stroke="${N}" stroke-width="4"/><path d="M60 24c-9-6-9-14-3-15 2 0 3 2 3 3 0-1 1-3 3-3 6 1 6 9-3 15z" fill="${A}"/>`, aps: `<path d="M40 84V68c-12-6-18-16-18-28 0-18 15-30 34-30 20 0 34 12 34 30l8 14h-9v10c0 6-4 9-10 9h-7v11z" fill="#fff"/><path d="M56 30c-8 0-12 5-12 11s5 10 11 10 9-4 9-8-3-6-7-6-5 3-5 5" stroke="#5a5480" stroke-width="5"/>`,
+    aco: folha + `<path d="M34 66V50M50 66V34M66 66V44M82 66V26" stroke="${N}" stroke-width="8"/><path d="M34 36l16-12 16 8 16-14" stroke="${A}" stroke-width="5"/>`, aec: `<path d="M20 66a40 40 0 0 1 80 0z" fill="#fff"/><path d="M50 30v24M70 30v24" stroke="${N}" stroke-width="5"/><path d="M12 70h96" stroke="${A}" stroke-width="9"/>`,
+    ael: `<path d="M66 8L30 52h24l-6 34 40-48H62z" fill="#fff"/><path d="M96 20l8-5M98 40h10M22 24l-8-5" stroke="${A}" stroke-width="6"/>`, aet: folha + `<path d="M28 68c16 0 18-44 32-44s16 44 32 44z" fill="${A}"/><path d="M28 68c16 0 18-44 32-44s16 44 32 44M60 24v44M26 70h68" stroke="${N}" stroke-width="4"/>`,
+  });
+}

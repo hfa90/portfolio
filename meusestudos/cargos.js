@@ -41,13 +41,44 @@ function montarPacotes() {
   { const at = PACOTES.at, com = (o, v) => { const { ce, ...r } = o; return { ...r, ped: v, ce }; };
     PACOTES.pi = cargoSuperior('Professor dos anos iniciais', id.filter(k => /^(fp|ai)/.test(k)).map(k => [k, k[0] === 'f' ? 'ped' : 'ce']), { fmt: { pt: 8, rl: 3, geo: 3, inf: 2, leg: 4, ped: 10, ce: 20 }, mat: com(at.mat, 'Conhecimentos Pedagógicos'), sigla: com(at.sigla, 'Pedag.'), curto: com(at.curto, 'Pedagógicos'), apMat: { ...gerais, ped: 'didupe filos socio hisudesc histed psi1 psiapr psides orgesc planav incl multic', ce: 'bncc alfud linudesc ling2 mat1 mat2 cien1 cien2 hist1 hist2 meioam' } }); }
   REFBASE = { ...REFS };
-  for (const p of [PACOTES.me, PACOTES.pe, PACOTES.pi, PACOTES.at]) { Object.assign(UNIAO, p.fixas); for (const t of p.plano) BASES[t.id] = t; }
+  for (const p of [PACOTES.me, PACOTES.pe, PACOTES.pi, PACOTES.at]) registrarPacote(p);
 }
+function registrarPacote(p) { Object.assign(UNIAO, p.fixas); for (const t of p.plano) BASES[t.id] = t; }
+// ───────── Provas que baixam o próprio conteúdo (conteudo/provas.js) ─────────
+const PROVA = {};                                             // o que cada arquivo de conteúdo declara: PROVA.dma = { ap: 'apostilas da matéria' }
+let baixando = '', falhaBaixar = false;
+const JUNTO = { eit: ['eli'] };                              // o Intérprete também estuda a gramática da Libras, que está no arquivo do Professor de Libras
+const arquivosDe = k => { const n = NOVAS[k]; return n ? [...(n.base === 'pi' ? [] : [n.base, ...(JUNTO[n.base] || [])]), ...(n.modo ? ['modos'] : [])] : []; };
+const faltaArquivo = k => arquivosDe(k).filter(f => !PROVA[f]);
+function pacoteNovo(k) {
+  const n = NOVAS[k]; if (!n || faltaArquivo(k).length) return null;
+  Object.assign(RESUMOS, SUP.res); Object.assign(AP_ASSUNTO, SUP.ap); Object.assign(MATERIAIS, SUP.materiais); Object.assign(PDFS, SUP.pdfs); Object.assign(TEXTOS, SUP.textos);
+  const ids = Object.keys(SUP.t), de = l => ids.filter(i => i.replace(/\d+$/, '') === l), c = CARGOS['seduc-am'][k], prof = c.g === 'pr', x = PROVA[n.base] || {}, mo = n.modo ? PROVA.modos[n.modo] : null;
+  // Os específicos da disciplina e os da modalidade se alternam no cronograma.
+  const pares = [...de(n.letra).map((i, j, a) => [i, (j + .5) / a.length]), ...[...(x.mais || '').split(' ').filter(Boolean), ...(mo ? [...de(LETRAMODO[n.modo]), ...mo.mais.split(' ')] : []).filter(Boolean)].map((i, j, a) => [i, (j + .7) / a.length])].sort((a, b) => a[1] - b[1]);
+  const ce = [...new Set(pares.map(p => p[0]))].filter(i => SUP.t[i]), fund = prof ? de('fp').filter(i => !ce.includes(i)).map(i => [i, 'ped']) : [];
+  const com = prof ? PACOTES.pi : PACOTES.pe, ap = [x.ap || com.apMat.ce, mo?.ap].filter(Boolean).join(' '), p = cargoSuperior(c.n, intercalar(fund, ce.map(i => [i, 'ce'])), { mat: { ...com.mat }, sigla: { ...com.sigla }, curto: { ...com.curto }, fmt: { ...com.fmt }, apMat: { ...com.apMat, ce: ap } });
+  registrarPacote(p); return p;
+}
+function intercalar(a, b) { return [...a.map((x, i) => [x, (i + .5) / a.length]), ...b.map((x, i) => [x, (i + .5) / b.length])].sort((x, y) => x[1] - y[1]).map(x => x[0]); }
+function baixarProva(k) {
+  baixando = k; falhaBaixar = false;
+  Promise.all(faltaArquivo(k).map(f => new Promise((ok, ruim) => { const s = document.createElement('script'); s.src = `conteudo/${f}.js`; s.onload = ok; s.onerror = () => { s.remove(); ruim(f); }; document.head.append(s); })))
+    .then(() => { if (baixando !== k) return; baixando = ''; aplicarCargo(); desenhar(); }, () => { if (baixando === k) { falhaBaixar = true; desenhar(); } });
+}
+const vBaixando = () => `<div class="pg baixando" role="status"><svg viewBox="0 0 120 92" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round" fill="none" style="--cc:${cargoAtual()?.c || '#0f7a4c'}">${DESC[cargoAtual()?.d] || DESC.livro}</svg><h1>${falhaBaixar ? 'Não deu para abrir a sua prova' : 'Abrindo a sua prova'}</h1><p>${falhaBaixar ? 'A internet pode ter caído. O que você já estudou está guardado.' : e(cargoAtual()?.n || '')}</p>${falhaBaixar ? '<div class="lb"><button class="b p" data-a="baixardenovo">Tentar de novo</button><button class="b" data-a="trocarconc">Trocar de cargo</button></div>' : ''}</div>`;
 // Troca o conteúdo no lugar, para nenhuma tela precisar saber de onde ele veio.
 function aplicarCargo() {
   if (typeof fixas === 'undefined') return false;              // a página ainda está abrindo
   const abrindo = !PACOTES.at; if (abrindo) montarPacotes();
-  const id = cargoAtual()?.id, k = PACOTES[id] ? id : 'at'; if (k === CARGO && !abrindo) return false;
+  const id = cargoAtual()?.id; if (NOVAS[id] && cargoAtual().pronto && !PACOTES[id]) {
+    const novo = pacoteNovo(id);
+    if (novo) PACOTES[id] = novo;
+    else if (abrindo || baixando !== id) {                     // já grava no cargo certo enquanto o conteúdo chega
+      if (!abrindo && rd) sairRd(); CARGO = ''; PREF = id + '_'; baixarProva(id); return true;
+    } else return false;
+  }
+  const k = PACOTES[id] ? id : 'at'; if (k !== baixando) baixando = ''; if (k === CARGO && !abrindo) return false;
   if (!abrindo && rd) sairRd();                               // a redação aberta é do cargo antigo: grava antes de trocar
   const p = PACOTES[k]; CARGO = k; PREF = k === 'at' ? '' : k + '_';
   porNoLugar(MAT, p.mat); porNoLugar(SIGLA, p.sigla); porNoLugar(CURTO, p.curto); porNoLugar(BIBLIO, p.biblio); porNoLugar(AP_MAT, p.apMat); porNoLugar(fixas, p.fixas); porNoLugar(base, BASES && Object.fromEntries(p.plano.map(t => [t.id, t])));
@@ -62,7 +93,7 @@ function pausarTudo() {
   if (x?.since) salvar('run', 'exam', { ...x, acc: x.acc + (Date.now() - x.since) / 1000, since: null });
 }
 const deCargo = x => (x.dados.cargo || 'at') === CARGO;         // conteúdo da administração: cada item vale para um cargo
-const quantasQ = k => Object.keys(PACOTES[k]?.fixas || {}).length;
+const quantasQ = k => INDICE[k]?.q || Object.keys(PACOTES[k]?.fixas || {}).length;
 
 // O guaraná explica, como quem cozinha, por que este cargo não tem a tela Chances.
 const cozinheiro = () => `<svg class="coz" viewBox="0 0 200 190" aria-hidden="true" data-marca>${fruta(100, 84, 1.75)}<g fill="#fff" stroke="#1c1447" stroke-width="4" stroke-linejoin="round"><path d="M68 46C44 42 46 12 70 16 76-2 124-2 130 16 154 12 156 42 132 46L130 60C112 54 88 54 70 60Z"/></g><g class="vapor" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M34 98C26 88 42 80 34 68"/><path d="M166 98C158 88 174 80 166 68"/></g><rect x="6" y="126" width="188" height="13" rx="6.5" fill="#1c1447"/><path fill="#1c1447" d="M34 118H166V164A22 22 0 0 1 144 186H56A22 22 0 0 1 34 164Z"/><rect x="26" y="108" width="148" height="15" rx="7.5" fill="#ffc63a"/></svg>`;
@@ -109,10 +140,12 @@ ${p.t.length ? `<h3>Seus treinos</h3><div>${p.t.slice(-6).reverse().map(x => `<d
 <p class="mut peq">Critérios e pontos: Edital 01/2026, item 12.2. A lista de cada critério e a divisão do tempo são orientações nossas, feitas com a cartilha de boas práticas da Anvisa. A banca não divulgou como desconta os pontos.</p></div>`;
 }
 function tocarP() { clearInterval(relP); const f = () => { const el = $('#relp'), r = Math.round((fimP - Date.now()) / 1000); if (!fimP) return clearInterval(relP); if (el) el.textContent = r > 0 ? rel(r) : 'Tempo!'; if (r <= 0) { fimP = 0; clearInterval(relP); aviso('Acabaram os 30 minutos.'); const b = $('[data-a="prtempo"]'); if (b) b.textContent = 'Começar os 30 minutos'; } }; f(); relP = setInterval(f, 500); }
-const A_CARGO = { irpratica() { ir('pratica'); }, prtempo() { fimP = fimP ? 0 : Date.now() + 18e5; desenhar(); } };
+const A_CARGO = { baixardenovo() { const k = baixando; if (k) { baixarProva(k); desenhar(); } }, irpratica() { ir('pratica'); }, prtempo() { fimP = fimP ? 0 : Date.now() + 18e5; desenhar(); } };
 const F_CARGO = { pratica(f, o) {
   const ps = pontosP(o), n = soma(ps, x => x), p = praticaCfg(); salvar('cfg', 'pratica', { ...p, t: [...p.t, { dt: hoje(), n, ps }].slice(-30) }); desenhar();
   const fr = CRIT.map(([t, v], i) => [t, v - ps[i]]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
   abrir(`<div class="f"><h2 id="dlg-t">${n} de 100 pontos</h2><p>${n >= 50 ? 'Com esta nota, você passaria.' : 'Com esta nota, você ainda não passaria. O mínimo é 50.'}</p>${fr.length ? `<h3>Onde você perdeu pontos</h3><ul class="perde">${fr.map(([t, v]) => `<li><span>${t}</span><strong>${v}</strong></li>`).join('')}</ul>` : '<p>Nenhum ponto perdido. Repita outro dia, com outra receita.</p>'}<div class="lb"><button class="b p" data-a="fechar">Entendi</button></div></div>`);
 } };
 document.addEventListener('change', ev => { const k = ev.target.dataset?.pr; if (k === undefined) return; const p = praticaCfg(); salvar('cfg', 'pratica', { ...p, chk: { ...p.chk, [k]: ev.target.checked ? 1 : 0 } }); desenhar(); });
+// Ao abrir a página já em uma destas provas, o conteúdo entra junto com os outros arquivos, sem tela de espera.
+{ const k = B.cfg.concurso?.cargo; if (document.readyState === 'loading' && B.cfg.concurso?.id === 'seduc-am' && cargosDe('seduc-am')[k]?.pronto) for (const f of arquivosDe(k)) document.write(`<script src="conteudo/${f}.js"><\/script>`); }

@@ -3,7 +3,7 @@ const COLS = ['topics', 'logs', 'exams', 'ia', 'cfg', 'run', 'pdfs'];
 const LS = 'meus-estudos-1';
 // B guarda tudo, de todos os cargos. S é a visão do cargo escolhido: S.topics.m1 pode ser B.topics.me_m1. Quem grava, envia e apaga usa B; as telas usam S.
 const B = Object.fromEntries(COLS.map(c => [c, {}]));
-const PREFS = ['me_', 'pe_', 'pi_'], COMUM = new Set(['main', 'nome', 'concurso', 'avisos', 'horario']);   // os ajustes comuns valem para todos os cargos
+const PREFS = ['me_', 'pe_', 'pi_', ...Object.keys(NOVAS).map(k => k + '_')], COMUM = new Set(['main', 'nome', 'concurso', 'avisos', 'horario']);   // os ajustes comuns valem para todos os cargos
 let PREF = '';
 const semPref = (c, id) => c === 'pdfs' || (c === 'cfg' && COMUM.has(id));
 const bruto = (c, id) => semPref(c, id) ? id : PREF + id;
