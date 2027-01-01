@@ -2,10 +2,10 @@
 // Aqui ficam a bibliografia, as apostilas, o cronograma e os conhecimentos gerais novos. O que é igual ao do Assistente Técnico é reaproveitado pelo código (r8, r9…).
 // Fundamentos pedagógicos: pedagogico.js. Pedagogo: pedagogo.js. Anos iniciais: anosiniciais.js. Redação: redacao.js. A troca de cargo está em cargos.js.
 const SUP = { t: {}, q: {}, res: {}, ref: {}, ap: {}, textos: {} };
-// assunto(código, matéria, nome, apostilas, bibliografia, resumo, questões). Questão: [enunciado, [certa, erradas...], comentário, texto de apoio]
+// assunto(código, matéria, nome, apostilas, bibliografia, resumo, questões). Questão: [enunciado, [certa, erradas...], comentário, texto de apoio, nível (1 fácil, 2 médio, 3 difícil), por que cada errada não serve]
 function assunto(id, m, a, ap, ref, res, qs) {
   SUP.t[id] = { id, m, a }; SUP.res[id] = res.trim(); SUP.ref[id] = ref.split(' ').filter(Boolean); SUP.ap[id] = ap;
-  SUP.q[id] = qs.map(([q, alt, x, t], i) => ({ id: `${id}q${i + 1}`, r: [id], q, a: alt, x, ...(t ? { t } : {}) }));
+  SUP.q[id] = qs.map(([q, alt, x, t, nv, pq], i) => ({ id: `${id}q${i + 1}`, r: [id], q, a: alt, x, ...(t ? { t } : {}), ...(nv ? { nv } : {}), ...(pq ? { pq } : {}) }));
 }
 
 // ───────── Bibliografia do edital: código → [obra, apostila gratuita, se houver] ─────────
@@ -170,31 +170,131 @@ Tecnologia não é só máquina. Giz, livro e linguagem também são. Toda tecno
   ['Ao criar uma turma em uma plataforma digital, a escola deve lembrar que, pela LGPD, o tratamento de dados de crianças e adolescentes:', ['deve ser feito no melhor interesse deles.', 'é livre quando a finalidade é educacional.', 'é proibido em qualquer situação.', 'só alcança dados guardados em papel.', 'depende apenas da vontade do professor.'], 'É a regra do art. 14 da LGPD: o tratamento deve atender ao melhor interesse da criança e do adolescente.'],
 ]);
 assunto('sleg1', 'leg', 'Constituição Federal: educação, arts. 205 a 214', 'cf143 cf', 'cfb', `
+# Para que serve este assunto
+São dez artigos, mais o 212-A, que dizem quem tem direito à educação, quem deve oferecer e quem paga. A banca costuma cobrar três coisas: a faixa de idade obrigatória, o papel de cada governo e os percentuais.
 # Art. 205: a base de tudo
-A educação é direito de todos e dever do Estado e da família, com a colaboração da sociedade. Três finalidades: pleno desenvolvimento da pessoa, preparo para a cidadania e qualificação para o trabalho.
-# Art. 206: princípios
-Igualdade de acesso e permanência. Liberdade de aprender e ensinar. Pluralismo de ideias. Gratuidade nos estabelecimentos oficiais. Valorização dos profissionais, com ingresso só por concurso de provas e títulos nas redes públicas. Gestão democrática do ensino público. Padrão de qualidade. Piso salarial nacional. Aprendizagem ao longo da vida.
-# Art. 208: dever do Estado
-- Educação básica obrigatória e gratuita dos 4 aos 17 anos, e também para quem não teve acesso na idade própria.
-- Creche e pré-escola até 5 anos.
-- Atendimento especializado, de preferência na rede regular.
-- Ensino noturno regular.
-- O acesso ao ensino obrigatório é direito público subjetivo: pode ser cobrado na Justiça.
-# Art. 210
-Ensino religioso: matrícula facultativa, no horário normal do ensino fundamental público. Comunidades indígenas usam também a língua materna.
-# Arts. 211 e 212: quem faz e quanto gasta
-- Municípios: educação infantil e fundamental. Estados: fundamental e médio. União: função redistributiva e supletiva.
-- Mínimo da receita de impostos: União 18%. Estados, DF e Municípios 25%.
-- Fundeb (art. 212-A): pelo menos 70% para pagar profissionais da educação básica em exercício.
-# Art. 214
-O plano nacional de educação dura dez anos.
-> 18 da União, 25 dos outros, 70 do Fundeb. Esses três números caem muito.`, [
-  ['Segundo a Constituição Federal, a educação básica obrigatória e gratuita abrange a faixa de:', ['4 a 17 anos.', '6 a 14 anos.', '0 a 17 anos.', '6 a 17 anos.', '4 a 14 anos.'], 'É o art. 208, I, com a redação da Emenda nº 59/2009. A creche, de 0 a 3 anos, é dever do Estado, mas a matrícula não é obrigatória para a família.'],
-  ['A Constituição determina que apliquem, no mínimo, 25% da receita de impostos na manutenção e no desenvolvimento do ensino:', ['os Estados, o Distrito Federal e os Municípios.', 'a União, os Estados e o Distrito Federal.', 'a União e os Municípios.', 'somente os Estados e o Distrito Federal.', 'a União, os Estados, o Distrito Federal e os Municípios.'], 'O art. 212 fixa 25% para Estados, DF e Municípios. Para a União, o mínimo é de 18%.'],
-  ['De acordo com o art. 211 da Constituição, os Estados e o Distrito Federal atuarão prioritariamente:', ['no ensino fundamental e médio.', 'na educação infantil e no ensino fundamental.', 'no ensino médio e superior.', 'na educação infantil e no ensino médio.', 'no ensino fundamental, no médio e no superior.'], 'Os Municípios ficam com a educação infantil e o fundamental. O ensino fundamental aparece nos dois: é responsabilidade compartilhada.'],
-  ['Dizer que o acesso ao ensino obrigatório e gratuito é direito público subjetivo significa que:', ['ele pode ser exigido do poder público, que responde se não oferecer a vaga.', 'ele depende da avaliação de cada gestor sobre a necessidade do aluno.', 'ele vale apenas para as famílias de baixa renda da rede pública.', 'ele é garantido desde que haja recursos previstos no orçamento.', 'ele pode ser trocado por bolsa em escola particular a pedido do aluno.'], 'O § 2º do art. 208 completa: a falta de oferta ou a oferta irregular gera responsabilidade da autoridade competente.'],
-  ['Sobre o ensino religioso, a Constituição Federal estabelece que ele é:', ['de matrícula facultativa e dado nos horários normais das escolas públicas de ensino fundamental.', 'de matrícula obrigatória e dado nos horários normais das escolas públicas de ensino fundamental.', 'de matrícula facultativa e dado fora do horário normal das escolas públicas de ensino médio.', 'proibido nas escolas públicas, porque o Estado brasileiro é laico.', 'de oferta facultativa, conforme a decisão do conselho de cada escola.'], 'É o art. 210, § 1º. A escola oferece no horário normal, e a família ou o aluno decide se quer.'],
-  ['Conforme o art. 206 da Constituição, o ingresso dos profissionais da educação nas redes públicas, garantidos os planos de carreira, ocorre exclusivamente por:', ['concurso público de provas e títulos.', 'concurso público de provas ou de títulos.', 'processo seletivo com entrevista.', 'indicação do conselho escolar.', 'contrato por prazo determinado.'], 'O inciso V diz “provas E títulos”. Por isso este concurso tem prova escrita e avaliação de títulos.'],
+A educação é direito de todos e dever do Estado e da família, com a colaboração da sociedade. Ela tem três finalidades:
+- Pleno desenvolvimento da pessoa.
+- Preparo para o exercício da cidadania.
+- Qualificação para o trabalho.
+# Art. 206: os princípios do ensino
+- Acesso e permanência: igualdade de condições para entrar na escola e para continuar nela.
+- Liberdade: aprender, ensinar, pesquisar e divulgar o pensamento, a arte e o saber.
+- Pluralismo: de ideias e de concepções pedagógicas. Escolas públicas e privadas convivem.
+- Gratuidade: do ensino público em estabelecimentos oficiais.
+- Valorização dos profissionais: plano de carreira e, nas redes públicas, ingresso só por concurso de provas e títulos.
+- Gestão democrática: do ensino público, na forma da lei.
+- Qualidade: garantia de padrão.
+- Piso salarial nacional: para os profissionais da educação escolar pública.
+- Aprendizagem ao longo da vida: entrou em 2020, com a Emenda nº 108.
+# Art. 208: o que o Estado deve garantir
+- Educação básica obrigatória e gratuita dos 4 aos 17 anos, e também para quem não estudou na idade própria.
+- Creche e pré-escola até os 5 anos.
+- Atendimento especializado aos alunos com deficiência, de preferência na rede regular.
+- Ensino noturno regular, adequado às condições do aluno.
+- Material didático, transporte, alimentação e assistência à saúde, em todas as etapas da educação básica.
+Direito público subjetivo: a pessoa pode exigir a vaga, até na Justiça. Se o poder público não oferece o ensino obrigatório, ou oferece de forma irregular, a autoridade competente responde.
+# Arts. 209 e 210: escola privada, língua e religião
+- Escola privada: o ensino é livre, mas exige cumprir as normas gerais, ter autorização e passar por avaliação de qualidade.
+- Ensino religioso: matrícula facultativa, no horário normal das escolas públicas de ensino fundamental.
+- Comunidades indígenas: o ensino fundamental é em português, e elas também usam a língua materna e seus próprios processos de aprendizagem.
+# Art. 211: quem cuida de quê
+| Quem | Atuação prioritária |
+| Municípios | Ensino fundamental e educação infantil |
+| Estados e Distrito Federal | Ensino fundamental e ensino médio |
+| União | Rede federal, mais ajuda técnica e financeira aos outros |
+O ensino fundamental aparece nas duas primeiras linhas, porque é dividido entre Municípios e Estados. A ajuda da União tem nome: função redistributiva e supletiva.
+# Arts. 212 e 212-A: os números
+| Percentual | O que é |
+| 18% | Mínimo da União, sobre a receita de impostos |
+| 25% | Mínimo de Estados, Distrito Federal e Municípios, sobre a receita de impostos |
+| 20% | Parte de certos impostos e transferências que forma o Fundeb |
+| 23% | Mínimo que a União acrescenta ao total do Fundeb |
+| 70% | Mínimo do Fundeb para pagar profissionais da educação básica em efetivo exercício |
+| 8% | Mínimo do Fundeb para criar matrículas em tempo integral, a partir de 2027 |
+Esse dinheiro não pode pagar aposentadorias nem pensões (art. 212, § 7º).
+# Exemplo resolvido
+Um Município recebeu R$ 60 milhões de impostos, já com as transferências, e aplicou R$ 14 milhões em ensino. Ele cumpriu o mínimo?
+- Passo 1: é Município, então o percentual é 25%.
+- Passo 2: 25% de 60 milhões são 15 milhões.
+- Passo 3: 14 é menor que 15. Não cumpriu, e faltou R$ 1 milhão.
+Se fosse a União, o mínimo seria 18%, ou R$ 10,8 milhões, e a conta fecharia. Por isso, veja primeiro de quem a questão fala.
+# Art. 213: dinheiro público em escola privada
+A regra é a escola pública. Podem receber também as escolas comunitárias, confessionais e filantrópicas que não tenham fins lucrativos, apliquem as sobras em educação e garantam o destino do patrimônio se fecharem.
+# Art. 214: o plano nacional
+A lei cria o plano nacional de educação, com duração de dez anos. Entre os alvos estão acabar com o analfabetismo, atender todos na escola e melhorar a qualidade.
+# Onde mais se erra
+| Parece | Mas é |
+| Obrigatório dos 6 aos 14 anos | Obrigatório dos 4 aos 17 |
+| Creche é obrigatória | O Estado deve oferecer, mas a família escolhe matricular |
+| Concurso de provas ou títulos | Concurso de provas E títulos |
+| Ensino religioso é obrigatório | A escola oferece, e o aluno escolhe |
+| Estados cuidam só do médio | Cuidam do fundamental e do médio |
+# Confira se ficou
+- Quais são as três finalidades da educação? Resposta no art. 205.
+- Quem atua primeiro na educação infantil? Resposta no quadro do art. 211.
+- Para que serve o percentual de 70%? Resposta no quadro dos números.
+> 18 é da União. 25 é dos outros. 70 é do pagamento de quem trabalha na escola.`, [
+  ['Segundo a Constituição Federal, a educação básica obrigatória e gratuita abrange a faixa de:', ['4 a 17 anos.', '6 a 14 anos.', '0 a 17 anos.', '6 a 17 anos.', '4 a 14 anos.'], 'É o art. 208, I, com a redação da Emenda nº 59/2009. A faixa vai da pré-escola ao ensino médio. A creche, de 0 a 3 anos, é dever do Estado, mas a matrícula não é obrigatória para a família.', '', 1, [
+    'Essa faixa corresponde só ao ensino fundamental. Ela deixa de fora a pré-escola e o ensino médio, que também são obrigatórios.',
+    'De 0 a 3 anos é a creche. O Estado deve oferecer a vaga, mas a família não é obrigada a matricular.',
+    'O fim está certo, mas o começo não. A obrigação começa aos 4 anos, na pré-escola.',
+    'O começo está certo, mas o fim não. A obrigação vai até os 17 anos e inclui o ensino médio.']],
+  ['A Constituição determina que apliquem, no mínimo, 25% da receita de impostos na manutenção e no desenvolvimento do ensino:', ['os Estados, o Distrito Federal e os Municípios.', 'a União, os Estados e o Distrito Federal.', 'a União e os Municípios.', 'somente os Estados e o Distrito Federal.', 'a União, os Estados, o Distrito Federal e os Municípios.'], 'O art. 212 fixa 25% para Estados, Distrito Federal e Municípios. Para a União, o mínimo é de 18%.', '', 1, [
+    'A União tem outro percentual, 18%. E faltaram os Municípios, que também aplicam 25%.',
+    'A União aplica 18%, não 25%. E faltaram os Estados e o Distrito Federal.',
+    'Faltaram os Municípios. Eles seguem o mesmo mínimo de 25%.',
+    'A lista inclui a União, que tem um mínimo próprio, de 18%.']],
+  ['De acordo com o art. 211 da Constituição, os Estados e o Distrito Federal atuarão prioritariamente:', ['no ensino fundamental e médio.', 'na educação infantil e no ensino fundamental.', 'no ensino médio e superior.', 'na educação infantil e no ensino médio.', 'no ensino fundamental, no médio e no superior.'], 'É o § 3º do art. 211. Os Municípios ficam com a educação infantil e o fundamental. O ensino fundamental aparece nos dois: é responsabilidade compartilhada.', '', 2, [
+    'Essa é a atuação prioritária dos Municípios, no § 2º do mesmo artigo.',
+    'O médio está certo, mas o superior não é prioridade dos Estados no art. 211. E faltou o ensino fundamental.',
+    'O médio está certo, mas a educação infantil é prioridade dos Municípios.',
+    'As duas primeiras etapas estão certas. O superior sobra: o art. 211 não o coloca como prioridade dos Estados, mesmo que alguns tenham universidade.']],
+  ['Dizer que o acesso ao ensino obrigatório e gratuito é direito público subjetivo significa que:', ['ele pode ser exigido do poder público, que responde se não oferecer a vaga.', 'ele depende da avaliação de cada gestor sobre a necessidade do aluno.', 'ele vale apenas para as famílias de baixa renda atendidas pela rede pública de ensino.', 'ele é garantido desde que haja recursos previstos no orçamento.', 'ele pode ser trocado por bolsa em escola particular a pedido do aluno.'], 'É o art. 208, § 1º. O § 2º completa: a falta de oferta ou a oferta irregular gera responsabilidade da autoridade competente.', '', 2, [
+    '“Subjetivo” aqui não quer dizer opinião. Quer dizer que o direito pertence à pessoa, e o gestor não escolhe se atende.',
+    'O art. 205 diz que a educação é direito de todos. A renda da família não entra nessa regra.',
+    'O § 1º não põe a condição de haver verba. Pela Constituição, o direito pode ser cobrado mesmo que o gestor alegue falta de dinheiro.',
+    'O art. 213 permite bolsas só em casos específicos, como falta de vaga na rede pública da localidade. Não é uma troca a pedido do aluno.']],
+  ['Sobre o ensino religioso, a Constituição Federal estabelece que ele é:', ['de matrícula facultativa e dado nos horários normais das escolas públicas de ensino fundamental.', 'de matrícula obrigatória e dado nos horários normais das escolas públicas de ensino fundamental.', 'de matrícula facultativa e dado fora do horário normal das escolas públicas de ensino médio.', 'proibido nas escolas públicas, porque o Estado brasileiro é laico.', 'de oferta facultativa, conforme a decisão do conselho de cada escola.'], 'É o art. 210, § 1º. A escola oferece no horário normal, e a família ou o aluno decide se quer.', '', 2, [
+    'O horário e a etapa estão certos. O erro é “obrigatória”: a matrícula é facultativa.',
+    'A matrícula é mesmo facultativa, mas há dois erros: o horário é o normal, e a etapa é o ensino fundamental.',
+    'O Estado é laico, mas a própria Constituição prevê a disciplina. Por isso a matrícula é facultativa.',
+    'Facultativa é a matrícula do aluno, não a oferta. A escola pública de ensino fundamental precisa oferecer.']],
+  ['Conforme o art. 206 da Constituição, o ingresso dos profissionais da educação nas redes públicas, garantidos os planos de carreira, ocorre exclusivamente por:', ['concurso público de provas e títulos.', 'concurso público de provas ou de títulos.', 'processo seletivo com entrevista.', 'indicação do conselho escolar.', 'contrato por prazo determinado.'], 'O inciso V diz “provas E títulos”. Por isso este concurso tem prova escrita e avaliação de títulos.', '', 1, [
+    'A palavra “ou” muda tudo. Só títulos não bastam: o inciso V exige provas e títulos.',
+    'Entrevista não aparece no inciso V. O ingresso na carreira é por concurso público.',
+    'O conselho escolar participa da gestão democrática, mas não escolhe quem entra na carreira.',
+    'O contrato temporário atende a uma necessidade passageira. Ele não é a forma de ingresso na carreira.']],
+  ['Uma família mudou-se para uma comunidade ribeirinha e procurou a rede municipal para matricular o filho de 5 anos. A resposta foi que não havia pré-escola disponível para ele. Segundo a Constituição Federal, essa situação:', ['é falta de oferta do ensino obrigatório e pode gerar responsabilidade da autoridade competente.', 'é regular, porque a obrigação só começa no primeiro ano do ensino fundamental, aos 6 anos de idade.', 'é regular, se o Município provar que já aplicou 25% dos impostos em ensino.', 'deve ser resolvida pela família, porque a educação infantil inteira é facultativa.', 'só gera responsabilidade se a criança tiver frequentado a creche antes.'], 'A criança tem 5 anos, e a obrigação começa aos 4 (art. 208, I). Não oferecer o ensino obrigatório gera responsabilidade da autoridade (art. 208, § 2º).', '', 2, [
+    'A obrigação começa aos 4 anos, na pré-escola. Aos 5, a criança já tem direito à vaga.',
+    'Gastar o mínimo é uma regra, e oferecer a vaga é outra. Cumprir a primeira não dispensa a segunda.',
+    'Facultativa para a família é só a creche, até os 3 anos. Dos 4 aos 5, a pré-escola é obrigatória.',
+    'A Constituição não exige ter passado pela creche. O direito depende da idade.']],
+  ['Em um ano, um Município teve R$ 40 milhões de receita de impostos, já incluídas as transferências, e aplicou R$ 9 milhões na manutenção e no desenvolvimento do ensino. Em relação ao mínimo da Constituição, o Município:', ['não cumpriu, e faltou R$ 1 milhão.', 'cumpriu, e sobrou R$ 1,8 milhão.', 'cumpriu, e sobrou R$ 1 milhão.', 'não cumpriu, e faltaram R$ 3 milhões.', 'não cumpriu, e faltaram R$ 19 milhões.'], 'Para Municípios, o mínimo é 25% (art. 212). A conta: 25% de 40 milhões são 10 milhões. Foram aplicados 9, então faltou 1 milhão.', '', 2, [
+    'Essa conta usa 18%, que dá R$ 7,2 milhões. Esse é o mínimo da União, não do Município.',
+    'Essa conta usa 20%, que dá R$ 8 milhões. Os 20% formam o Fundeb e não são o mínimo do art. 212.',
+    'Essa conta usa 30%, que dá R$ 12 milhões. O art. 212 pede 25%.',
+    'Essa conta usa 70%, que dá R$ 28 milhões. Os 70% valem para o Fundeb e para o pagamento de profissionais.']],
+  ['Para alcançar o mínimo de aplicação em ensino, um Estado somou às despesas do ano o pagamento de aposentadorias de professores com esses mesmos recursos. De acordo com a Constituição Federal, essa prática é:', ['vedada, porque esses recursos não podem pagar aposentadorias nem pensões.', 'permitida, porque o professor aposentado continua sendo profissional da educação básica.', 'permitida, se o gasto não passar de 30% do total aplicado no ano.', 'vedada apenas aos Municípios, porque os Estados têm previdência própria.', 'permitida, desde que o conselho do Fundeb aprove a despesa.'], 'É o art. 212, § 7º, incluído pela Emenda nº 108/2020. O dinheiro vinculado ao ensino deve chegar à escola que funciona hoje.', '', 3, [
+    'A carreira do aposentado não muda a regra. O § 7º proíbe o uso desses recursos para aposentadorias e pensões.',
+    'O § 7º não cria limite nem exceção. A proibição é total.',
+    'A regra vale para todos os governos, porque alcança os recursos do art. 212 inteiro.',
+    'O conselho acompanha e fiscaliza os gastos. Ele não pode autorizar o que a Constituição proíbe.']],
+  ['Um empresário quer abrir uma escola particular em Manaus. Ele diz que não precisa de autorização, porque a Constituição afirma que o ensino é livre à iniciativa privada. Ele está:', ['errado, porque precisa de autorização e de avaliação de qualidade pelo poder público.', 'certo, porque a liberdade de ensino afasta o controle do poder público.', 'certo, desde que a escola não receba nenhum recurso público.', 'errado, porque a Constituição reserva o ensino fundamental e o médio às redes públicas.', 'errado, porque só entidade sem fins lucrativos pode oferecer ensino.'], 'O art. 209 diz que o ensino é livre à iniciativa privada, mas põe duas condições: cumprir as normas gerais da educação e ter autorização e avaliação de qualidade do poder público.', '', 1, [
+    'A frase para na primeira metade do art. 209. A liberdade existe, com as condições que vêm logo depois.',
+    'As condições do art. 209 valem para toda escola privada, com ou sem verba pública.',
+    'Não há essa reserva. O art. 206 prevê a convivência de instituições públicas e privadas.',
+    'Ter ou não lucro importa para receber recurso público, no art. 213. Para abrir uma escola, não.']],
+  ['Sobre o Fundeb, previsto no art. 212-A da Constituição, analise as afirmações.\n\nI. Com a exceção prevista no próprio artigo, pelo menos 70% de cada fundo pagam profissionais da educação básica em efetivo exercício.\nII. Os Municípios podem usar os recursos do fundo em qualquer etapa de ensino, inclusive na superior.\nIII. A União complementa os recursos dos fundos.\n\nEstá correto o que se afirma em:', ['I e III, apenas.', 'I, apenas.', 'II e III, apenas.', 'I e II, apenas.', 'I, II e III.'], 'A I está no inciso XI, e a III, no inciso IV. A II está errada: o inciso VII manda aplicar o dinheiro só na atuação prioritária de cada um. Para os Municípios, são a educação infantil e o ensino fundamental.', '', 3, [
+    'A I está certa, mas não é a única. A União também complementa os fundos, como diz a III.',
+    'A III está certa, mas a II não. O Fundeb é da educação básica e não paga ensino superior.',
+    'A I está certa, mas a II não: cada um aplica só na sua atuação prioritária. E faltou a III.',
+    'A II derruba esta opção. O Município aplica na educação infantil e no fundamental, não em qualquer etapa.']],
+  ['Uma escola comunitária, sem fins lucrativos, pediu recursos públicos à prefeitura. Pelo art. 213 da Constituição Federal, o pedido:', ['pode ser atendido, se ela aplicar as sobras em educação e garantir o destino do patrimônio.', 'deve ser negado, porque o recurso público só pode ir para escola pública.', 'deve ser atendido, porque toda escola privada tem direito a recurso público.', 'pode ser atendido, se a mensalidade ficar abaixo da média das escolas particulares da cidade.', 'deve ser negado, a menos que ela atenda apenas crianças da educação infantil.'], 'O art. 213 dá prioridade à escola pública, mas abre uma porta para as comunitárias, confessionais e filantrópicas. Se a escola fechar, o patrimônio vai para outra do mesmo tipo ou para o poder público.', '', 3, [
+    'A escola pública é a regra, mas o próprio art. 213 traz a exceção das comunitárias, confessionais e filantrópicas.',
+    'Não é toda escola privada. As que têm fins lucrativos ficam de fora, e as outras precisam cumprir condições.',
+    'O valor da mensalidade não é critério do art. 213. Ele exige não ter lucro, aplicar as sobras em educação e garantir o destino do patrimônio.',
+    'O art. 213 não limita a ajuda à educação infantil. Ele trata do tipo de escola e das condições que ela cumpre.']],
 ]);
 assunto('sleg2', 'leg', 'Plano Nacional de Educação 2026-2036: Lei nº 15.388/2026', 'l15388', 'pnel', `
 # O que é
