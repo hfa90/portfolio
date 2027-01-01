@@ -214,7 +214,7 @@ function desenhar() { if ((vista === 'pratica' && CARGO !== 'me') || (vista === 
   if (vista === 'mapa') pintarMapa(false); if (vista === 'pratica' && fimP) tocarP(); if (vista === 'redacao') pintarRed();
   if (vista === 'chances') chSaida();
   if (vista === 'salas') pintarSala();
-  pintarRecs(); pintarExpl(); pulso(); barraCor();
+  pintarRecs(); pintarExpl(); pintarAulas(); pulso(); barraCor();
 }
 let tSinc;
 function aoSincronizar(mudou) {

@@ -73,7 +73,7 @@ async function ligarOffline(mais = []) {
     const um = async (u, novo) => { u = new URL(u, location.href).href; if (!novo && await c.match(u)) return; const r = await fetch(u, u.startsWith(location.origin) ? { cache: 'no-cache' } : { mode: 'cors', credentials: 'omit' }); if (!r.ok) throw falha('http', r.status); await c.put(u, r); };
     await Promise.all([...new Set(certo)].map(u => um(u, true))); tempBx = false;
     if (!navigator.connection?.saveData || Object.keys(Baix).length) await Promise.allSettled([...new Set(talvez)].map(u => um(u)));      // com economia de dados ligada, só o essencial
-    await Promise.allSettled([...new Set(cargos)].map(u => um(u, true)));
+    await Promise.allSettled([...new Set([...cargos, ...Object.keys(AULAS).map(k => `aulas/${k}.json`)])].map(u => um(u, true)));
     if (/^https:/.test(ACERVO)) for (const r of await c.keys()) if (r.url.startsWith(location.origin) && r.url.includes('/apostilas/pdf/')) await c.delete(r);      // cópias de quando os PDFs moravam aqui
     // as letras do site: dos blocos do Google Fonts, só o do português
     const css = await Promise.all([...document.querySelectorAll('link[rel=stylesheet][href^="https://fonts."]')].map(async x => (await c.match(x.href))?.text() || ''));
