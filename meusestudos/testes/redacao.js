@@ -21,8 +21,11 @@ window.testarRedacao = async () => {
     ir('hoje'); ok(c + ': Hoje mostra a redação', !!$('#main [data-a=rdnova]')); salvar('exams', 'p1', null);
   }
   // ── contas do texto ──
-  ok('temas completos', TEMASR.length >= 20 && new Set(TEMASR.map(t => t.id)).size === TEMASR.length && TEMASR.every(t => t.t && t.p && t.q && t.cui && t.arg.length === 3 && t.rep.length === 3 && t.ch.length === 4 && t.ch.every(g => achou(g, t.t + ' ' + t.p + ' ' + t.q + ' ' + t.arg.join(' ')))), TEMASR.filter(t => !t.ch.every(g => achou(g, t.t + ' ' + t.p + ' ' + t.q + ' ' + t.arg.join(' ')))).map(t => t.id).join());
-  ok('todo tema tem palavra para marcar', TEMASR.every(t => t.t.split(' ').filter(x => t.ch.some(g => achou(g, x))).length >= 2));
+  for (const [nm, T] of [['educação', TEMASR], ['atualidade', TEMASA]]) {
+  ok(nm + ': temas completos', T.length >= (T === TEMASR ? 20 : 12) && new Set(T.map(t => t.id)).size === T.length && T.every(t => t.t && t.p && t.q && t.cui && t.arg.length === 3 && t.rep.length === 3 && t.ch.length === 4 && t.ch.every(g => achou(g, t.t + ' ' + t.p + ' ' + t.q + ' ' + t.arg.join(' ')))), T.filter(t => !t.ch.every(g => achou(g, t.t + ' ' + t.p + ' ' + t.q + ' ' + t.arg.join(' ')))).map(t => t.id).join());
+  ok(nm + ': todo tema tem palavra para marcar', T.every(t => t.t.split(' ').filter(x => t.ch.some(g => achou(g, x))).length >= 2));
+  }
+  ok('tema não se repete', new Set([...TEMASR, ...TEMASA].map(t => t.id)).size === TEMASR.length + TEMASA.length);
   for (const c of ['pe', 'pi']) { cargo(c); const f = TEMASR.flatMap(t => t.rep.map(r => r[2])).filter(i => i && !RESUMOS[i]); ok(c + ': repertório aponta para resumo que existe', !f.length, f.join()); }
   for (const m of MODELOS) { const t = m.ps.map(p => p.map(x => x[1]).join('')).join('\n\n'), a = analisarRed(t, temaDe(m.tema)), s = sinaisRed(a, temaDe(m.tema)); ok('modelo limpo: ' + m.tema, !a.erros && !a.marcas.lo.length && a.lin <= 30 && a.lin >= 20 && a.ps.length === 4 && s.a[0] === 3 && s.b[0] === 3 && s.c[0] === 3 && !a.ident.length, JSON.stringify([a.marcas.er, a.lin, s])); }
   const er = t => analisarRed(t, null).erros;
