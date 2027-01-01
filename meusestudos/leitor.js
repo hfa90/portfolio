@@ -1,5 +1,8 @@
 // Leitor de PDF: as páginas são desenhadas só quando chegam perto da tela. O zoom é próprio (botões ou pinça), porque o da página é travado no celular.
 const PJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/';
+// Os PDFs moram em outro repositório (hfa90/meusestudos-apostilas), para o site caber no limite do GitHub Pages. No computador, valem os da pasta.
+let ACERVO = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'apostilas/pdf/' : 'https://hfa90.github.io/meusestudos-apostilas/pdf/';
+const pdfDe = k => ACERVO + k + '.pdf';
 let pdfjs = null, L = null, tLido = 0;
 const TOQUE = matchMedia('(pointer:coarse)');
 const abreAqui = k => { const p = PDFS[k]; return !!p && (p[1] === 'aqui' || p[1] === 'la' || (p[1] === 'moldura' && !TOQUE.matches)); };
@@ -36,9 +39,9 @@ async function ler(k, tid) {
   if (!d.open) d.showModal(); $('#lt').focus();
   if (f.modo === 'texto') verFim(eu); if (f.modo === 'moldura' || f.modo === 'texto') return;
   try {
-    await abrirPdfjs(); const fonte = await fontePdf(k, f.modo === 'nuvem' ? () => assinar(f.cam) : f.modo === 'aqui' ? `apostilas/pdf/${k}.pdf` : f.u); if (L !== eu) return;
+    await abrirPdfjs(); const fonte = await fontePdf(k, f.modo === 'nuvem' ? () => assinar(f.cam) : f.modo === 'aqui' ? pdfDe(k) : f.u); if (L !== eu) return;
     const tarefa = pdfjs.getDocument({ ...fonte, disableAutoFetch: true, disableStream: true, rangeChunkSize: 524288, isEvalSupported: false, cMapUrl: PJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PJS + 'standard_fonts/' });
-    eu.tarefa = tarefa; if (L !== eu) return tarefa.destroy();
+    eu.tarefa = tarefa; if (fonte.range) fonte.range.cai = () => { if (!eu.doc) tarefa.destroy(); }; if (L !== eu) return tarefa.destroy();
     const doc = await tarefa.promise; if (L !== eu) return;
     const v = (await doc.getPage(1)).getViewport({ scale: 1 }); if (L !== eu) return;
     eu.doc = doc; eu.n = doc.numPages; montarLivro(eu, v.width / v.height);

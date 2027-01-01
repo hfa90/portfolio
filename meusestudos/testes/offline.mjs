@@ -44,4 +44,4 @@ try{
  await g.c('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
  await g.ir('about:blank');await g.ir(U+'?volta'); console.log('voltou:',await g.js("return [Object.keys(Baix).join(),!!navigator.serviceWorker.controller,lidos().contger?.p].join()"));
  await g.js("sair()"); await dorme(500); await dorme(5000); console.log('depois de Sair:',await g.js("return JSON.stringify([await caches.keys(),localStorage.getItem(LSB),Baix])")); console.log('erros:',g.erros);
-}catch(x){console.log('FALHA',x.message,g.erros)}finally{await g.fim();sv.kill();fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:300})}
+}catch(x){console.log('FALHA',x.message,g.erros)}finally{await g.fim();sv.kill();try{fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:300})}catch{/* o Chrome ainda segurava a pasta temporária */}}

@@ -92,7 +92,7 @@ const AP_ASSUNTO = {
   r12: 'cf143 cf', r19: 'ceam', r26: 'l1762 l1762p', r33: 'l1762 l1762p', r40: 'l1762 l1762p', r47: 'l1762 l1762p', r54: 'l3951', r61: 'ldb l14945', r68: 'eca24 eca',
   r4: 'cf143 cf gestpub', r6: 'teoadm orgproc', r13: 'direta orgproc', r20: 'orgproc gestpub', r27: 'orgproc teoadm gestpub', r34: 'gestpub atend', r41: 'pubpriv gestpub', r48: 'qualid gestpub', r55: 'gestpub atend enap2', r62: 'arq arqguia enap3', r69: 'arq lai laiman', r75: 'manual3 redacao', r76: 'arqguia arq sei', r82: 'atend l1762 lgpd manual3 lai sei',
 };
-// PDFs: código → [páginas, onde abre, licença]. 'aqui' = cópia em apostilas/pdf, só de obras com licença aberta ou textos de lei;
+// PDFs: código → [páginas, onde abre, licença]. 'aqui' = cópia nossa, no repositório de apostilas, só de obras com licença aberta ou textos de lei;
 // 'la' = lido do site de origem, que permite; 'moldura' = o próprio site aparece dentro do leitor, só no computador; 'fora' = abre em outra aba.
 const GOV = 'Creative Commons BY-ND 3.0', CERT = 'Creative Commons BY-NC-ND 4.0', CAPES = 'Creative Commons, pelo eduCAPES', LEI = 'texto oficial de lei', CITA = 'reprodução permitida com a fonte', ENAP = 'Licença Padrão Enap, uso educacional';
 const PDFS = {

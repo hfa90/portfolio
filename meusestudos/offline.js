@@ -18,7 +18,21 @@ async function fontePdf(k, url) {
     if (temBaixado(k)) { delete Baix[k]; gravarBx(); }      // o navegador apagou por falta de espaço
     if (semRede() && typeof url === 'string') { const s = await caches.match(new URL(url, location.href).href); if (s) return { data: new Uint8Array(await s.arrayBuffer()) }; }
   } catch { /* espaço bloqueado: segue pela internet */ }
-  return { url: typeof url === 'function' ? await url() : url };
+  const u = typeof url === 'function' ? await url() : url;
+  return (typeof u === 'string' && /^https:/.test(ACERVO) && u.startsWith(ACERVO) && await aosPedacos(u)) || { url: u };
+}
+// De outro endereço, o navegador não mostra ao pdf.js que dá para pedir só um trecho, e ele baixaria o livro inteiro. Aqui os trechos são pedidos à mão.
+async function aosPedacos(u) {
+  const PED = 524288, fim = new AbortController(), dorme = ms => new Promise(ok => setTimeout(ok, ms));
+  const trecho = async (a, b) => { const r = await fetch(u, { headers: { Range: `bytes=${a}-${b - 1}` }, signal: fim.signal }); if (r.status !== 206) throw falha('trecho', r.status); return new Uint8Array(await r.arrayBuffer()); };
+  try {
+    const [{ PDFDataRangeTransport: T }, n, ini] = await Promise.all([abrirPdfjs(), fetch(u, { method: 'HEAD' }).then(r => r.ok ? Number(r.headers.get('content-length')) : 0), trecho(0, PED)]);
+    if (!n || n <= ini.length) return null;
+    const range = new T(n, ini); range.abort = () => fim.abort();
+    // Se a conexão cair no meio, continua pedindo até ela voltar. Depois de três falhas, avisa quem abriu (cai).
+    range.requestDataRange = async (a, b) => { for (let i = 1; !fim.signal.aborted; i++) try { return range.onDataRange(a, await trecho(a, Math.min(b, n))); } catch { if (i === 3) range.cai?.(); await dorme(i < 3 ? 500 * i : 4000); } };
+    return { range };
+  } catch { fim.abort(); return null; }      // navegador ou rede sem trechos: abre do jeito comum
 }
 
 // ───────── baixar ─────────
@@ -27,7 +41,7 @@ async function baixarLivro(k) {
   const f = ficha(k); if (!f || temBaixado(k) || indo.has(k) || !baixavel(k)) return; if (semRede()) return aviso('Você está sem internet. Baixe quando a conexão voltar.');
   const eu = { a: new AbortController(), p: 0 }, quem = sessao()?.uid; indo.set(k, eu); pintarBx(k);
   try {
-    const url = f.modo === 'nuvem' ? await assinar(f.cam) : f.modo === 'aqui' ? `apostilas/pdf/${k}.pdf` : f.u;
+    const url = f.modo === 'nuvem' ? await assinar(f.cam) : f.modo === 'aqui' ? pdfDe(k) : f.u;
     const r = await fetch(url, { signal: eu.a.signal }).catch(x => { throw x.name === 'AbortError' ? x : falha('rede', 0); }); if (!r.ok || !r.body) throw falha('rede', r.status);
     const tot = Number(r.headers.get('content-length')) || 0, cod = r.headers.get('content-encoding'), l = r.body.getReader(), ps = []; let n = 0;
     for (;;) { const { done, value } = await l.read().catch(x => { throw x.name === 'AbortError' ? x : falha('rede', 0); }); if (done) break; ps.push(value); n += value.length; eu.p = tot ? Math.min(.99, n / tot) : 0; pintarBx(k); }
@@ -54,12 +68,13 @@ async function ligarOffline(mais = []) {
     const meus = [...document.querySelectorAll('script[src],link[rel=stylesheet],link[rel=icon],link[rel=manifest],link[rel=apple-touch-icon]')].map(x => x.src || x.href).filter(u => u.startsWith(location.origin));
     const certo = [location.pathname.replace(/[^/]*$/, ''), ...meus, 'lib/pdf.min.mjs', 'lib/pdf.worker.min.mjs'];
     const cargos = Object.entries(cargosDe('seduc-am')).filter(([, c]) => c.pronto).flatMap(([k]) => arquivosDe(k)).map(f => `conteudo/${f}.js`).filter(u => !meus.some(m => m.endsWith('/' + u)));      // para trocar de cargo também sem internet
-    const talvez = [...mais, ...Object.keys(Baix).filter(k => !k.includes(':')).map(k => `apostilas/capas/${k}.webp`), ...new Set(Object.keys(RECORTES).map(i => i === 'cn8' ? 'cnb8m' : i.split('_')[0]))].map(u => /[./]/.test(u) ? u : `apostilas/pdf/${u}.pdf`)
+    const talvez = [...mais, ...Object.keys(Baix).filter(k => !k.includes(':')).map(k => `apostilas/capas/${k}.webp`), ...new Set(Object.keys(RECORTES).map(i => i === 'cn8' ? 'cnb8m' : i.split('_')[0]))].map(u => /[./]/.test(u) ? u : pdfDe(u))
       .concat(FONTESPDF.map(f => PJS + 'standard_fonts/' + f), [...document.querySelectorAll('link[rel=stylesheet][href^="https://fonts."]')].map(x => x.href));
     const um = async (u, novo) => { u = new URL(u, location.href).href; if (!novo && await c.match(u)) return; const r = await fetch(u, u.startsWith(location.origin) ? { cache: 'no-cache' } : { mode: 'cors', credentials: 'omit' }); if (!r.ok) throw falha('http', r.status); await c.put(u, r); };
     await Promise.all([...new Set(certo)].map(u => um(u, true))); tempBx = false;
     if (!navigator.connection?.saveData || Object.keys(Baix).length) await Promise.allSettled([...new Set(talvez)].map(u => um(u)));      // com economia de dados ligada, só o essencial
     await Promise.allSettled([...new Set(cargos)].map(u => um(u, true)));
+    if (/^https:/.test(ACERVO)) for (const r of await c.keys()) if (r.url.startsWith(location.origin) && r.url.includes('/apostilas/pdf/')) await c.delete(r);      // cópias de quando os PDFs moravam aqui
     // as letras do site: dos blocos do Google Fonts, só o do português
     const css = await Promise.all([...document.querySelectorAll('link[rel=stylesheet][href^="https://fonts."]')].map(async x => (await c.match(x.href))?.text() || ''));
     await Promise.allSettled([...new Set(css.join('').split('/* ').filter(b => b.startsWith('latin */')).flatMap(b => b.match(/https:\/\/fonts\.gstatic\.com\/[^)]+/g) || []))].map(u => um(u)));

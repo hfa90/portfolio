@@ -27,7 +27,7 @@ window.testarProvas = async (so = null) => {
     { const a = t.find(x => x.m === 'ce').id; A.estudar(a); ve('estudar', vista === 'foco' && T()?.tid === a && document.querySelectorAll('#et1 .cp').length > 0); A.descartar(); }
     ve('erro na página: ' + erros[0], !erros.length); ok(k + ' ' + t.length + '/' + qs.length + (ruim.length ? ' → ' + ruim.slice(0, 6).join('; ') : ''), !ruim.length);
   }
-  { const f = await Promise.all([...livros].flatMap(c => ['apostilas/capas/' + c + '.webp', ...(PDFS[c][1] === 'aqui' ? ['apostilas/pdf/' + c + '.pdf'] : [])]).map(u => fetch(u, { method: 'HEAD' }).then(r => r.ok ? '' : u))); ok('capas e PDFs existem: ' + livros.size + ' ' + f.filter(Boolean).slice(0, 8), !f.some(Boolean)); }
+  { const f = await Promise.all([...livros].flatMap(c => ['apostilas/capas/' + c + '.webp', ...(PDFS[c][1] === 'aqui' ? [pdfDe(c)] : [])]).map(u => fetch(u, { method: 'HEAD' }).then(r => r.ok ? '' : u))); ok('capas e PDFs existem: ' + livros.size + ' ' + f.filter(Boolean).slice(0, 8), !f.some(Boolean)); }
   removeEventListener('error', pega); if (rd) sairRd(); pend = {}; for (const c of COLS) B[c] = {}; bk === null ? localStorage.removeItem(LS) : localStorage.setItem(LS, bk); const j = JSON.parse(bk || '{}'); for (const c of COLS) if (j[c]) B[c] = j[c]; ui.res = null; ui.escolher = false; vista = 'hoje'; aplicarCargo(); livre = livre0; desenhar();
   return R;
 };
