@@ -354,8 +354,8 @@ const SELO = '<svg class="pdf" viewBox="0 0 30 36" aria-hidden="true"><path d="M
 function capa(k, m) {
   const [t, de, tipo, u] = MATERIAIS[k], p = PDFS[k], l = lidos()[k], aqui = abreAqui(k);
   const tp = /lei|norma/i.test(tipo) ? 'lei' : /Report|Artigo/.test(tipo) ? 'jornal' : /Livro|Curso|livros/.test(tipo) ? 'livro' : 'pagina';
-  const dentro = `<span class="ca">${p ? `<img src="apostilas/capas/${k}.webp" alt="" loading="lazy" decoding="async">${SELO}${l ? `<span class="li"><i style="width:${Math.max(3, pct(l.p, l.n))}%"></i></span>` : ''}` : `<span class="arte"><svg viewBox="0 0 24 24" aria-hidden="true">${TIPO[tp]}</svg><b>${silabas(e(t))}</b></span>`}</span>${p ? `<span class="tt">${e(t)}</span>` : ''}<span class="mut">${l ? `Página ${l.p} de ${l.n}` : p ? n1(p[0], 'página', 'páginas') + (aqui ? '' : ', abre no site') : e(de)}</span>${OFICIAL.has(k) ? seloEdital() : ''}`;
-  return aqui || temBaixado(k) ? `<div class="cpm"><button class="cp m-${m}" data-a="ler" data-v="${k}">${dentro}</button>${botaoBx(k, t)}</div>` : `<a class="cp m-${m}" data-k="${k}" href="${e(u)}" target="_blank" rel="noopener noreferrer">${dentro}<span class="so"> (abre em outra aba)</span></a>`;
+  const dentro = `<span class="ca">${p ? `<img src="apostilas/capas/${k}.webp" alt="" loading="lazy" decoding="async">${SELO}${l ? `<span class="li"><i style="width:${Math.max(3, pct(l.p, l.n))}%"></i></span>` : ''}` : `<span class="arte"><svg viewBox="0 0 24 24" aria-hidden="true">${TIPO[tp]}</svg><b>${silabas(e(t))}</b></span>`}</span>${p ? `<span class="tt">${e(t)}</span>` : ''}<span class="mut">${l ? `Página ${l.p} de ${l.n}` : p ? n1(p[0], 'página', 'páginas') + (aqui ? '' : ', abre fora daqui') : e(de)}</span>${OFICIAL.has(k) ? seloEdital() : ''}`;
+  return aqui || temBaixado(k) ? `<div class="cpm"><button class="cp m-${m}" data-a="ler" data-v="${k}">${dentro}</button>${botaoBx(k, t)}</div>` : `<a class="cp m-${m}" data-k="${k}" ${p ? `data-a="lafora" data-v="${k}" ` : ''}href="${e(u)}" target="_blank" rel="noopener noreferrer">${dentro}<span class="so"> (abre em outra aba)</span></a>`;
 }
 const estante = (ks, m, antes = '') => `<div class="prat">${antes}${[...ks].sort((a, b) => !!PDFS[b] - !!PDFS[a]).map(k => capa(k, m)).join('')}</div>`;
 function vApostila() {
@@ -720,7 +720,7 @@ const A = {
     }
     registrarLog('zerou', {}, 'aviso'); const volta = zerar(); salvar('cfg', 'inicio', { d: hoje() }); recomeco().forEach(([id, d]) => mudarTopico(id, { d })); ui.res = null; ui.chNota = ''; ui.chTeste = null; $('#barra').innerHTML = ''; fechar(); ir('hoje'); tema(); scrollTo(0, 0); aviso(n ? 'Tudo zerado. Desfazer traz os estudos de volta, mas não ' + (n === 1 ? 'a sala.' : 'as salas.') : 'Tudo zerado. Bons estudos!', volta);
   },
-  ler: k => ler(k), fecharlivro() { $('#leitor').close(); },
+  ler: k => ler(k), lafora: k => dLaFora(k), fecharlivro() { $('#leitor').close(); },
   amat(v) { ui.amat = v; desenhar(); verFiltro(); },
   fechar, ajustes: dAjustes, exportar, montar: dMontar, criar: () => dCriar(), explicar, praticar, replanejar: dReplanejar,
   desfazer() { const f = desfazer; $('#aviso').innerHTML = ''; desfazer = null; f?.(); desenhar(); },

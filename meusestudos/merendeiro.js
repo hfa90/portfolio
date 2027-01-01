@@ -46,7 +46,7 @@ ME.biblio = {
     unirio: ['Segurança alimentar e nutricional na escola', 'UNIRIO', 'Página com o livro em PDF', 'https://educapes.capes.gov.br/handle/capes/601574'],
   };
   const NCSA = 'Creative Commons BY-NC-SA 4.0';
-  ME.pdfs = { boaspr: [44, 'aqui', CITA], rotul: [24, 'aqui', CITA], guiaal: [158, 'aqui', NCSA], celul: [25, 'aqui', CERT], privac: [21, 'aqui', CERT], mermec: [160, 'aqui', CITA], res4: [55, 'aqui', LEI], l11947: [12, 'aqui', LEI], dez: [2, 'fora'], region: [486, 'fora'], unirio: [68, 'fora'] };
+  ME.pdfs = { boaspr: [44, 'aqui', CITA], rotul: [24, 'aqui', CITA], guiaal: [158, 'aqui', NCSA], celul: [25, 'aqui', CERT], privac: [21, 'aqui', CERT], mermec: [160, 'aqui', CITA], res4: [55, 'aqui', LEI], l11947: [12, 'aqui', LEI], dez: [2, 'fora'], region: [486,'aqui','Creative Commons BY-NC-SA 4.0'], unirio: [68, 'fora'] };
 }
 ME.apMat = { pt: 'rotul turmin', rl: 'matufv', geo: 'region atlas estgeo', inf: 'celul cert', leg: 'l11947 res4 l1762', ce: 'boaspr unirio mermec guiaal dez' };
 ME.apAssunto = {

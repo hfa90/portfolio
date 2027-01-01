@@ -28,7 +28,7 @@ const origem = q => { const p = PROVAS_OF[q.of]; return p && `${p.banca}, ${p.no
 const seloQ = q => q.of ? `<div class="proc real">${SELO_OF}<span><b>Questão de prova real</b> <span>${e(origem(q))}</span></span></div>` : `<div class="proc"><span>${q.ia ? 'Questão criada pelo Claude' : 'Questão inédita, no estilo da Cesgranrio'}</span></div>`;
 const linkObra = ([t, k]) => {
   const x = k && MATERIAIS[k], s = seloEdital(); if (!x) return `<li><span>${e(t)}</span>${s}</li>`;
-  return `<li>${abreAqui(k) ? `<button type="button" class="obra" data-a="ler" data-v="${k}">${e(t)}</button>` : `<a class="obra" href="${e(x[3])}" target="_blank" rel="noopener noreferrer">${e(t)}<span class="so"> (abre em outra aba)</span></a>`}${s}</li>`;
+  return `<li>${abreAqui(k) ? `<button type="button" class="obra" data-a="ler" data-v="${k}">${e(t)}</button>` : `<a class="obra" ${PDFS[k] ? `data-a="lafora" data-v="${k}" ` : ''}href="${e(x[3])}" target="_blank" rel="noopener noreferrer">${e(t)}<span class="so"> (abre em outra aba)</span></a>`}${s}</li>`;
 };
 // Motivo de cada alternativa errada, escrito uma vez pelo Claude (ferramentas/explicacoes.mjs) e igual para todos. Só é baixado quando alguém erra.
 let motivos = null, buscaMot = null;

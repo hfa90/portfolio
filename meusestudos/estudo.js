@@ -114,7 +114,7 @@ ${err.length ? `<details class="fontes" id="errosest"><summary>Ver ${n1(err.leng
 const vaiPara = s => requestAnimationFrame(() => $(s)?.scrollIntoView({ block: 'start', behavior: CALMO.matches ? 'auto' : 'smooth' }));
 // Abriu um material durante o estudo: a leitura começa a contar.
 function abriuMaterial(k) { const t = emEstudo(); if (!t) return; const x = est(t.id); if (x.lido && !ui.reler) return; setEst(t.id, { ks: [...new Set([...(x.ks || []), k])], ...(x.tk === T().k ? {} : contar(x)) }); registrarLog('leitura_abriu', { tid: t.id, k }); }
-document.addEventListener('click', ev => { const a = ev.target.closest('.estudo a.cp[data-k]'); if (a) { abriuMaterial(a.dataset.k); setTimeout(desenhar, 300); } }, true);
+document.addEventListener('click', ev => { const a = ev.target.closest('.estudo a.cp[data-k]:not([data-a])'); if (a) { abriuMaterial(a.dataset.k); setTimeout(desenhar, 300); } }, true);
 const peLeitura = () => emEstudo() ? `<div class="pel"><b id="rel2" class="num"></b><span>de estudo neste bloco</span><button type="button" class="b p" data-a="fimleitura">Terminei a leitura</button></div>` : '';
 const setSim = o => { const x = { ...S.run.sim, ...o }; salvar('run', 'sim', { ...x, vi: { ...x.vi, [x.pos]: 1 } }); desenhar(); };
 function entregarSim() {

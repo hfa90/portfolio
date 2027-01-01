@@ -12,6 +12,12 @@ function ficha(k) {
   const m = MATERIAIS[k], p = PDFS[k]; if (!(m && p)) return Object.hasOwn(Baix, k) ? { ...Baix[k], modo: 'aqui' } : undefined;      // baixada em outro cargo
   return { t: m[0], de: m[1], u: m[3], modo: p[1], lic: p[2] };
 }
+// Livro com PDF que não pode ficar guardado aqui: avisa antes, porque o site de quem publicou pode baixar o arquivo em vez de mostrar.
+function dLaFora(k) {
+  const [t, de, , u] = MATERIAIS[k] || []; if (!u) return;
+  abrir(`<div class="f"><h2 id="dlg-t">${e(t)}</h2><p>Este livro abre no site de quem publicou (${e(de)}). Ele não fica guardado aqui porque não encontramos permissão para copiar.</p><p>Dependendo do site, o PDF abre em outra aba ou é baixado no seu aparelho.</p>${podeAnexar() ? '<p class="mut">Prefere ler aqui dentro? Baixe o PDF e use “Anexar apostila”. Só você vê o arquivo.</p>' : ''}<div class="lb"><a class="b p" data-abriu="${e(k)}" href="${e(u)}" target="_blank" rel="noopener noreferrer">Abrir o original</a>${podeAnexar() ? '<button class="b" data-a="anexar">Anexar apostila</button>' : ''}<button class="b t" data-a="fechar">Voltar</button></div></div>`);
+}
+document.addEventListener('click', ev => { const a = ev.target.closest('[data-abriu]'); if (a) { abriuMaterial(a.dataset.abriu); setTimeout(() => { fechar(); if (emEstudo()) desenhar(); }, 300); } });
 const lidos = () => S.cfg.leitura || {};
 function marcarLido(agora) {
   clearTimeout(tLido); if (!L?.n) return;
