@@ -15,7 +15,7 @@ const MESMOASS = { r4: 'r12' };      // artigo 37: no Assistente é Conhecimento
 function emprestado(x) { const d = x.dados, t = base[d.tid] || base[MESMOASS[d.tid]]; return t && { ...x, dados: { ...d, m: t.m, tid: t.id } }; }
 // todos: só o painel usa, com os rascunhos e apenas os vídeos do próprio cargo.
 function doCargo(todos) {
-  const l = Cont.filter(x => x.tipo === 'video'), meus = l.filter(deCargo); if (todos) return meus;
+  const l = Cont.filter(x => x.tipo === 'video' && !x.dados.tela), meus = l.filter(deCargo); if (todos) return meus;
   const tem = new Set(meus.filter(x => x.publicado).map(x => x.dados.y)); return [...meus, ...l.filter(x => !deCargo(x) && x.publicado && !tem.has(x.dados.y) && tem.add(x.dados.y)).map(emprestado).filter(Boolean)];
 }
 const videos = (todos, m) => doCargo(todos).filter(x => (todos || x.publicado) && MAT[x.dados.m] && yid(x.dados.y) && (!m || x.dados.m === m)).sort((a, b) => ordM().indexOf(a.dados.m) - ordM().indexOf(b.dados.m) || ordemV(a) - ordemV(b) || String(a.criado || '').localeCompare(String(b.criado || '')));
@@ -119,7 +119,19 @@ document.addEventListener('click', ev => { if (ev.target.closest('#nav a[href="#
 
 // ───────── painel: adicionar e organizar ─────────
 let tOrg = 0, orgPend = null;
-function vAdVideos() {
+const segV = () => `<div class="seg" role="group" aria-label="Tipo de vídeo">${[['', 'Aulas'], ['telas', 'Como usar as telas']].map(([k, n]) => `<button data-a="vparte" data-v="${k}" aria-pressed="${(ad.vp || '') === k}">${n}</button>`).join('')}</div>`;
+const vAdVideos = () => segV() + (ad.vp === 'telas' ? vAdTelas() : vAdAulas());
+// Um vídeo curto por tela, igual para todos os cargos.
+function vAdTelas() {
+  const tem = ajudasV();
+  return `<p class="mut">Poste o vídeo no YouTube como público ou não listado e cole o link aqui. O botão “Como usar” aparece no alto da tela, para todos os cargos. Tela sem vídeo não mostra o botão.</p>
+<section class="telasv">${Object.keys(VIS).filter(k => !['admin', 'mais'].includes(k)).map(k => { const x = tem.find(z => z.dados.tela === k), n = e(nomeTela(k)); return `<div class="orgv">${x ? `<span class="cav pq"><img src="https://i.ytimg.com/vi/${yid(x.dados.y)}/hqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer"></span>` : `<span class="cav pq semv">${ic(k)}</span>`}<div class="cor"><span class="as">${n}</span><span class="mut peq">${x ? e(x.dados.t) + (x.publicado ? '' : '. Rascunho') : 'Sem vídeo'}</span></div><div class="lb">${x ? `<button class="b" data-a="vtela" data-v="${k}" aria-label="Trocar o vídeo da tela ${n}">Trocar</button><button class="b" data-a="adpub" data-v="${e(x.id)}">${x.publicado ? 'Despublicar' : 'Publicar'}</button>${icb('adapaga', x.id, LIXO, 'Apagar o vídeo da tela ' + nomeTela(k), 'x')}` : `<button class="b" data-a="vtela" data-v="${k}" aria-label="Adicionar vídeo da tela ${n}">Adicionar vídeo</button>`}</div></div>`; }).join('')}</section>`;
+}
+function dTelaV(k) {
+  const x = ajudasV().find(z => z.dados.tela === k), d = x?.dados || {};
+  abrir(`<form data-f="vtela" data-v="${e(k)}"><h2 id="dlg-t">Vídeo da tela ${e(nomeTela(k))}</h2><label>Link do YouTube<input name="y" id="vlink" required autocomplete="off" placeholder="https://www.youtube.com/watch?v=" value="${d.y ? 'https://youtu.be/' + e(d.y) : ''}"></label><div id="vprev" role="status">${d.y ? prevV([[d.y, { t: d.t }]]) : ''}</div>${fimC(x)}</form>`);
+}
+function vAdAulas() {
   const l = videos(true), m = ad.vm ||= l[0]?.dados.m || 'pt', lm = videos(true, m), mods = modulosDe(lm);
   return `<div class="topo"><p class="mut">Os vídeos aparecem na tela Videoaulas, nesta mesma ordem. Arraste ou use as setas para mudar. Vídeo com assunto do cronograma marcado aparece também nos outros cargos que têm o mesmo assunto.</p><button class="b p" data-a="vnovo">Adicionar vídeos</button></div>
 <div class="chips" role="group" aria-label="Matéria">${ordM().map(k => { const n = l.filter(x => x.dados.m === k).length; return `<button class="m-${k}" data-a="vadm" data-v="${k}" aria-pressed="${m === k}">${MAT[k]}${n ? ` (${n})` : ''}</button>`; }).join('')}</div><p id="orgst" class="mut peq" role="status">${ad.vst || ''}</p>
@@ -161,13 +173,14 @@ const linhasV = s => [...new Set(String(s).split(/[\s,]+/).filter(Boolean))];
 const prevV = l => l.map(([y, f]) => `<div class="prevv"><span class="cav pq"><img src="https://i.ytimg.com/vi/${y}/hqdefault.jpg" alt="" referrerpolicy="no-referrer"></span><span>${f.erro ? `<strong class="errov">${f.erro}</strong>` : e(f.t || '')}</span></div>`).join('');
 let tPrev = 0;
 document.addEventListener('input', ev => {
-  if (ev.target.id !== 'vlink') return; clearTimeout(tPrev); const c = ev.target; tPrev = setTimeout(async () => {
-    const l = linhasV(c.value), ys = l.map(yid), bons = ys.filter(Boolean).slice(0, 30); $('#vtit').hidden = l.length > 1; if (l.length && !bons.length) { $('#vprev').innerHTML = '<p class="errov">Esse link não é de um vídeo do YouTube.</p>'; return; }
+  if (ev.target.id !== 'vlink') return; clearTimeout(tPrev); const er = $('#smsg'); if (er) er.hidden = true; const c = ev.target; tPrev = setTimeout(async () => {
+    const l = linhasV(c.value), ys = l.map(yid), bons = ys.filter(Boolean).slice(0, 30); if ($('#vtit')) $('#vtit').hidden = l.length > 1; if (l.length && !bons.length) { $('#vprev').innerHTML = '<p class="errov">Esse link não é de um vídeo do YouTube.</p>'; return; }
     const fs = await Promise.all(bons.map(fichaDe)); if (!c.isConnected || linhasV(c.value).join() !== l.join()) return;
     $('#vprev').innerHTML = prevV(bons.map((y, i) => [y, fs[i]])) + (bons.length < l.length ? `<p class="errov">${n1(l.length - bons.length, 'link não foi reconhecido', 'links não foram reconhecidos')}.</p>` : '');
   }, 350);
 });
 const A_VIDEOS = {
+  comousar: () => dAjuda(vista), vparte(v) { ad.vp = v; desenhar(); }, vtela: k => dTelaV(k),
   abreapmat(m) { ui.amat = m; ui.abusca = ''; ir('apostila'); desenhar(); scrollTo(0, 0); },
   aula(id) { fechar(); const x = videos().find(y => y.id === id); if (!x) return aviso('Esta aula saiu do ar.'); if (emEstudo()?.id === x.dados.tid) abriuMaterial('vid:' + id); soltarV(); if (vista !== 'videos') ir('videos'); ui.vid = id; $('#main').innerHTML = ''; desenhar(); scrollTo(0, 0); tocarV(id); },
   todasaulas() { ui.vid = ''; desenhar(); scrollTo(0, 0); }, vmat(v) { ui.vmat = v; desenhar(); verFiltro(); }, vtoca: id => tocarV(id),
@@ -176,16 +189,20 @@ const A_VIDEOS = {
   vvel() { if (P) { P.vel = VELS[(VELS.indexOf(P.vel) + 1) % VELS.length]; cmdV('setPlaybackRate', P.vel); pintarV(); } }, vsom() { if (P) { cmdV(P.mudo ? 'unMute' : 'mute'); P.mudo = !P.mudo; pintarV(); } },
   vleg() { if (!P) return; P.leg = !P.leg; const f = P.faixas.find(x => /^pt/.test(x.languageCode)) || P.faixas[0]; cmdV('setOption', 'captions', 'track', P.leg ? { languageCode: f.languageCode } : {}); pintarV(); },
   vcheia() { document.fullscreenElement ? document.exitFullscreen() : $('#tocador')?.requestFullscreen().catch(() => aviso('A tela cheia não abriu neste navegador.')); },
-  orgvideos() { ad.aba = 'videos'; ad.vm = ui.vmat || ad.vm; ui.vid = ''; ir('admin'); }, vadm(v) { ad.vm = v; ad.vst = ''; desenhar(); verFiltro(); }, vnovo: () => dVideo(), vedita: id => dVideo(id),
+  orgvideos() { ad.aba = 'videos'; ad.vp = ''; ad.vm = ui.vmat || ad.vm; ui.vid = ''; ir('admin'); }, vadm(v) { ad.vm = v; ad.vst = ''; desenhar(); verFiltro(); }, vnovo: () => dVideo(), vedita: id => dVideo(id),
   vmove(v) { const [n, id] = v.split('|'), l = modsIds(ad.vm), k = l.findIndex(x => x[1].includes(id)), i = l[k]?.[1].indexOf(id); if (k < 0) return; if (n === '-1') { if (i) moverV(id, l[k][0], l[k][1][i - 1]); else if (k) moverV(id, l[k - 1][0]); } else if (i < l[k][1].length - 1) moverV(id, l[k][0], l[k][1][i + 2]); else if (l[k + 1]) moverV(id, l[k + 1][0], l[k + 1][1][0]); document.querySelector(`[data-a=vmove][data-v="${CSS.escape(v)}"]`)?.focus(); },
   vmodmove(v) { const i = v.indexOf('|'), n = Number(v.slice(0, i)), s = v.slice(i + 1), l = modsIds(ad.vm), k = l.findIndex(x => x[0] === s); if (k < 0 || !l[k + n]) return; [l[k], l[k + n]] = [l[k + n], l[k]]; organizar(ad.vm, l); },
   vmodnome(s) { abrir(`<form data-f="vmodnome" data-v="${e(s)}"><h2 id="dlg-t">Nome do módulo</h2><label>Nome<input name="n" value="${e(s)}" maxlength="80" required></label><p id="smsg" role="alert" hidden></p><div class="lb"><button class="b p">Salvar nome</button><button type="button" class="b" data-a="fechar">Voltar</button></div></form>`); },
 };
 const F_VIDEOS = {
+  async vtela(f, o, k) {
+    const m = f.querySelector('#smsg'), y = yid(o.y.trim()), x = ajudasV().find(z => z.dados.tela === k); if (!y) { m.textContent = 'Cole o link de um vídeo do YouTube.'; m.hidden = false; return; }
+    if (await comEnvio(f, async () => { const fi = await fichaDe(y); if (fi.erro) throw { diz: fi.erro }; await salvarConteudo(x?.id || '', 'video', { y, tela: k, t: fi.t || 'Como usar: ' + nomeTela(k) }, !!o.pub); })) { fechar(); desenhar(); aviso(o.pub ? 'Vídeo publicado.' : 'Vídeo salvo como rascunho.'); }
+  },
   vmodnome(f, o, s) { const n = o.n.trim(); if (!n) return; fechar(); const l = modsIds(ad.vm), a = l.find(x => x[0] === s), b = n !== s && l.find(x => x[0] === n); if (!a) return; if (b) { b[1].push(...a[1]); l.splice(l.indexOf(a), 1); } else a[0] = n; organizar(ad.vm, l); },
   async advideo(f, o, id) {
     const m = f.querySelector('#smsg'), diz = s => { m.textContent = s; m.hidden = false; }, l = linhasV(o.y), ys = [...new Set(l.map(yid))]; if (!l.length || ys.some(y => !y)) return diz(l.length > 1 ? 'Um dos links não é de um vídeo do YouTube. Confira linha por linha.' : 'Cole o link de um vídeo do YouTube.'); if (id && ys.length > 1) return diz('Para editar, deixe um link só.');
-    const x = Cont.find(y => y.id === id), ja = ys.find(y => Cont.some(z => z.tipo === 'video' && deCargo(z) && z.dados.y === y && z.id !== id)); if (ja) return diz(`“${Cont.find(z => z.tipo === 'video' && z.dados.y === ja).dados.t}” já está na plataforma.`);
+    const x = Cont.find(y => y.id === id), ja = ys.find(y => Cont.some(z => z.tipo === 'video' && !z.dados.tela && deCargo(z) && z.dados.y === y && z.id !== id)); if (ja) return diz(`“${Cont.find(z => z.tipo === 'video' && !z.dados.tela && z.dados.y === ja).dados.t}” já está na plataforma.`);
     let feitos = 0; const deu = await comEnvio(f, async () => {
       for (const y of ys) {
         const fi = await fichaDe(y); if (fi.erro) throw { diz: fi.erro + (feitos ? ` Os ${feitos} anteriores foram salvos.` : '') };

@@ -5,11 +5,22 @@ const semProva = () => !provas().some(p => p.edital);
 const TOUR = { y: 'rIsyat3640M', t: 'Conheça o Meus estudos', dur: '4 minutos' };
 const tourVisto = () => { try { return !!localStorage.getItem('me-tour'); } catch { return false; } };
 const btTour = (cls = '') => `<button type="button" class="tour ${cls}" data-a="tour"><span class="tcapa"><img src="tour.webp" alt="" width="960" height="540"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z"/></svg></i></span><span class="ttx"><b>${cls ? 'Primeira vez aqui?' : 'Veja como funciona'}</b><span>${cls ? `Conheça cada tela em ${TOUR.dur}` : `O guaraná mostra cada tela em ${TOUR.dur}`}</span></span></button>`;
+const quadroYT = (y, t) => `<div class="tv"><iframe src="${YT}/embed/${y}?${new URLSearchParams({ autoplay: 1, rel: 0, playsinline: 1, hl: 'pt-BR', cc_lang_pref: 'pt' })}" title="${e(t)}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+const noYT = y => `<button class="b" data-a="fechar">Fechar</button><a class="b t" href="https://www.youtube.com/watch?v=${y}" target="_blank" rel="noopener noreferrer">Abrir no YouTube</a>`;
 function dTour() {
   try { localStorage.setItem('me-tour', '1'); } catch {}
-  const fora = trancado(), q = new URLSearchParams({ autoplay: 1, rel: 0, playsinline: 1, hl: 'pt-BR', cc_lang_pref: 'pt' });
-  abrir(`<div class="f dtour"><h2 id="dlg-t">${TOUR.t}</h2><div class="tv"><iframe src="${YT}/embed/${TOUR.y}?${q}" title="${TOUR.t}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-<div class="lb">${fora ? '<button class="b p" data-a="tourconta">Criar conta grátis</button>' : semProva() && temConteudo() && !escolhendo() ? '<button class="b p" data-a="completa">Fazer a primeira prova</button>' : ''}<button class="b" data-a="fechar">Fechar</button><a class="b t" href="https://www.youtube.com/watch?v=${TOUR.y}" target="_blank" rel="noopener noreferrer">Abrir no YouTube</a></div></div>`);
+  const fora = trancado();
+  abrir(`<div class="f dtour"><h2 id="dlg-t">${TOUR.t}</h2>${quadroYT(TOUR.y, TOUR.t)}
+<div class="lb">${fora ? '<button class="b p" data-a="tourconta">Criar conta grátis</button>' : semProva() && temConteudo() && !escolhendo() ? '<button class="b p" data-a="completa">Fazer a primeira prova</button>' : ''}${noYT(TOUR.y)}</div></div>`);
+}
+// Vídeo que ensina a usar cada tela. Fica guardado como os outros vídeos, com o nome da tela no lugar da matéria, e vale para todos os cargos.
+const ajudasV = () => Cont.filter(x => x.tipo === 'video' && x.dados.tela && yid(x.dados.y));
+const ajudaDe = k => ajudasV().find(x => x.publicado && x.dados.tela === k);
+const nomeTela = k => VIS[k] || k;
+function botaoAjuda() { const b = $('#faixa .comousar'); if (!b) return; const c = document.body.classList, x = !c.contains('fora') && !c.contains('emescolha') && ajudaDe(vista); b.hidden = !x; if (x) b.setAttribute('aria-label', 'Como usar a tela ' + nomeTela(vista) + ', vídeo'); }
+function dAjuda(k) {
+  const x = ajudaDe(k); if (!x) return; if (!navigator.onLine) return aviso('O vídeo precisa de internet.');
+  const t = 'Como usar: ' + nomeTela(k); abrir(`<div class="f dtour"><h2 id="dlg-t">${e(t)}</h2>${quadroYT(yid(x.dados.y), t)}<div class="lb">${noYT(yid(x.dados.y))}</div></div>`);
 }
 // Ao fechar, o vídeo sai da página e o som para.
 document.querySelector('#dlg').addEventListener('close', () => { const d = document.querySelector('#dlg'); if (!d.open && d.querySelector('.dtour')) d.innerHTML = ''; });

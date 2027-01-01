@@ -57,7 +57,7 @@ function tema() {
   r.setAttribute('data-letra', c.letra); barraCor();
 }
 // Cor da barra de status do celular: acompanha o topo da tela.
-function barraCor() { const v = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(); $('meta[name=theme-color]').content = document.body.classList.contains('fora') || document.body.classList.contains('emescolha') ? v('--her') : v(vista === 'hoje' ? '--her' : '--bg'); }
+function barraCor() { botaoAjuda(); const v = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim(); $('meta[name=theme-color]').content = document.body.classList.contains('fora') || document.body.classList.contains('emescolha') ? v('--her') : v(vista === 'hoje' ? '--her' : '--bg'); }
 
 // ───────── modelo ─────────
 const base = Object.fromEntries(PLANO.map(p => [p.id, p]));

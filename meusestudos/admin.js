@@ -87,7 +87,7 @@ function dConteudo(id) {
 }
 const PORCARGO = ['apostila', 'questao', 'assunto', 'video'];      // o que vale para um cargo só
 const faixaCargo = () => `<p class="faixac"><span>Você está organizando o conteúdo de <strong>${e(nomeCargo())}</strong>. Para mexer no de outro cargo, troque de cargo.</span><button class="b" data-a="trocarconc">Trocar cargo</button></p>`;
-async function salvarConteudo(id, tipo, dados, pub) { if (PORCARGO.includes(tipo)) dados = { ...dados, cargo: Cont.find(y => y.id === id)?.dados.cargo || (id ? 'at' : CARGO) }; const r = await pedir('estudos_adm_conteudo_salvar', { p_id: id || null, p_tipo: tipo, p_dados: dados, p_publicado: pub }); await buscarConteudo(); return r; }
+async function salvarConteudo(id, tipo, dados, pub) { if (PORCARGO.includes(tipo) && !dados.tela) dados = { ...dados, cargo: Cont.find(y => y.id === id)?.dados.cargo || (id ? 'at' : CARGO) }; const r = await pedir('estudos_adm_conteudo_salvar', { p_id: id || null, p_tipo: tipo, p_dados: dados, p_publicado: pub }); await buscarConteudo(); return r; }
 // Senha provisória fácil de ditar e difícil de adivinhar.
 const senhaNova = () => { const l = 'abcdefghjkmnpqrstuvwxyz23456789', r = crypto.getRandomValues(new Uint32Array(12)); return [...r].map((n, i) => l[n % l.length] + (i === 3 || i === 7 ? '-' : '')).join(''); };
 // Primeiro os arquivos, em lotes, e só depois a conta. Se um lote não diminuir a lista, para sem excluir nada mais.
