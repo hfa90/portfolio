@@ -17,9 +17,17 @@ function dTour() {
 const ajudasV = () => Cont.filter(x => x.tipo === 'video' && x.dados.tela && yid(x.dados.y));
 const ajudaDe = k => ajudasV().find(x => x.publicado && x.dados.tela === k);
 const nomeTela = k => VIS[k] || k;
-function botaoAjuda() { const b = $('#faixa .comousar'); if (!b) return; const c = document.body.classList, x = !c.contains('fora') && !c.contains('emescolha') && ajudaDe(vista); b.hidden = !x; if (x) b.setAttribute('aria-label', 'Como usar a tela ' + nomeTela(vista) + ', vídeo'); }
+// Botão flutuante. Minimizado, vira uma aba na beirada: por escolha da pessoa, em todas as telas; ou sozinho, na tela cujo vídeo ela já abriu.
+const LSJ = 'me-ajuda', ajPref = () => { try { const p = JSON.parse(localStorage.getItem(LSJ)); return { m: !!p?.m, v: Array.isArray(p?.v) ? p.v : [] }; } catch { return { m: false, v: [] }; } };
+const ajGuarda = p => { try { localStorage.setItem(LSJ, JSON.stringify(p)); } catch { /* sem armazenamento */ } botaoAjuda(); };
+const FRUTAPLAY = `<svg viewBox="-29 -38 58 66" aria-hidden="true"><g class="fr">${FOLHA}<circle r="25" fill="#dc2b2b"/><path fill="#b51c30" d="M17-18.3A25 25 0 1 1-20 15 27 27 0 0 0 17-18.3Z"/><g class="olho"><ellipse rx="17" ry="16" fill="#ffb81c"/><ellipse rx="14.6" ry="13.6" fill="#fff"/><circle r="10.4" fill="#1c1447"/><path d="M-3.4-5.6V5.6L6 0Z" fill="#fff" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></g></g></svg>`;
+function botaoAjuda() {
+  const b = $('#ajudaf'), c = document.body.classList, x = !c.contains('fora') && !c.contains('emescolha') && ajudaDe(vista); b.hidden = !x; c.toggle('comajuda', !!x); if (!x) { b.dataset.e = ''; return; }
+  const p = ajPref(), mi = p.m || p.v.includes(vista), est = vista + (mi ? '-' : '+'); if (b.dataset.e === est) return; b.dataset.e = est; b.classList.toggle('min', mi); const n = e(nomeTela(vista));
+  b.innerHTML = mi ? `<button type="button" data-a="ajvolta" aria-label="Mostrar a ajuda da tela ${n}" title="Mostrar a ajuda">${FRUTAPLAY}</button>` : `<button type="button" class="ver" data-a="comousar" aria-label="Como usar a tela ${n}, vídeo">${FRUTAPLAY}<span>Como usar</span></button><button type="button" class="dob" data-a="ajmin" aria-label="Minimizar a ajuda" title="Minimizar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>`;
+}
 function dAjuda(k) {
-  const x = ajudaDe(k); if (!x) return; if (!navigator.onLine) return aviso('O vídeo precisa de internet.');
+  const x = ajudaDe(k); if (!x) return; if (!navigator.onLine) return aviso('O vídeo precisa de internet.'); { const p = ajPref(); if (!p.v.includes(k)) ajGuarda({ ...p, v: [...p.v, k] }); }
   const t = 'Como usar: ' + nomeTela(k); abrir(`<div class="f dtour"><h2 id="dlg-t">${e(t)}</h2>${quadroYT(yid(x.dados.y), t)}<div class="lb">${noYT(yid(x.dados.y))}</div></div>`);
 }
 // Ao fechar, o vídeo sai da página e o som para.

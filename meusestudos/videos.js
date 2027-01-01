@@ -124,7 +124,7 @@ const vAdVideos = () => segV() + (ad.vp === 'telas' ? vAdTelas() : vAdAulas());
 // Um vídeo curto por tela, igual para todos os cargos.
 function vAdTelas() {
   const tem = ajudasV();
-  return `<p class="mut">Poste o vídeo no YouTube como público ou não listado e cole o link aqui. O botão “Como usar” aparece no alto da tela, para todos os cargos. Tela sem vídeo não mostra o botão.</p>
+  return `<p class="mut">Poste o vídeo no YouTube como público ou não listado e cole o link aqui. O botão “Como usar” fica flutuando no canto da tela, para todos os cargos, e a pessoa pode minimizar. Tela sem vídeo não mostra o botão.</p>
 <section class="telasv">${Object.keys(VIS).filter(k => !['admin', 'mais'].includes(k)).map(k => { const x = tem.find(z => z.dados.tela === k), n = e(nomeTela(k)); return `<div class="orgv">${x ? `<span class="cav pq"><img src="https://i.ytimg.com/vi/${yid(x.dados.y)}/hqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer"></span>` : `<span class="cav pq semv">${ic(k)}</span>`}<div class="cor"><span class="as">${n}</span><span class="mut peq">${x ? e(x.dados.t) + (x.publicado ? '' : '. Rascunho') : 'Sem vídeo'}</span></div><div class="lb">${x ? `<button class="b" data-a="vtela" data-v="${k}" aria-label="Trocar o vídeo da tela ${n}">Trocar</button><button class="b" data-a="adpub" data-v="${e(x.id)}">${x.publicado ? 'Despublicar' : 'Publicar'}</button>${icb('adapaga', x.id, LIXO, 'Apagar o vídeo da tela ' + nomeTela(k), 'x')}` : `<button class="b" data-a="vtela" data-v="${k}" aria-label="Adicionar vídeo da tela ${n}">Adicionar vídeo</button>`}</div></div>`; }).join('')}</section>`;
 }
 function dTelaV(k) {
@@ -180,7 +180,7 @@ document.addEventListener('input', ev => {
   }, 350);
 });
 const A_VIDEOS = {
-  comousar: () => dAjuda(vista), vparte(v) { ad.vp = v; desenhar(); }, vtela: k => dTelaV(k),
+  comousar: () => dAjuda(vista), ajmin() { ajGuarda({ ...ajPref(), m: true }); $('#ajudaf button')?.focus({ preventScroll: true }); }, ajvolta() { ajGuarda({ m: false, v: ajPref().v.filter(k => k !== vista) }); $('#ajudaf button')?.focus({ preventScroll: true }); }, vparte(v) { ad.vp = v; desenhar(); }, vtela: k => dTelaV(k),
   abreapmat(m) { ui.amat = m; ui.abusca = ''; ir('apostila'); desenhar(); scrollTo(0, 0); },
   aula(id) { fechar(); const x = videos().find(y => y.id === id); if (!x) return aviso('Esta aula saiu do ar.'); if (emEstudo()?.id === x.dados.tid) abriuMaterial('vid:' + id); soltarV(); if (vista !== 'videos') ir('videos'); ui.vid = id; $('#main').innerHTML = ''; desenhar(); scrollTo(0, 0); tocarV(id); },
   todasaulas() { ui.vid = ''; desenhar(); scrollTo(0, 0); }, vmat(v) { ui.vmat = v; desenhar(); verFiltro(); }, vtoca: id => tocarV(id),
