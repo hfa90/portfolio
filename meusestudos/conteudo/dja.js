@@ -144,7 +144,7 @@ Verbo na forma simples + nome, sem pronome: 母が 作った 料理. O sujeito d
 # Finalidade
 ～ために (vontade), ～ように (estado): 忘れないように 書く。
 > おいしそう: parece gostoso. おいしいそう: dizem que é gostoso.`, [
-  ['「この ケーキは おいし___です。まだ 食べていませんが。」', ['そう', 'いそう', 'かった', 'らしいそう', 'いと'], 'O falante só viu o bolo: aparência, com a raiz do adjetivo. おいしいそうです seria “ouvi dizer”.'],
+  ['「この ケーキは おいし___です。まだ 食べていませんが。」 (o falante julga só pela aparência)', ['そう', 'いそう', 'かった', 'らしいそう', 'いと'], 'O falante só viu o bolo: aparência, com a raiz do adjetivo. おいしいそうです seria “ouvi dizer”.'],
   ['“O livro que comprei ontem”, em japonês, é:', ['きのう 買った 本', '本 きのう 買った', 'きのう 買いましたの 本', '本が きのう 買った もの', '買った きのうの 本を'], 'A oração relativa vem antes do nome, na forma simples, sem pronome relativo.'],
   ['「友だちが 宿題を 手伝って___。」 (o amigo me ajudou)', ['くれました', 'あげました', 'もらいました', 'やりました', 'さしあげました'], 'O favor vem para o falante, e o sujeito é o amigo. Com もらう, o sujeito seria “eu”: 友だちに 手伝ってもらいました.'],
   ['「一生けんめい 勉強した___、試験に 落ちました。」', ['のに', 'ので', 'から', 'ために', 'なら'], 'O resultado contraria a expectativa. ので e から dariam causa: “porque estudei, fui reprovado”.'],

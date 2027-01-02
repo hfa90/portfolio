@@ -87,7 +87,7 @@ ME GUSTA el pescado. ME GUSTAN los libros. Concorda com a coisa.
 > LO não é “o” masculino. “Lo niño” não existe.`, [
   ['Complete: “___ mejor de la fiesta fue ___ música.”', ['Lo / la', 'El / la', 'Lo / lo', 'El / lo', 'La / el'], 'LO + adjetivo ou advérbio forma ideia abstrata: “o melhor”. Música é feminino.'],
   ['“Le di el libro a Ana.” Al sustituir los dos complementos, la frase queda:', ['Se lo di.', 'Le lo di.', 'Lo se di.', 'Se la di.', 'Lo le di.'], 'LE vira SE antes de LO, LA, LOS, LAS. Esse SE não é reflexivo.'],
-  ['Señale la frase correcta:', ['A mí me gustan las novelas.', 'Yo gusto de las novelas.', 'A mí me gusta las novelas.', 'A mí gustan las novelas.', 'Yo me gusto las novelas.'], 'O verbo concorda com o que agrada: novelas. “Gustar de” existe, mas é raro nesse sentido.'],
+  ['Señale la frase correcta:', ['A mí me gustan las novelas.', 'Yo gusto las novelas.', 'A mí me gusta las novelas.', 'A mí gustan las novelas.', 'Yo me gusto las novelas.'], 'O verbo concorda com o que agrada: novelas. Quem gosta aparece no pronome ME, reforçado por A MÍ.'],
   ['El grupo formado solo por sustantivos femeninos en español es:', ['leche, sal, nariz.', 'viaje, puente, dolor.', 'árbol, color, equipo.', 'mensaje, paisaje, garaje.', 'agua, árbol, puente.'], 'São heterogenéricos: em português, leite, sal e nariz são masculinos. ÁGUA é feminina, mas usa EL no singular.'],
   ['Marque la opción que completa: “Es un ___ amigo y una ___ persona; estoy ___ contento.”', ['buen / gran / muy', 'bueno / gran / mucho', 'buen / grande / mucho', 'bueno / grande / muy', 'buen / gran / mucho'], 'BUEN antes de masculino singular; GRAN antes de qualquer gênero no singular; MUY antes de adjetivo.'],
 ]);
