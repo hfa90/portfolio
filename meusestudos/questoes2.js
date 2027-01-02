@@ -696,7 +696,7 @@ QUESTOES.push(
 ['3.500','35','350','35.000','350.000'],
 '1 m³ equivale a 1.000 litros.'],
 ['rl72',['r72'],'Um servidor trabalhou 3h40min pela manhã e 4h35min à tarde. O total trabalhado foi',
-['8h15min','7h15min','7h75min','8h05min','8h75min'],
+['8h15min','7h15min','7h35min','8h05min','8h75min'],
 '3h40 + 4h35 = 7h75min = 8h15min.'],
 ['rl73',['r72'],'Uma torneira com vazão de 12 litros por minuto enche um reservatório de 0,9 m³ em',
 ['75 minutos','7,5 minutos','65 minutos','90 minutos','108 minutos'],
