@@ -288,7 +288,7 @@ N = E x A / (Φ x U x Fm). Sala de aula: 300 lux; quadro 500. LUX: lúmen por m�
   ['Um quarto de 12 m² precisa de carga mínima de iluminação, pela NBR 5410, de:', ['160 VA.', '100 VA.', '220 VA.', '180 VA.', '120 VA.'], 'Primeiros 6 m²: 100 VA. Sobram 6 m², com um grupo inteiro de 4 m²: mais 60 VA.'],
   ['O dispositivo que protege a pessoa contra choque por fuga de corrente é o:', ['DR de alta sensibilidade, 30 mA.', 'disjuntor curva C.', 'DPS classe II.', 'fusível diazed.', 'relé térmico.'], 'Ele compara a corrente que vai com a que volta. O disjuntor não percebe correntes tão pequenas.'],
   ['A corrente de projeto é 22 A e o cabo, nas condições do local, suporta 28 A. O disjuntor adequado é de:', ['25 A.', '20 A.', '32 A.', '40 A.', '16 A.'], 'A regra é IB ≤ In ≤ Iz. Aqui, 22 ≤ 25 ≤ 28.'],
-  ['O esquema em que neutro e proteção são condutores separados em toda a instalação é o:', ['TN-S.', 'TN-C.', 'TT.', 'IT.', 'TN-C-S.'], 'No TN-C, um só condutor faz as duas funções, o que impede o uso do DR.'],
+  ['Entre os esquemas do tipo TN, aquele em que neutro e proteção são condutores separados em toda a instalação é o:', ['TN-S.', 'TN-C.', 'TT.', 'IT.', 'TN-C-S.'], 'No TN-C, um só condutor faz as duas funções, o que impede o uso do DR.'],
   ['Uma sala de 60 m² precisa de 300 lux. Cada luminária emite 4.000 lúmens, com fator de utilização 0,6 e de manutenção 0,8. O número mínimo é:', ['10 luminárias.', '5 luminárias.', '8 luminárias.', '15 luminárias.', '20 luminárias.'], '300 x 60 ÷ (4.000 x 0,48) = 18.000 ÷ 1.920 = 9,4. Arredonda para cima.']
 ]);
 assunto('el10', 'ce', 'Média tensão, subestações e proteção', '', 'o_140 o_mam o_100', `
