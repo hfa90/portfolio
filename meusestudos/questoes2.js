@@ -1339,7 +1339,7 @@ QUESTOES.push(
 'O órgão é um centro de competências. Quem responde em juízo, como regra, é a pessoa jurídica a que ele pertence, o Estado.'],
 ['ce130',['r13'],'São pessoas jurídicas de direito público que compõem a Administração Direta',
 ['a União, os estados, o Distrito Federal e os municípios.','as autarquias, as fundações e as agências reguladoras.','as empresas públicas e as sociedades de economia mista.','os sindicatos, os partidos políticos e as associações.','as organizações sociais e os serviços sociais autônomos.'],
-'São os entes políticos, com seus órgãos. As entidades dos dois grupos seguintes são da administração indireta.'],
+'São os entes políticos, com seus órgãos. Autarquias, fundações, agências reguladoras, empresas públicas e sociedades de economia mista são da administração indireta.'],
 ['ce131',['r13'],'A sociedade de economia mista caracteriza-se por ter',
 ['capital público e privado, com controle acionário do poder público.','capital integralmente privado, com fiscalização do Estado.','capital integralmente público e qualquer forma societária.','personalidade de direito público e finalidade exclusivamente social.','natureza de órgão, subordinado a uma secretaria.'],
 'Ela é sempre sociedade anônima. O Banco do Brasil e a Petrobras são exemplos.'],
